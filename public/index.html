@@ -348,6 +348,8 @@ button,[onclick],a,summary,label,input,select{touch-action:manipulation;-webkit-
 .kf-cat-badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#EF4444;color:#fff;font-family:'Geist',sans-serif;font-size:11px;font-weight:700;margin-left:3px;vertical-align:middle;animation:kfCatGlow 1.8s ease-in-out infinite}
 @keyframes kfCatGlow{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.55)}50%{box-shadow:0 0 0 6px rgba(239,68,68,0)}}
 @media (prefers-reduced-motion:reduce){.kf-cat-badge{animation:none}}
+/* Stadtgemeinde: Inhalt nicht über die ganze Breite ziehen (30.11.26) */
+.sg-narrow,.kd-sg-top[data-big="1"]{max-width:820px;margin-left:auto;margin-right:auto}
 /* ===== Anpassbar an den Bildschirm ===== */
 /* Handy bleibt schmal; Tablets und Computer nutzen die Breite (Karten stehen dann zweispaltig) */
 @media (min-width:700px){ body{max-width:860px;} #bottomnav{max-width:860px;} #content{padding:16px 20px 90px;} }
@@ -1922,7 +1924,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.392';
+const APP_VERSION='6.99.393';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -19745,7 +19747,43 @@ async function kdSgInner(datum){
 }
 // 10.11.26: Klare Status-Zeile ganz oben im Kitchen-Daily — pro Bestellstelle (Stadtgemeinde, KH, Essl, Baubehörde):
 // entweder "heute nichts bestellt" oder was zu liefern ist. Kein Suchen in der Liste weiter unten nötig.
-async function kdSgTopHtml(){
+// ── Große Statuskarte für die Stadtgemeinde-Ansicht (30.11.26, Wunsch Tini: für Kolleginnen, die es sonst nicht finden):
+// eine einzige Frage "Muss ich heute etwas packen?", große Schrift, ein großer Knopf zum Pop-up.
+async function kdSgBigHtml(){
+  const heute=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().split('T')[0];
+  const d=await sgCall('?action=list&datum='+heute);
+  const stellen=(d.stellen||[]).filter(x=>x.aktiv!==false);
+  const rows=(d.bestellungen||[]).filter(r=>r.stelle_id&&!r.storniert);
+  const gep=await api(`stadtgemeinde_gepackt?datum=eq.${heute}&select=bestellung_id`).catch(()=>[]);
+  const done=new Set((gep||[]).map(g=>Number(g.bestellung_id)));
+  const offen=rows.filter(r=>!done.has(Number(r.id)));
+  const sum=rows.reduce((a,r)=>a+Number(r.summe),0), min=Number(d.min_heute||0), ok=sum>=min, final=!!d.final;
+  const cut=escAttr((d.config&&d.config.cutoff)||'11:40');
+  let C,t,sub,btn='';
+  const prim='<button type="button" onclick="kdSgPopupCheck(true)" style="width:100%;min-height:64px;border:none;border-radius:16px;background:#059669;color:#fff;font-size:20px;font-weight:800;cursor:pointer;">';
+  const ghost='<button type="button" onclick="kdSgPopupCheck(true)" style="width:100%;min-height:56px;border:2px solid #9CA3AF;border-radius:16px;background:#fff;color:#1a1a18;font-size:18px;font-weight:700;cursor:pointer;">';
+  if(!rows.length){
+    C=final?{bg:'#F3F4F6',bd:'#D1D5DB'}:{bg:'#FEF3C7',bd:'#F59E0B'};
+    t=final?'Heute nichts bestellt':'Noch nichts bestellt';
+    sub=final?'Es muss nichts gepackt werden.':'Anmeldung läuft noch bis '+cut+' Uhr.';
+  } else if(!ok&&final){
+    C={bg:'#FEE2E2',bd:'#DC2626'}; t='Mindestwert nicht erreicht – NICHT liefern'; sub=sgFmt(sum)+' von '+sgFmt(min)+'. Bitte die Kund:innen informieren.'; btn=ghost+'Ansehen</button>';
+  } else if(!ok){
+    C={bg:'#FEF3C7',bd:'#F59E0B'}; t='Noch nicht sicher'; sub=sgFmt(sum)+' von '+sgFmt(min)+' · Anmeldung läuft bis '+cut+' Uhr. Bitte noch nichts packen.'; btn=ghost+'Ansehen</button>';
+  } else if(offen.length){
+    C={bg:'#DCFCE7',bd:'#16A34A'}; t=offen.length+' Bestellung'+(offen.length===1?'':'en')+' heute packen'; sub='Lieferung möglich · '+sgFmt(sum); btn=prim+'Ansehen und abhaken</button>';
+  } else {
+    C={bg:'#DCFCE7',bd:'#16A34A'}; t='Alles gepackt ✓'; sub='Heute ist nichts mehr offen.'; btn=ghost+'Bestellungen von heute ansehen</button>';
+  }
+  const by={}; rows.forEach(r=>{ (by[r.stelle_id]=by[r.stelle_id]||[]).push(r); });
+  const port=rr=>rr.reduce((a,r)=>a+(r.items||[]).reduce((x,i)=>x+(i.anzahl||0),0),0);
+  const lines=stellen.filter(x=>by[x.id]).map(x=>`<div data-no-translate style="font-size:17px;"><b>${escAttr(x.name)}</b>: ${port(by[x.id])} Portionen</div>`).join('');
+  return `<div style="border-radius:20px;padding:18px;margin-bottom:14px;background:${C.bg};border:2px solid ${C.bd};display:grid;gap:10px;">
+    <div style="font-size:24px;font-weight:800;line-height:1.2;">${t}</div>
+    <div style="font-size:17px;line-height:1.35;">${sub}</div>${lines}${btn}</div>`;
+}
+async function kdSgTopHtml(big){
+  if(big) return kdSgBigHtml();
   const heute=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().split('T')[0];
   const d=await sgCall('?action=list&datum='+heute);
   const stellen=(d.stellen||[]).filter(x=>x.aktiv!==false);
@@ -19821,30 +19859,29 @@ function kdSgPopupDraw(){
     :final?{t:'Mindestbestellwert nicht erreicht ('+sgFmt(sum)+' von '+sgFmt(min)+') – NICHT liefern',bg:'#FEE2E2',c:'#991B1B'}
     :{t:'Mindestwert noch offen ('+sgFmt(sum)+' von '+sgFmt(min)+') · Anmeldung bis '+cut,bg:'#FEF3C7',c:'#92400E'};
   const tot={}; rows.forEach(r=>(r.items||[]).forEach(i=>{ if(i.anzahl>0) tot[i.name]=(tot[i.name]||0)+i.anzahl; }));
-  const totHtml=Object.entries(tot).sort((a,b)=>b[1]-a[1]).map(([n,a])=>`<span data-no-translate style="background:#fff;border-radius:8px;padding:5px 9px;font-size:13px;border:1px solid #D1D5DB;"><b style="color:#059669;">${a}×</b> ${escAttr(n)}</span>`).join('');
-  let h=`<div style="background:#fff;width:100%;max-width:560px;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 14px 20px;box-shadow:0 -6px 30px rgba(0,0,0,.25);">
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;"><div style="flex:1;font-size:16px;font-weight:800;">🏛️ Online-Bestellungen heute</div><button onclick="kdSgPopupClose()" style="border:none;background:#F3F4F6;border-radius:99px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;">${offen.length?'Später':'Schließen'}</button></div>
-    <div style="border-radius:9px;padding:8px 11px;font-size:12.5px;font-weight:700;background:${stat.bg};color:${stat.c};margin-bottom:10px;">${stat.t}</div>`;
-  if(rows.length&&(ok||!final)) h+=`<div style="font-size:10.5px;font-weight:700;color:#6B7280;margin-bottom:5px;">GESAMT KOCHEN / PACKEN</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">${totHtml}</div>`;
+  const totHtml=Object.entries(tot).sort((a,b)=>b[1]-a[1]).map(([n,a])=>`<span data-no-translate style="background:#fff;border-radius:10px;padding:7px 11px;font-size:16px;border:1px solid #D1D5DB;"><b style="color:#059669;">${a}×</b> ${escAttr(n)}</span>`).join('');
+  let h=`<div style="background:#fff;width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:18px 16px 24px;box-shadow:0 -6px 30px rgba(0,0,0,.25);">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;"><div style="flex:1;font-size:22px;font-weight:800;line-height:1.2;">🏛️ Online-Bestellungen heute</div><button onclick="kdSgPopupClose()" style="border:none;background:#F3F4F6;border-radius:99px;min-height:48px;padding:0 18px;font-size:16px;font-weight:700;cursor:pointer;">${offen.length?'Später':'Schließen'}</button></div>
+    <div style="border-radius:12px;padding:12px 14px;font-size:17px;font-weight:700;background:${stat.bg};color:${stat.c};margin-bottom:12px;">${stat.t}</div>`;
+  if(rows.length&&(ok||!final)) h+=`<div style="font-size:13px;font-weight:700;color:#6B7280;margin-bottom:6px;">GESAMT KOCHEN / PACKEN</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">${totHtml}</div>`;
   if(offen.length){
     offen.sort((a,b)=>(nm[a.stelle_id]||'').localeCompare(nm[b.stelle_id]||'','de')||String(a.created_at).localeCompare(String(b.created_at))).forEach(r=>{
       const zl=r.zahlung==='sodexo'?'Sodexo':r.zahlung==='bar'?'Bar':r.zahlung?'Sodexo + Bar':'';
-      h+=`<div onclick="kdSgPopToggle(${r.id})" style="display:flex;gap:12px;align-items:flex-start;padding:12px;margin-bottom:8px;border-radius:12px;cursor:pointer;border:2px solid #059669;background:#fff;">
-        <div style="flex:none;width:30px;height:30px;border-radius:8px;border:2.5px solid #9CA3AF;background:#fff;"></div>
-        <div style="flex:1;min-width:0;">
-          <div data-no-translate style="font-size:11px;font-weight:700;color:#059669;letter-spacing:.04em;">${escAttr((nm[r.stelle_id]||'?').toUpperCase())}</div>
-          <div data-no-translate style="font-size:15px;font-weight:800;margin:1px 0 4px;">👤 ${escAttr(r.name&&r.name!=='–'?r.name:'ohne Namen / Durchwahl')}${zl?` <span style="font-size:11px;font-weight:500;color:#6B7280;">· ${zl}</span>`:''}</div>
-          <div data-no-translate style="font-size:14px;line-height:1.5;">${(r.items||[]).filter(i=>i.anzahl>0).map(i=>`<b>${i.anzahl}×</b> ${escAttr(i.name)}`).join('<br>')}</div>
-          ${r.notiz?`<div data-no-translate style="font-size:12px;color:#92400E;background:#FEF3C7;border-radius:6px;padding:4px 7px;margin-top:5px;">📝 ${escAttr(r.notiz)}</div>`:''}
-          <div style="font-size:11px;color:#6B7280;margin-top:4px;">${sgFmt(r.summe)}</div>
-        </div></div>`;
+      h+=`<div style="padding:14px;margin-bottom:12px;border-radius:16px;border:3px solid #059669;background:#fff;">
+        <div data-no-translate style="font-size:14px;font-weight:800;color:#059669;letter-spacing:.05em;">${escAttr((nm[r.stelle_id]||'?').toUpperCase())}</div>
+        <div data-no-translate style="font-size:22px;font-weight:800;margin:2px 0 8px;">👤 ${escAttr(r.name&&r.name!=='–'?r.name:'ohne Namen / Durchwahl')}${zl?` <span style="font-size:15px;font-weight:600;color:#6B7280;">· ${zl}</span>`:''}</div>
+        <div data-no-translate style="font-size:20px;line-height:1.5;">${(r.items||[]).filter(i=>i.anzahl>0).map(i=>`<b>${i.anzahl}×</b> ${escAttr(i.name)}`).join('<br>')}</div>
+        ${r.notiz?`<div data-no-translate style="font-size:16px;color:#92400E;background:#FEF3C7;border-radius:10px;padding:8px 10px;margin-top:8px;">📝 ${escAttr(r.notiz)}</div>`:''}
+        <div style="font-size:15px;color:#6B7280;margin:8px 0 10px;">${sgFmt(r.summe)}</div>
+        <button type="button" onclick="kdSgPopToggle(${r.id})" style="width:100%;min-height:64px;border-radius:14px;border:3px solid #059669;background:#fff;color:#059669;font-size:20px;font-weight:800;cursor:pointer;">Gepackt ✓ abhaken</button>
+      </div>`;
     });
-    h+=`<div style="font-size:11px;color:#6B7280;text-align:center;margin-top:2px;">Tippen = gepackt ✓ — dann verschwindet die Bestellung hier.</div>`;
+    h+=`<div style="font-size:14px;color:#6B7280;text-align:center;margin-top:2px;">Mit dem grünen Knopf abhaken – dann verschwindet die Bestellung hier.</div>`;
   } else if(rows.length){
-    h+=`<div style="text-align:center;font-size:15px;font-weight:700;color:#166534;padding:14px 0 6px;">✓ Alles gepackt</div>`;
+    h+=`<div style="text-align:center;font-size:24px;font-weight:800;color:#166534;padding:16px 0 8px;">✓ Alles gepackt</div>`;
   }
-  if(erl.length) h+=`<div style="font-size:10.5px;font-weight:700;color:#9CA3AF;margin:12px 0 4px;">SCHON GEPACKT</div>`+erl.map(r=>`<div data-no-translate onclick="kdSgPopToggle(${r.id})" style="font-size:11.5px;color:#9CA3AF;padding:3px 2px;cursor:pointer;">✓ ${escAttr(nm[r.stelle_id]||'?')} · ${escAttr(r.name||'–')} · ${(r.items||[]).filter(i=>i.anzahl>0).map(i=>i.anzahl+'× '+escAttr(i.name)).join(', ')}</div>`).join('');
-  h+=`<button onclick="kdSgHistOpen()" style="width:100%;margin-top:12px;padding:9px;border:1.5px solid #D1D5DB;border-radius:10px;background:#fff;font-size:12.5px;font-weight:600;cursor:pointer;">Verlauf vergangene Bestellungen ›</button></div>`;
+  if(erl.length) h+=`<div style="font-size:13px;font-weight:700;color:#9CA3AF;margin:14px 0 6px;">SCHON GEPACKT</div>`+erl.map(r=>`<div data-no-translate onclick="kdSgPopToggle(${r.id})" style="font-size:15px;color:#6B7280;padding:6px 2px;cursor:pointer;">✓ ${escAttr(nm[r.stelle_id]||'?')} · ${escAttr(r.name||'–')} · ${(r.items||[]).filter(i=>i.anzahl>0).map(i=>i.anzahl+'× '+escAttr(i.name)).join(', ')}</div>`).join('');
+  h+=`<button onclick="kdSgHistOpen()" style="width:100%;margin-top:14px;min-height:52px;border:2px solid #D1D5DB;border-radius:14px;background:#fff;font-size:16px;font-weight:700;cursor:pointer;">Verlauf vergangene Bestellungen ›</button></div>`;
   ov.innerHTML=h;
 }
 async function kdSgPopToggle(id){
@@ -19911,7 +19948,18 @@ async function kdSgHistOpen(n){
 }
 function kdSgHistClose(){ document.getElementById('kd-sg-hist')?.remove(); }
 Object.assign(window,{kdSgHistOpen,kdSgHistClose});
-async function kdSgReload(){ kdSgGlobal(); const heute=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().split('T')[0]; const top=await kdSgTopHtml().catch(e=>`<div onclick="kdSgReload()" style="cursor:pointer;border-radius:12px;padding:12px 14px;margin-bottom:14px;background:#FEE2E2;border:1.5px solid #DC2626;"><div style="font-size:14px;font-weight:700;">⚠️ Online-Bestellungen konnten nicht geladen werden</div><div style="font-size:12px;margin-top:3px;">Antippen = nochmal versuchen. Fehler: ${escAttr(String((e&&e.message)||e).slice(0,80))}</div></div>`); const inner=await kdSgInner(window._kdSgDatum||heute); document.querySelectorAll('.kd-sg-top').forEach(e=>e.innerHTML=top); document.querySelectorAll('.kd-sg').forEach(e=>e.innerHTML=inner); }
+async function kdSgReload(){
+  kdSgGlobal();
+  const heute=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().split('T')[0];
+  const err=e=>`<div onclick="kdSgReload()" style="cursor:pointer;border-radius:12px;padding:12px 14px;margin-bottom:14px;background:#FEE2E2;border:1.5px solid #DC2626;"><div style="font-size:14px;font-weight:700;">⚠️ Online-Bestellungen konnten nicht geladen werden</div><div style="font-size:12px;margin-top:3px;">Antippen = nochmal versuchen. Fehler: ${escAttr(String((e&&e.message)||e).slice(0,80))}</div></div>`;
+  const tops=[...document.querySelectorAll('.kd-sg-top')];
+  const needBig=tops.some(e=>e.dataset.big==='1');
+  const topS=await kdSgTopHtml(false).catch(err);
+  const topB=needBig?await kdSgTopHtml(true).catch(err):'';
+  const inner=await kdSgInner(window._kdSgDatum||heute);
+  tops.forEach(e=>{ e.innerHTML=(e.dataset.big==='1')?topB:topS; });
+  document.querySelectorAll('.kd-sg').forEach(e=>e.innerHTML=inner);
+}
 function kdSgSet(ds){ window._kdSgDatum=ds; kdSgReload(); }
 async function kdSgToggle(id,datum,isDone){
   try{
@@ -21768,16 +21816,16 @@ async function sgBestellHtml(){
   const final=!!d.final;
   const wdN=['So','Mo','Di','Mi','Do','Fr','Sa'];
   const dl=ds=>{ const x=new Date(ds+'T12:00:00Z'); const t=new Date(d.heute+'T12:00:00Z'); const diff=Math.round((x-t)/86400000); return (diff===0?'Heute':diff===1?'Morgen':wdN[x.getUTCDay()])+' '+ds.slice(8)+'.'+ds.slice(5,7)+'.'; };
-  const chips=(d.tage||[]).map(t=>`<button onclick="sgSetDatum('${t.datum}')" style="padding:6px 10px;border-radius:99px;border:1.5px solid #059669;font-size:11.5px;font-weight:600;cursor:pointer;white-space:nowrap;${t.datum===d.datum?'background:#059669;color:#fff;':'background:#fff;color:#059669;'}">${dl(t.datum)}${t.anzahl?` · ${t.anzahl}`:''}</button>`).join('');
+  const chips=(d.tage||[]).map(t=>`<button onclick="sgSetDatum('${t.datum}')" style="padding:0 14px;min-height:46px;border-radius:99px;border:2px solid #059669;font-size:15px;font-weight:700;cursor:pointer;white-space:nowrap;${t.datum===d.datum?'background:#059669;color:#fff;':'background:#fff;color:#059669;'}">${dl(t.datum)}${t.anzahl?` · ${t.anzahl}`:''}</button>`).join('');
   const status=(sum,anz)=>{ const ok=sum>=min; if(ok) return {t:'Lieferung möglich',bg:'#DCFCE7',c:'#166534'}; if(final&&anz===0) return {t:'keine Anmeldung',bg:'#F3F4F6',c:'#6B7280'}; if(final) return {t:'Lieferung konnte nicht ausgeführt werden',bg:'#FEE2E2',c:'#991B1B'}; return {t:'Noch zu wenig',bg:'#FEF3C7',c:'#92400E'}; };
   const stellen=(d.stellen||[]);
   const von=sid=>(d.bestellungen||[]).filter(r=>r.stelle_id===sid);
   let h=`<div class="card" style="padding:14px;margin-bottom:14px;">
-    <div style="font-size:12px;font-weight:700;margin-bottom:8px;">📥 Anmeldungen — ${dl(d.datum)}</div>
-    <div style="display:flex;gap:6px;overflow-x:auto;margin-bottom:10px;padding-bottom:2px;">${chips}</div>
-    <div style="background:var(--bg,#f4f4f1);border-radius:10px;padding:9px 10px;margin-bottom:10px;"><div style="font-size:11px;color:var(--muted);margin-bottom:5px;">Gemeinsamer Link für alle (man wählt dort die Stelle):</div>
-      <div style="display:flex;gap:6px;"><input readonly value="${escAttr(SG_BASE)}" onclick="this.select()" style="flex:1;min-width:0;padding:7px;border:1px solid var(--border);border-radius:8px;font-size:12px;"><button onclick="sgCopyLink('')" style="padding:7px 10px;border:none;border-radius:7px;background:#059669;color:#fff;font-size:12px;cursor:pointer;">Kopieren</button></div></div>
-    ${(()=>{ const alleR=(d.bestellungen||[]).filter(r=>r.stelle_id), gs=sgSumme(alleR), ga=sgAktiv(alleR).length, g=status(gs,ga); return `<div style="border-radius:10px;padding:10px 12px;margin-bottom:10px;background:${g.bg};color:${g.c};"><div style="font-size:11px;opacity:.85;">Gesamt aller Stellen · ${ga} Anmeldung(en)</div><div style="font-size:15px;font-weight:800;">${sgFmt(gs)} <span style="font-weight:600;font-size:12px;">von ${sgFmt(min)}</span></div><div style="font-size:12.5px;font-weight:700;">${g.t}${gs<min&&!(final&&ga===0)?` · noch ${sgFmt(min-gs)}`:''}</div></div>`; })()}
+    <div style="font-size:18px;font-weight:800;margin-bottom:10px;">📥 Anmeldungen — ${dl(d.datum)}</div>
+    <div style="display:flex;gap:8px;overflow-x:auto;margin-bottom:12px;padding-bottom:4px;">${chips}</div>
+    <details style="margin-bottom:10px;"><summary style="font-size:15px;font-weight:600;cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--sub);">🔗 Link für die Stellen (zum Weiterschicken)</summary><div style="background:var(--bg,#f4f4f1);border-radius:10px;padding:9px 10px;margin-top:6px;"><div style="font-size:12px;color:var(--muted);margin-bottom:5px;">Gemeinsamer Link für alle (man wählt dort die Stelle):</div>
+      <div style="display:flex;gap:6px;"><input readonly value="${escAttr(SG_BASE)}" onclick="this.select()" style="flex:1;min-width:0;padding:7px;border:1px solid var(--border);border-radius:8px;font-size:12px;"><button onclick="sgCopyLink('')" style="padding:7px 10px;border:none;border-radius:7px;background:#059669;color:#fff;font-size:12px;cursor:pointer;">Kopieren</button></div></div></details>
+    ${(()=>{ const alleR=(d.bestellungen||[]).filter(r=>r.stelle_id), gs=sgSumme(alleR), ga=sgAktiv(alleR).length, g=status(gs,ga); return `<div style="border-radius:10px;padding:10px 12px;margin-bottom:10px;background:${g.bg};color:${g.c};"><div style="font-size:14px;opacity:.85;">Gesamt aller Stellen · ${ga} Anmeldung(en)</div><div style="font-size:22px;font-weight:800;">${sgFmt(gs)} <span style="font-weight:600;font-size:15px;">von ${sgFmt(min)}</span></div><div style="font-size:16px;font-weight:700;">${g.t}${gs<min&&!(final&&ga===0)?` · noch ${sgFmt(min-gs)}`:''}</div></div>`; })()}
     <div style="overflow-x:auto;"><table class="pack-table" style="width:100%;"><thead><tr><th style="text-align:left;">Bestellstelle</th><th>Anmeldungen</th><th>Summe</th></tr></thead><tbody>
     ${stellen.map(s=>{ const sum=sgSumme(von(s.id)), n=sgAktiv(von(s.id)).length; return `<tr style="${s.aktiv?'':'opacity:.45;'}"><td style="font-size:12.5px;font-weight:600;">${escAttr(s.name)}<div style="font-size:10.5px;font-weight:300;color:var(--muted);line-height:1.3;">${s.adresse?escAttr(s.adresse):'<span style="color:#B45309;">Adresse fehlt</span>'} <a onclick="sgAdresse(${s.id},'${escForInlineHandler(s.adresse||'')}')" style="cursor:pointer;">✏️</a></div></td><td style="text-align:center;font-size:12.5px;">${n}</td><td style="text-align:center;font-size:12.5px;">${sgFmt(sum)}</td></tr>`; }).join('')}
     </tbody></table></div>
@@ -21804,7 +21852,7 @@ async function sgBestellHtml(){
       });
       h+=`</tbody></table></div>`;
       const sg=stellen.find(s=>/^stadtgemeinde$/i.test(s.name));
-      if(sg && d.datum<=d.heute && sgAktiv(von(sg.id)).length) h+=`<button onclick="sgUebernehmen(${sg.id})" style="width:100%;margin-top:10px;padding:9px;border:1px solid #059669;border-radius:8px;background:#fff;color:#059669;font-size:12.5px;font-weight:600;cursor:pointer;">Stadtgemeinde: ${sgPortionen(von(sg.id))} Portionen + Datum ins Formular oben übernehmen ↑</button>`;
+      if(sg && d.datum<=d.heute && sgAktiv(von(sg.id)).length) h+=`<button onclick="sgUebernehmen(${sg.id})" style="width:100%;margin-top:10px;padding:9px;border:1px solid #059669;border-radius:8px;background:#fff;color:#059669;font-size:12.5px;font-weight:600;cursor:pointer;">Stadtgemeinde: ${sgPortionen(von(sg.id))} Portionen + Datum ins Formular „Manuell eintragen“ übernehmen ↓</button>`;
     }
     h+=`</div>`;
   }
@@ -21847,6 +21895,7 @@ function sgUebernehmen(sid){
   const p=document.getElementById('sg-portionen'), dd=document.getElementById('sg-datum');
   const rows=(_sgListe?.bestellungen||[]).filter(r=>r.stelle_id===sid);
   if(p) p.value=sgPortionen(rows); if(dd && _sgListe?.datum) dd.value=_sgListe.datum;
+  const dt=p?.closest('details'); if(dt) dt.open=true;
   p?.scrollIntoView({behavior:'smooth',block:'center'});
 }
 async function sgStelleNeu(){
@@ -21893,11 +21942,10 @@ async function sgHistLaden(){
 
 async function stadtgemeindeBodyHtml(){
   const rows=await api('stadtgemeinde_zahlungen?select=*&order=datum.desc').catch(()=>[]);
-  let html=`<div style="font-size:11px;color:var(--muted);margin:10px 2px 12px;">Bestellte Portionen und Zahlungen der Stadtgemeinde — ersetzt die Google-Tabelle. Neuer Eintrag oben (manuell), dann die Anmeldungen per Link, darunter die Übersicht nach Monat.</div>`;
+  let html=`<div style="font-size:11px;color:var(--muted);margin:10px 2px 12px;">Bestellte Portionen und Zahlungen der Stadtgemeinde — ersetzt die Google-Tabelle. Oben steht, was heute zu packen ist. Darunter die Anmeldungen per Link, dann das manuelle Eintragen und die Übersicht nach Monat.</div>`;
   // Neuer Eintrag (manuell — aktuell trägt Kassa die Menge/Zahlung selbst ein)
   const heute=todayISO();
-  html+=`<div class="card" style="padding:14px;margin-bottom:14px;">
-    <div style="font-size:12px;font-weight:700;margin-bottom:8px;">➕ Neuer Eintrag</div>
+  const neuHtml=`<details class="card" style="padding:14px;margin-bottom:14px;"><summary style="font-size:16px;font-weight:700;cursor:pointer;min-height:44px;display:flex;align-items:center;">➕ Manuell eintragen (Portionen, Zahlung)</summary><div style="margin-top:10px;">
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <div style="flex:1;min-width:110px;">
         <label style="font-size:10px;color:var(--muted);display:block;margin-bottom:3px;">Datum</label>
@@ -21917,8 +21965,9 @@ async function stadtgemeindeBodyHtml(){
       </div>
     </div>
     <button onclick="addStadtgemeindeZahlung()" style="width:100%;margin-top:10px;padding:10px;border:none;border-radius:8px;background:#059669;color:#fff;font-size:13px;font-weight:600;cursor:pointer;">Speichern ✓</button>
-  </div>`;
+  </div></details>`;
   html+=await sgBestellHtml();
+  html+=neuHtml;
 
   // Nach Monat gruppieren, wie im Sheet — neuester Monat zuerst.
   // "Bestellt" kommt automatisch aus den Anmeldungen über den Link (ohne Stornierte), "bezahlt" bleibt der manuelle Eintrag.
@@ -21968,7 +22017,7 @@ async function stadtgemeindeBodyHtml(){
     });
     html+='</tbody></table></div></details>';
   });
-  return html;
+  return '<div class="sg-narrow">'+html+'</div>';
 }
 
 async function renderStadtgemeinde(){
@@ -23305,7 +23354,8 @@ async function renderSweets(){
 
   let html=tabsHtml;
   // 10.11.26: Online-Bestellungen (Status + Pop-up + Verlauf) — nur im Daily und hier bei Kassa/Everton
-  html+=`<div class="kd-sg-top">${await kdSgTopHtml().catch(e=>`<div onclick="kdSgReload()" style="cursor:pointer;border-radius:12px;padding:12px 14px;margin-bottom:14px;background:#FEE2E2;border:1.5px solid #DC2626;"><div style="font-size:14px;font-weight:700;">⚠️ Online-Bestellungen konnten nicht geladen werden</div><div style="font-size:12px;margin-top:3px;">Antippen = nochmal versuchen. Fehler: ${escAttr(String((e&&e.message)||e).slice(0,80))}</div></div>`)}</div>`;
+  html+=`<div class="kd-sg-top" data-big="${teamTab==='stadtgemeinde'?'1':'0'}">${await kdSgTopHtml(teamTab==='stadtgemeinde').catch(e=>`<div onclick="kdSgReload()" style="cursor:pointer;border-radius:12px;padding:12px 14px;margin-bottom:14px;background:#FEE2E2;border:1.5px solid #DC2626;"><div style="font-size:14px;font-weight:700;">⚠️ Online-Bestellungen konnten nicht geladen werden</div><div style="font-size:12px;margin-top:3px;">Antippen = nochmal versuchen. Fehler: ${escAttr(String((e&&e.message)||e).slice(0,80))}</div></div>`)}</div>`;
+  if(teamTab==='stadtgemeinde') window._kdSgPopSeen.clear(); // Pop-up kommt bei jedem Öffnen wieder, solange etwas nicht gepackt ist
   setTimeout(()=>kdSgPopupCheck(false),500);
 
   if(teamTab==='stadtgemeinde'){
