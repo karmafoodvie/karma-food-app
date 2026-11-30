@@ -1922,7 +1922,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.386';
+const APP_VERSION='6.99.387';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -22521,19 +22521,22 @@ async function renderCatering(){
   const el=_catEl();
   const today=todayISO();
   const rows=await api(`caterings?status=eq.aktiv&datum=gte.${today}&select=*&order=datum.asc`).catch(()=>[]);
-  _cateringList=rows||[];
+  const upcoming=rows||[];
+  const past=await api(`caterings?status=eq.aktiv&datum=lt.${today}&datum=gte.${dateMinusDays(today,30)}&select=*&order=datum.desc`).catch(()=>[]);
+  const pastRows=past||[];
+  _cateringList=upcoming.concat(pastRows); // auch vergangene (30 Tage) bleiben für die Detailansicht auffindbar
   let html=_catEmbedded()?(window._kitchenTabsHtml||''):(backToHomeHtml()+pageHeaderHtml('🍽️','Catering','Produktionspläne — ersetzt die PDFs in der WhatsApp-Gruppe','#0F6E56'));
   if(cateringCanEdit()) html+=`<div style="display:flex;gap:8px;margin-bottom:14px;"><button onclick="showCateringForm()" style="flex:1;padding:11px;border:none;border-radius:10px;background:#D4FF3F;color:#1a1a18;font-size:13.5px;font-weight:700;cursor:pointer;">➕ Neues Catering</button><button onclick="document.getElementById('cat-pdf-in').click()" title="Produktionsplan als PDF hochladen" style="flex:1;padding:11px;border:1.5px solid #0F6E56;border-radius:10px;background:#fff;color:#0F6E56;font-size:13.5px;font-weight:700;cursor:pointer;">📤 PDF hochladen</button><input id="cat-pdf-in" type="file" accept="application/pdf,.pdf" style="display:none;" onchange="cateringImportPdf(this)"></div>`;
-  if(!_cateringList.length) html+=`<div class="card" style="padding:20px;text-align:center;color:var(--muted);font-size:13px;">Keine anstehenden Caterings.</div>`;
-  _cateringList.forEach(c=>{
+  if(!upcoming.length) html+=`<div class="card" style="padding:20px;text-align:center;color:var(--muted);font-size:13px;">Keine anstehenden Caterings.</div>`;
+  const card=(c,isPast)=>{
     const total=(c.packliste||[]).length, left=(c.packliste||[]).filter(x=>!x.done).length;
     const dt=new Date(c.datum+'T00:00:00');
     const days=Math.round((dt-new Date(today+'T00:00:00'))/86400000);
-    const when=days===0?'HEUTE':days===1?'MORGEN':'in '+days+' Tagen';
-    const soon=days<=1;
+    const when=isPast?'vor '+(-days)+(days===-1?' Tag':' Tagen'):(days===0?'HEUTE':days===1?'MORGEN':'in '+days+' Tagen');
+    const soon=!isPast&&days<=1;
     const wd=dt.toLocaleDateString('de-AT',{weekday:'short'}).replace('.','').toUpperCase();
     const mon=dt.toLocaleDateString('de-AT',{month:'short'}).replace('.','').toUpperCase();
-    const tile='<div style="flex:none;width:62px;border-radius:12px;padding:7px 0;text-align:center;background:'+(soon?'#E94E1B':'#D4FF3F')+';color:'+(soon?'#fff':'#1a1a18')+';">'
+    const tile='<div style="flex:none;width:62px;border-radius:12px;padding:7px 0;text-align:center;background:'+(isPast?'#E5E5E0':(soon?'#E94E1B':'#D4FF3F'))+';color:'+(soon&&!isPast?'#fff':'#1a1a18')+';">'
       +'<div style="font-size:11px;font-weight:800;letter-spacing:.06em;">'+wd+'</div>'
       +'<div style="font-family:Boldonse,sans-serif;font-size:24px;line-height:1.15;">'+dt.getDate()+'</div>'
       +'<div style="font-size:11px;font-weight:800;letter-spacing:.06em;">'+mon+'</div></div>';
@@ -22544,12 +22547,14 @@ async function renderCatering(){
       +(c.unvertraeglichkeiten?chip('🥜 Unverträglichkeiten','#FFF4D6','#7A5B00'):'')
       +(total?chip(left?('☐ '+(total-left)+'/'+total+' eingepackt'):'☑ alles eingepackt',left?'#F1F1EE':'#E3F3EE',left?'#5C5C57':'#0F6E56'):'');
     const where=[c.ankunft?'Ankunft '+escAttr(c.ankunft):'',c.beginn?'Beginn '+escAttr(c.beginn):'',c.ort?escAttr(c.ort):''].filter(Boolean).join(' · ');
-    html+='<div class="card" onclick="showCateringDetail('+c.id+')" style="padding:12px;margin-bottom:8px;cursor:pointer;display:flex;gap:12px;align-items:center;'+(soon?'border-color:#F97316;':'')+'">'
+    return '<div class="card" onclick="showCateringDetail('+c.id+')" style="padding:12px;margin-bottom:8px;cursor:pointer;display:flex;gap:12px;align-items:center;'+(soon?'border-color:#F97316;':'')+'">'
       +tile
       +'<div style="flex:1;min-width:0;"><div style="display:flex;align-items:center;gap:10px;justify-content:space-between;"><strong style="font-size:15px;min-width:0;overflow:hidden;text-overflow:ellipsis;">'+escAttr(c.kunde)+'</strong>'+logo+'</div>'
       +(where?'<div style="font-size:12px;color:var(--sub);margin-top:2px;">'+where+'</div>':'')
       +'<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;">'+chips+'</div></div></div>';
-  });
+  };
+  upcoming.forEach(c=>{ html+=card(c,false); });
+  if(pastRows.length) html+='<details style="margin-top:14px;"><summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:var(--sub);min-height:40px;display:flex;align-items:center;">Vergangene Caterings (letzte 30 Tage) · '+pastRows.length+'</summary><div style="margin-top:6px;opacity:.9;">'+pastRows.map(c=>card(c,true)).join('')+'</div></details>';
   el.innerHTML=html; translateEl(el);
 }
 window.renderCatering=renderCatering;
