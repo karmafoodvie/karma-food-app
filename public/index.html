@@ -1925,7 +1925,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.397';
+const APP_VERSION='6.99.398';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -11890,12 +11890,15 @@ window._messeOrg=[];
 function messeIconFor(dateStr){
   const m=(window._messeOrg||[]).filter(x=>x.start_date<=dateStr && x.end_date>=dateStr);
   if(!m.length) return '';
-  return '<span role="button" tabindex="0" onclick="event.stopPropagation();messeInfo(\''+dateStr+'\')" title="Messe bei der Ausstellungsstraße" style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#FEF3C7;border:1px solid #FCD34D;color:#92400E;font-size:11px;font-weight:800;margin-left:5px;cursor:pointer;">i</span>';
+  const es=m.map(x=>x.einsch);
+  const col=es.includes('relevant')?['#DCFCE7','#86EFAC','#166534']:(es.every(e=>e==='nicht_relevant')?['#F3F4F6','#D1D5DB','#6B7280']:['#FEF3C7','#FCD34D','#92400E']);
+  return '<span role="button" tabindex="0" onclick="event.stopPropagation();messeInfo(\''+dateStr+'\')" title="Messe bei der Ausstellungsstraße" style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:'+col[0]+';border:1px solid '+col[1]+';color:'+col[2]+';font-size:11px;font-weight:800;margin-left:5px;cursor:pointer;">i</span>';
 }
 function messeInfo(dateStr){
   const m=(window._messeOrg||[]).filter(x=>x.start_date<=dateStr && x.end_date>=dateStr);
   const f=d=>new Date(d+'T00:00:00').toLocaleDateString('de-AT',{day:'2-digit',month:'2-digit'});
-  const txt=m.map(x=>x.name+'\n'+(x.personen?x.personen.toLocaleString('de-AT')+' Personen erwartet · ':'')+f(x.start_date)+(x.end_date!==x.start_date?'–'+f(x.end_date):'')).join('\n\n');
+  const EL={relevant:'✅ Ausstellungsstraße: relevant',nicht_relevant:'❌ Ausstellungsstraße: nicht relevant',unsicher:'🤷 Ausstellungsstraße: weiß nicht'};
+  const txt=m.map(x=>x.name+'\n'+(EL[x.einsch]||'⏳ Noch nicht von der Ausstellungsstraße eingeschätzt')+'\n'+(x.personen?x.personen.toLocaleString('de-AT')+' Personen erwartet · ':'')+f(x.start_date)+(x.end_date!==x.start_date?'–'+f(x.end_date):'')).join('\n\n');
   kfAlert('Messe bei der Ausstellungsstraße\n\n'+txt+'\n\nDie Ausstellungsstraße bucht das selbst ein — bei Bedarf Menge anpassen.');
 }
 async function renderOrgStoreForecast(){
@@ -11914,15 +11917,17 @@ async function renderOrgStoreForecast(){
   // vergangene Termine!). Daher hier hart deckeln, unabhängig vom angezeigten Wochenende.
   const histWeatherTo=(toDate<dateMinusDays(todayStr,2))?toDate:dateMinusDays(todayStr,2);
 
-  const [fcRows, dispRows, weatherHistMap, weatherFutureMap, orgCalEvents, orgFcSettings, _messeRows]=await Promise.all([
+  const [fcRows, dispRows, weatherHistMap, weatherFutureMap, orgCalEvents, orgFcSettings, _messeRows, _messeRel]=await Promise.all([
     api(`forecast_qty?store_id=eq.${orgPlanStore}&forecast_date=gte.${histFrom}&forecast_date=lte.${toDate}&select=forecast_date,dish_name,qty,groesse,status,source,changed_by&limit=8000`).catch(()=>[]),
     api(`disposal?store_id=eq.${orgPlanStore}&disposal_date=gte.${histFrom}&select=disposal_date,dish_name,slot,leftover_qty,sold_out_time&limit=8000`).catch(()=>[]),
     (histFrom<=histWeatherTo?fetchHistoricalWeather(orgPlanStore, histFrom, histWeatherTo):Promise.resolve({})).catch(()=>({})),
     (toDate>=todayStr?fetchWeatherForStore(orgPlanStore, todayStr, toDate):Promise.resolve({})).catch(()=>({})),
     getCalendarEvents().catch(()=>[]),
     getForecastSettings(orgPlanStore).catch(()=>({weather_sunny_pct:0,weather_rain_pct:0,feiertag_pct:0,ferien_pct:0})),
-    api(`messe_termine?store_id=eq.1020&end_date=gte.${fromDate}&start_date=lte.${toDate}&select=name,start_date,end_date,personen`).catch(()=>[])
+    api(`messe_termine?store_id=eq.1020&end_date=gte.${fromDate}&start_date=lte.${toDate}&select=id,name,start_date,end_date,personen`).catch(()=>[]),
+    api('messe_relevanz?store_id=eq.1020&select=messe_termin_id,einschaetzung').catch(()=>[])
   ]);
+  { const _rm={}; (_messeRel||[]).forEach(r=>{ _rm[r.messe_termin_id]=r.einschaetzung; }); (_messeRows||[]).forEach(m=>{ m.einsch=_rm[m.id]||null; }); }
   window._messeOrg=(orgPlanStore==='1020')?(_messeRows||[]):[];
   // Wetter für die angezeigte Woche: Vergangenheit aus dem Archiv, heute/Zukunft aus der Vorhersage —
   // damit in der Wochentabelle selbst (nicht nur im "Frühere Termine"-Fenster) das Wetter sichtbar ist.
