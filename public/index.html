@@ -1925,7 +1925,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.396';
+const APP_VERSION='6.99.397';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -11879,6 +11879,25 @@ window.orgSimpleApplyAll=orgSimpleApplyAll;
 // OPERATIONS im STORE-LAYOUT: Tage untereinander, Gerichte als Spalten — dieselbe Struktur wie die
 // Filialen sie kennen, nur mit Filial-Umschalter oben. Unter jedem Feld die Entsorgung dieses Tages,
 // und auf Antippen eine Detail-Aufstellung der letzten Termine desselben Gerichts.
+// Catering aus der Tagesansicht der Küche öffnen (Reiter Catering → Detail)
+async function catOpenFromDay(id){
+  try{ goTo('kitchen'); switchKitchenTab('catering'); }catch(e){}
+  for(let i=0;i<30;i++){ if((_cateringList||[]).some(x=>x.id===id)) break; await new Promise(r=>setTimeout(r,100)); }
+  try{ showCateringDetail(id); }catch(e){}
+}
+// Messe-Info (i) in der Organisation-Mengenplanung für die Ausstellungsstraße
+window._messeOrg=[];
+function messeIconFor(dateStr){
+  const m=(window._messeOrg||[]).filter(x=>x.start_date<=dateStr && x.end_date>=dateStr);
+  if(!m.length) return '';
+  return '<span role="button" tabindex="0" onclick="event.stopPropagation();messeInfo(\''+dateStr+'\')" title="Messe bei der Ausstellungsstraße" style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#FEF3C7;border:1px solid #FCD34D;color:#92400E;font-size:11px;font-weight:800;margin-left:5px;cursor:pointer;">i</span>';
+}
+function messeInfo(dateStr){
+  const m=(window._messeOrg||[]).filter(x=>x.start_date<=dateStr && x.end_date>=dateStr);
+  const f=d=>new Date(d+'T00:00:00').toLocaleDateString('de-AT',{day:'2-digit',month:'2-digit'});
+  const txt=m.map(x=>x.name+'\n'+(x.personen?x.personen.toLocaleString('de-AT')+' Personen erwartet · ':'')+f(x.start_date)+(x.end_date!==x.start_date?'–'+f(x.end_date):'')).join('\n\n');
+  kfAlert('Messe bei der Ausstellungsstraße\n\n'+txt+'\n\nDie Ausstellungsstraße bucht das selbst ein — bei Bedarf Menge anpassen.');
+}
 async function renderOrgStoreForecast(){
   const target=document.getElementById('orgfc-content');
   const stores=await api('stores?select=id,name&order=id').catch(()=>[]);
@@ -11895,14 +11914,16 @@ async function renderOrgStoreForecast(){
   // vergangene Termine!). Daher hier hart deckeln, unabhängig vom angezeigten Wochenende.
   const histWeatherTo=(toDate<dateMinusDays(todayStr,2))?toDate:dateMinusDays(todayStr,2);
 
-  const [fcRows, dispRows, weatherHistMap, weatherFutureMap, orgCalEvents, orgFcSettings]=await Promise.all([
+  const [fcRows, dispRows, weatherHistMap, weatherFutureMap, orgCalEvents, orgFcSettings, _messeRows]=await Promise.all([
     api(`forecast_qty?store_id=eq.${orgPlanStore}&forecast_date=gte.${histFrom}&forecast_date=lte.${toDate}&select=forecast_date,dish_name,qty,groesse,status,source,changed_by&limit=8000`).catch(()=>[]),
     api(`disposal?store_id=eq.${orgPlanStore}&disposal_date=gte.${histFrom}&select=disposal_date,dish_name,slot,leftover_qty,sold_out_time&limit=8000`).catch(()=>[]),
     (histFrom<=histWeatherTo?fetchHistoricalWeather(orgPlanStore, histFrom, histWeatherTo):Promise.resolve({})).catch(()=>({})),
     (toDate>=todayStr?fetchWeatherForStore(orgPlanStore, todayStr, toDate):Promise.resolve({})).catch(()=>({})),
     getCalendarEvents().catch(()=>[]),
-    getForecastSettings(orgPlanStore).catch(()=>({weather_sunny_pct:0,weather_rain_pct:0,feiertag_pct:0,ferien_pct:0}))
+    getForecastSettings(orgPlanStore).catch(()=>({weather_sunny_pct:0,weather_rain_pct:0,feiertag_pct:0,ferien_pct:0})),
+    api(`messe_termine?store_id=eq.1020&end_date=gte.${fromDate}&start_date=lte.${toDate}&select=name,start_date,end_date,personen`).catch(()=>[])
   ]);
+  window._messeOrg=(orgPlanStore==='1020')?(_messeRows||[]):[];
   // Wetter für die angezeigte Woche: Vergangenheit aus dem Archiv, heute/Zukunft aus der Vorhersage —
   // damit in der Wochentabelle selbst (nicht nur im "Frühere Termine"-Fenster) das Wetter sichtbar ist.
   const weekWeatherMap={...weatherHistMap, ...weatherFutureMap};
@@ -11993,7 +12014,7 @@ async function renderOrgStoreForecast(){
     const dayClosed=!!calMod.closed;
     const calBadge=calMod.calText?`<div title="${escAttr(calMod.calBasis||'')}" style="font-size:9.5px;color:${dayClosed?'#B91C1C':'#B45309'};font-weight:600;line-height:1.25;margin-top:3px;">${calMod.calText}${calMod.calBasis?`<div style="font-size:8.5px;color:var(--muted);font-weight:400;">Basis ${escAttr(calMod.calBasis.split(': ').pop())} %</div>`:''}</div>`:'';
     html+=`<tr class="ofc-day${kfDayOpen('ofc|'+dateStr,isToday)?' kf-open':''}" data-day="ofc|${dateStr}" style="${isToday?'background:#EFF6FF;':''}">
-      <td style="text-align:left;font-size:11.5px;font-weight:600;padding:6px;">${dl}${isToday?' 📍':''}${dwBadge}${calBadge}</td>`;
+      <td style="text-align:left;font-size:11.5px;font-weight:600;padding:6px;">${dl}${isToday?' 📍':''}${messeIconFor(dateStr)}${dwBadge}${calBadge}</td>`;
     cols.forEach((dish,ci)=>{
       if(!dish){ html+='<td style="color:var(--border);">·</td>'; return; }
       const cat=mapDishNameToCategory(dish);
@@ -21109,12 +21130,17 @@ async function renderMorgenKoch(el, tabHtml, dayOffset=null){
     </div>
   </div>`;
 
-  // Messe-Hinweis Ausstellungsstraße — tomorrowStr ist bereits wochenend-sicher (Freitag zeigt Montag)
-  const _msTreffer=await api(`messe_termine?store_id=eq.1020&start_date=lte.${tomorrowStr}&end_date=gte.${tomorrowStr}&select=name,personen&limit=1`).catch(()=>[]);
-  if(_msTreffer?.length){
-    const _m=_msTreffer[0];
-    html+=`<div style="font-size:11.5px;color:#92400E;background:#FEF3C7;border:1px solid #FCD34D;border-radius:8px;padding:6px 10px;margin:-6px 0 14px;">ⓘ Achtung: am ${shortDate} findet <span data-no-translate>${_m.name}</span> statt${_m.personen?` (${_m.personen} Personen erwartet)`:''} bei der Ausstellungsstraße — Produktionsmenge ggf. anpassen</div>`;
-  }
+  // Messen der Ausstellungsstraße werden dort selbst eingebucht — hier in der Küche kein Hinweis (30.11.26).
+  // Caterings dieses Tages dagegen immer anzeigen (tomorrowStr = angezeigter Tag, wochenend-sicher).
+  try{
+    const _cats=await api(`caterings?status=eq.aktiv&datum=eq.${tomorrowStr}&select=id,kunde,personen,ankunft,beginn,ort,logo&order=ankunft.asc`).catch(()=>[]);
+    (_cats||[]).forEach(c=>{
+      const zeit=c.ankunft?('Ankunft '+c.ankunft.slice(0,5)):(c.beginn?('Beginn '+c.beginn.slice(0,5)):'');
+      html+='<div onclick="catOpenFromDay('+Number(c.id)+')" style="cursor:pointer;display:flex;align-items:center;gap:10px;background:#D4FF3F;color:#1a1a18;border-radius:10px;padding:9px 12px;margin:-6px 0 14px;font-size:12.5px;">'
+        +'<span style="font-size:18px;">🍽️</span><div style="flex:1;min-width:0;"><div style="font-weight:800;" data-no-translate>Catering: '+escAttr(c.kunde||'')+'</div>'
+        +'<div style="font-size:11.5px;opacity:.8;" data-no-translate>'+[c.personen?c.personen+' Personen':'',zeit,c.ort||''].filter(Boolean).map(escAttr).join(' · ')+'</div></div><span>→</span></div>';
+    });
+  }catch(e){}
 
   if(!dishNames.length || !['mo','di','mi','do','fr'].includes(tomorrowWd)){
     html+=`<div style="text-align:center;padding:2rem;color:var(--muted);">Kein Menü für morgen eingetragen.</div>`;
