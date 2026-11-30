@@ -1925,7 +1925,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.398';
+const APP_VERSION='6.99.400';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -4962,7 +4962,8 @@ function renderNotrufStatus(rows){
     const keinerHat=r.status==='offen' && alle.length && alle.every(s=>(r.absagen||[]).includes(s));
     let head,body='',btn='';
     if(mine){
-      if(r.status==='offen'){ head=keinerHat?'😕 Niemand hat etwas übrig':'⏳ Notruf gesendet — warte auf Antwort'; body=keinerHat?('Bitte die Zentrale anrufen. '+notrufTelLink('zentrale','Zentrale anrufen','display:inline-block;margin-top:6px;padding:7px 12px;border-radius:8px;background:#991B1B;color:#fff;font-weight:700;text-decoration:none;')):txt; btn=`<button onclick="essenNotrufErledigt(${r.id})" style="margin-top:8px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:12px;cursor:pointer;">Abbrechen</button>`; }
+      if(r.status==='niemand'){ head='😕 Die Stores haben leider nichts mehr'; body='Bitte die Zentrale anrufen. '+notrufTelLink('zentrale','Zentrale anrufen','display:inline-block;margin-top:4px;font-weight:700;color:#991B1B;'); }
+      else if(r.status==='offen'){ head=keinerHat?'😕 Niemand hat etwas übrig':'⏳ Notruf gesendet — warte auf Antwort'; body=keinerHat?('Bitte die Zentrale anrufen. '+notrufTelLink('zentrale','Zentrale anrufen','display:inline-block;margin-top:6px;padding:7px 12px;border-radius:8px;background:#991B1B;color:#fff;font-weight:700;text-decoration:none;')):txt; btn=`<button onclick="essenNotrufErledigt(${r.id})" style="margin-top:8px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:12px;cursor:pointer;">Abbrechen</button>`; }
       else if(r.status==='zugesagt'){ head=`✅ ${NOTRUF_NAMEN[r.zusage_von]||r.zusage_von} schickt Essen${r.zusage_menge?' ('+r.zusage_menge+' Gebinde)':''}`; body=`${txt}<br><span style="opacity:.8;">Die Zentrale bestellt den Uber…</span>`; }
       else { head=`🚗 Uber unterwegs${r.ankunft?' — ca. '+r.ankunft+' Uhr':''}`; body=`${txt} von ${NOTRUF_NAMEN[r.zusage_von]||r.zusage_von}${r.uber_link?`<br><a href="${escAttr(r.uber_link)}" target="_blank" rel="noopener" style="color:#1D4ED8;font-weight:700;">📍 Fahrer live verfolgen</a>`:''}${notrufLiveHtml(r)}`; btn=`<button onclick="essenNotrufErledigt(${r.id})" style="margin-top:8px;padding:9px 14px;border:none;border-radius:8px;background:var(--green);color:#fff;font-size:12.5px;font-weight:700;cursor:pointer;">✓ Angekommen</button>`; }
     } else {
@@ -4981,7 +4982,7 @@ async function renderNotrufZentrale(){
     const rows=await api(`essen_notruf?erledigt=eq.false&select=*&order=id.asc`).catch(()=>null);
     if(!rows) return;
     notrufInfoPing(rows);
-    const aktiv=rows.filter(r=>r.status==='zugesagt'||r.status==='uber_bestellt');
+    const aktiv=rows.filter(r=>r.status==='zugesagt'||r.status==='uber_bestellt'||r.status==='offen');
     const neu=aktiv.filter(r=>r.status==='zugesagt' && !_notrufZentraleSeen.has(r.id));
     if(neu.length){ neu.forEach(r=>_notrufZentraleSeen.add(r.id)); showToast('🚗 Notruf: Uber bestellen!'); }
     // Eingabefelder nicht überschreiben, wenn gerade getippt wird
@@ -4991,6 +4992,22 @@ async function renderNotrufZentrale(){
       const txt=notrufGerichteText(r);
       const von=NOTRUF_NAMEN[r.zusage_von]||r.zusage_von, nach=NOTRUF_NAMEN[r.von_store]||r.von_store;
       const head=`🆘 ${von} → ${nach}${r.zusage_menge?': '+r.zusage_menge+' Gebinde':''}`;
+      if(r.status==='offen'){
+        // Noch keine Zusage: Organisation kann wegklicken; ab 13:45 Uhr (Wien) zusätzlich "Stores haben nichts mehr" melden (07/12/26)
+        const _w=new Date().toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Europe/Vienna'}).split(':');
+        const spaet=(+_w[0]*60+ +_w[1])>=13*60+45;
+        const alle=(r.an_stores||[]), abg=(r.absagen||[]);
+        const alleAb=alle.length&&alle.every(x=>abg.includes(x));
+        const zeit=r.created_at?new Date(r.created_at).toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Vienna'})+' Uhr':'';
+        return `<div class="card" style="padding:12px 14px;margin-bottom:12px;border:1.5px solid #F59E0B;background:#FFFBEB;position:relative;">
+        <button onclick="notrufZentraleWeg(${r.id})" title="Nicht mehr nötig — wegklicken" style="position:absolute;top:8px;right:10px;border:none;background:none;font-size:18px;color:#78350F;cursor:pointer;">✕</button>
+        <div style="font-size:13px;font-weight:800;color:#78350F;padding-right:24px;">🆘 ${nach} braucht Essen — ${alleAb?'alle haben abgesagt':'noch keine Zusage'}</div>
+        <div data-no-translate style="font-size:12px;color:#78350F;margin:3px 0 8px;">${txt}${zeit?' · gesendet '+zeit:''}${abg.length?' · abgesagt: '+abg.map(x=>NOTRUF_NAMEN[x]||x).join(', '):''}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button onclick="notrufZentraleWeg(${r.id})" style="padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:12px;cursor:pointer;">Nicht mehr nötig</button>
+          ${(spaet||alleAb)?`<button onclick="notrufNiemandHat(${r.id})" style="padding:8px 12px;border:none;border-radius:8px;background:#DC2626;color:#fff;font-size:12px;font-weight:700;cursor:pointer;">Die Stores haben leider nichts mehr</button>`:''}
+        </div></div>`;
+      }
       if(r.status==='zugesagt') return `<div class="card" style="padding:14px;margin-bottom:12px;border:2px solid #DC2626;background:#FEF2F2;position:relative;">
         <button onclick="notrufZentraleWeg(${r.id})" title="Nicht mehr nötig — wegklicken" style="position:absolute;top:8px;right:10px;border:none;background:none;font-size:18px;color:#991B1B;cursor:pointer;">✕</button>
         <div style="font-size:13.5px;font-weight:800;color:#991B1B;padding-right:24px;">${head}</div>
@@ -5166,6 +5183,15 @@ async function notrufZentraleAnlegen(){
 }
 window.notrufZentraleAnlegen=notrufZentraleAnlegen;
 
+// Organisation meldet der anfragenden Filiale: niemand hat etwas übrig (ab 13:45 oder wenn alle abgesagt haben).
+// Status 'niemand' bleibt für die Filiale als Hinweis sichtbar, zählt aber nicht mehr als offen (Zähler Organisation).
+async function notrufNiemandHat(id){
+  try{ await api(`essen_notruf?id=eq.${id}&status=eq.offen`,{method:'PATCH',body:JSON.stringify({status:'niemand'})}); showToast('Filiale informiert: Stores haben nichts mehr'); }
+  catch(e){ console.error(e); showToast('Fehler — bitte nochmal tippen',true); return; }
+  renderNotrufZentrale();
+  try{ kfBrauchtLaden(); }catch(e){}
+}
+window.notrufNiemandHat=notrufNiemandHat;
 // 07.10.26: Zentrale kann eine Notruf-Karte wegklicken, wenn der Uber nicht (mehr) gebraucht wird —
 // schließt die Anfrage für alle ab (wie "Erledigt").
 async function notrufZentraleWeg(id){
@@ -5173,6 +5199,7 @@ async function notrufZentraleWeg(id){
   catch(e){ console.error(e); showToast('Fehler — bitte nochmal tippen',true); return; }
   document.title=document.title.replace('🆘 ',''); try{ navigator.clearAppBadge?.(); }catch(e){}
   renderNotrufZentrale();
+  try{ kfBrauchtLaden(); }catch(e){}
 }
 window.notrufZentraleWeg=notrufZentraleWeg;
 async function notrufUberBestellt(id){
@@ -24370,7 +24397,7 @@ async function kfBrauchtLaden(){
       api('maengel?status=neq.behoben&select=id').catch(()=>null),
       api('notstand_meldungen?status=eq.offen&select=id').catch(()=>null),
       api('zutaten_meldungen?status=eq.offen&select=id').catch(()=>null),
-      api('essen_notruf?erledigt=eq.false&select=id').catch(()=>null),
+      api('essen_notruf?erledigt=eq.false&status=neq.niemand&select=id').catch(()=>null),
       api('amazon_lieferungen?erledigt_am=is.null&ziele=eq.%5B%5D&select=id').catch(()=>null)
     ]);
     const n=a=>Array.isArray(a)?a.length:null;
