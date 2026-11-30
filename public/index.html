@@ -1922,7 +1922,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.386';
+const APP_VERSION='6.99.388';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -22657,7 +22657,7 @@ function cfLogoPick(inp){
 function catBloeckeAusMenue(menue,extras){
   const out=[]; let cur=null;
   (menue||[]).forEach(m=>{
-    if(/^##/.test(m)){ cur={name:m.replace(/^##\s*/,'').trim(),zeit:'',menue:'',hinweis:''}; out.push(cur); }
+    if(/^##/.test(m)){ const _pt=m.replace(/^##\s*/,'').trim().split(' · '); cur={name:_pt[0],zeit:_pt.slice(1).join(' · '),menue:'',hinweis:''}; out.push(cur); }
     else { if(!cur){ cur={name:'Mittagessen',zeit:'',menue:'',hinweis:''}; out.push(cur); } cur.menue+=(cur.menue?'\n':'')+m; }
   });
   if(out.length && (extras||[]).length) out[out.length-1].menue+='\n'+extras.join(', ');
@@ -22778,8 +22778,8 @@ async function pdfToLines(buf){
   return out.filter(Boolean);
 }
 function parseCateringLines(lines){
-  const r={kunde:'',datum:'',ort:'',ankunft:'',kontakt:'',personen:null,hinweis:'',menue:[],extras:[],packliste:[]};
-  const FACT=[['datum',/^Veranstaltungsdatum\s+(.+)/i],['ort',/^Ort\s+(.+)/i],['ankunft',/^Ankunft(?: Location)?\s+(.+)/i],['kontakt',/^Kontakt(?: vor Ort)?\s+(.+)/i],['personen',/^Personen\s+(\d+)/i]];
+  const r={kunde:'',datum:'',ort:'',ankunft:'',beginn:'',kontakt:'',personen:null,hinweis:'',menue:[],extras:[],packliste:[]};
+  const FACT=[['datum',/^Veranstaltungsdatum\s+(.+)/i],['ort',/^Ort\s+(.+)/i],['ankunft',/^Ankunft(?: Location)?\s+(.+)/i],['kontakt',/^Kontakt(?: vor Ort)?\s+(.+)/i],['beginn',/^Beginn(?: Veranstaltung)?\s+(\d{1,2}[:.]\d{2})/i],['personen',/^Personen\s+(\d+)/i]];
   let i=0; while(i<lines.length && /^CATERING/i.test(lines[i])) i++;
   if(i<lines.length && !FACT.some(f=>f[1].test(lines[i]))) r.kunde=lines[i++];
   let mode='head'; const title=t=>t.toLowerCase().replace(/(^|[\s·-])([a-zäöüß])/g,(m,a,b)=>a+b.toUpperCase());
@@ -22796,12 +22796,20 @@ function parseCateringLines(lines){
     }
     // Menü
     if(/^LUNCH(\s*·\s*\d+\s*PAX)?$/i.test(l)) continue;
+    const hm=l.match(/^([A-ZÄÖÜ]{3,}(?: [A-ZÄÖÜ]{2,})*)\s+(\d{1,2}[.:]\d{2}.*)$/); // z.B. "LUNCH 12.30 pünktlich!" -> Abschnitt mit Zeit
+    if(hm){ r.menue.push('## '+title(hm[1])+' · '+hm[2].replace(/(\d{1,2})\.(\d{2})/,'$1:$2')); continue; }
     if(/^[^a-zäöüß]{3,40}$/.test(l)&&/[A-ZÄÖÜ]{3}/.test(l)){ r.menue.push('## '+title(l.replace(/(\d{1,2})\.(\d{2})$/,'$1:$2'))); continue; }
     const plus=l.match(/^Plus\s+(?:Toppings\s*)?\(?(.+?)\)?$/i); if(plus){ r.extras.push(...plus[1].split(',').map(x=>x.trim()).filter(Boolean)); continue; }
     r.menue.push(l.replace(/\s*[:：]$/,''));
   }
-  // Datum "Do 08.10.2026" / "08.10.2026" → ISO
-  const dm=(r.datum||'').match(/(\d{1,2})\.(\d{1,2})\.(\d{2,4})?/); if(dm){ const y=dm[3]?(dm[3].length===2?'20'+dm[3]:dm[3]):String(new Date().getFullYear()); r.datum=`${y}-${dm[2].padStart(2,'0')}-${dm[1].padStart(2,'0')}`; } else r.datum='';
+  // Datum: "08.10.2026", "Do 08.10.26" oder ausgeschrieben "Mittwoch, 2. Dezember 2026 um 13:00 Uhr" -> ISO (+ Beginn aus "um 13:00 Uhr")
+  const MON={januar:1,jänner:1,februar:2,märz:3,maerz:3,april:4,mai:5,juni:6,juli:7,august:8,september:9,oktober:10,november:11,dezember:12};
+  const raw=r.datum||''; let y=null,mo=null,dd=null, dm=raw.match(/(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{2,4})?/);
+  if(dm){ dd=+dm[1]; mo=+dm[2]; y=dm[3]?(dm[3].length===2?2000+(+dm[3]):+dm[3]):null; }
+  else { const mm=raw.match(/(\d{1,2})\.\s*([A-Za-zÄÖÜäöü]+)\s*(\d{4})?/); if(mm&&MON[mm[2].toLowerCase()]){ dd=+mm[1]; mo=MON[mm[2].toLowerCase()]; y=mm[3]?+mm[3]:null; } }
+  const um=raw.match(/um\s+(\d{1,2})[:.](\d{2})/i); if(um&&!r.beginn) r.beginn=um[1].padStart(2,'0')+':'+um[2];
+  if(r.beginn) r.beginn=String(r.beginn).replace('.',':').replace(/^(\d):/,'0$1:');
+  if(dd&&mo){ if(!y) y=new Date().getFullYear(); r.datum=y+'-'+String(mo).padStart(2,'0')+'-'+String(dd).padStart(2,'0'); } else r.datum='';
   return r;
 }
 async function cateringImportPdf(inp){
@@ -22811,7 +22819,7 @@ async function cateringImportPdf(inp){
     const lines=await pdfToLines(await f.arrayBuffer());
     const r=parseCateringLines(lines);
     if(!r.kunde && !r.menue.length) throw new Error('nichts erkannt');
-    if(!r.datum) r.datum=todayISO(); // Datum fehlt im PDF → heute vorbelegt, bitte prüfen
+    if(!r.datum) showToast('Datum nicht erkannt — bitte im Formular eintragen',true); // nicht still auf heute setzen (Fehler 27.11.26: swat.io landete am Eingabetag)
     showCateringForm(null,r);
   }catch(e){ console.error(e); showToast('PDF konnte nicht gelesen werden — bitte „Neues Catering“ nutzen',true); }
 }
