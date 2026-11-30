@@ -1925,7 +1925,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.395';
+const APP_VERSION='6.99.396';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -2723,12 +2723,20 @@ window.loadNotifBadge=loadNotifBadge;
 async function loadAll(){
   const today=todayISO();
   loadSkMenuCount();
-  articles=await api('articles?select=*&order=sort_order');
+  // Alle Start-Abfragen gleichzeitig statt nacheinander (Tempo, 30.11.26) — sie hängen nicht voneinander ab.
+  const [arts,tmpl,ord,done,stk]=await Promise.all([
+    api('articles?select=*&order=sort_order'),
+    api('checklist_templates?select=*&order=sort_order'),
+    api(`orders?store_id=eq.${currentStore.id}&order_date=eq.${today}&select=article_id,quantity,eingepackt`),
+    api(`checklist_done?store_id=eq.${currentStore.id}&done_date=eq.${today}&select=template_id`),
+    api('stock?select=article_id,quantity'),
+    applyMenuOverrides(),
+    loadMenuTausch()
+  ]);
+  articles=arts;
   await autoReactivateExpiredArticles();
-  const tmpl=await api('checklist_templates?select=*&order=sort_order');
   templates={};
   ALL_CL_TYPES.forEach(t=>templates[t]=tmpl.filter(x=>x.list_type===t));
-  const ord=await api(`orders?store_id=eq.${currentStore.id}&order_date=eq.${today}&select=article_id,quantity,eingepackt`);
   orderQtys={};
   orderEingepackt={};
   variantRows={};
@@ -2738,14 +2746,10 @@ async function loadAll(){
   // der Mengenfelder (grün=gespeichert, orange=geändert-aber-noch-nicht-abgeschickt), damit auf
   // einen Blick klar ist, was schon sicher übermittelt wurde.
   savedQtys={...orderQtys};
-  const done=await api(`checklist_done?store_id=eq.${currentStore.id}&done_date=eq.${today}&select=template_id`);
   clDone={};
   (done||[]).forEach(d=>clDone[d.template_id]=true);
-  const stk=await api('stock?select=article_id,quantity');
   stockData={};
   (stk||[]).forEach(s=>stockData[s.article_id]=s.quantity);
-  await applyMenuOverrides();
-  await loadMenuTausch();
   try{ sgSyncMenue(); }catch(e){}
 }
 
