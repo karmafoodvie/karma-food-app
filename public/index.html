@@ -433,6 +433,7 @@ button:disabled{cursor:not-allowed;}
   document.addEventListener('DOMContentLoaded',function(){try{new MutationObserver(sched).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});}catch(e){} sched();});
 })();
 </script>
+<style id="kf-skel-css">.kf-skel{padding:14px;display:flex;flex-direction:column;gap:12px}.kf-sk{border-radius:12px;background:linear-gradient(90deg,rgba(0,0,0,.06) 25%,rgba(0,0,0,.11) 50%,rgba(0,0,0,.06) 75%);background-size:200% 100%;animation:kfsk 1.2s ease-in-out infinite}@keyframes kfsk{0%{background-position:200% 0}100%{background-position:-200% 0}}@media(prefers-reduced-motion:reduce){.kf-sk{animation:none}}</style>
 </head>
 <body>
 
@@ -1924,7 +1925,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.394';
+const APP_VERSION='6.99.395';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -2143,7 +2144,18 @@ async function _apiCore(path, opts={}) {
   return t ? JSON.parse(t) : null;
 }
 // Hülle: kennzeichnet Fehler mit der Methode, damit fehlgeschlagenes Speichern nicht still bleibt (siehe Grundlagen-Skript oben)
-async function api(path, opts={}) {
+// Doppelte gleichzeitige Leseabfragen (gleicher Pfad, noch unterwegs) teilen sich EINE Anfrage (Tempo, 30.11.26).
+// Jeder Aufrufer bekommt seine eigene Kopie der Daten. Schreibzugriffe (POST/PATCH/DELETE) sind nie betroffen.
+const _apiInflight=new Map();
+function api(path, opts={}) {
+  const m=((opts&&opts.method)||'GET').toUpperCase();
+  if(m!=='GET' || (opts&&opts.body)) return _apiRun(path, opts);
+  const key=path+'|'+JSON.stringify((opts&&opts.headers)||{});
+  let pr=_apiInflight.get(key);
+  if(!pr){ pr=_apiRun(path, opts); _apiInflight.set(key,pr); const done=()=>{ _apiInflight.delete(key); }; pr.then(done,done); }
+  return pr.then(v=>{ try{ return (v&&typeof v==='object')?JSON.parse(JSON.stringify(v)):v; }catch(_){ return v; } });
+}
+async function _apiRun(path, opts={}) {
   try{ return await _apiCore(path, opts); }
   catch(e0){
     let e=e0;
@@ -2738,6 +2750,8 @@ async function loadAll(){
 }
 
 // ---- NAV ----
+// Lade-Gerüst (Skeleton) statt weißer Fläche, solange eine Ansicht zum ersten Mal aufgebaut wird
+const KF_SKELETON='<div class="kf-skel" aria-hidden="true"><div class="kf-sk" style="height:84px"></div><div class="kf-sk" style="height:18px;width:55%"></div><div class="kf-sk" style="height:64px"></div><div class="kf-sk" style="height:64px"></div><div class="kf-sk" style="height:64px"></div></div>';
 function goTo(v, noPush=false){
   currentView=v;
   setTimeout(()=>{ try{ updateSchichtendeBar(); }catch(e){} },0);
@@ -2750,6 +2764,7 @@ function goTo(v, noPush=false){
   localStorage.setItem('kf_view', v);
   if(!noPush) history.pushState({view:v, storeId:currentStore?.id}, '', location.pathname);
   document.querySelectorAll('.view').forEach(x=>x.classList.remove('show'));
+  { const _vEl=document.getElementById('v-'+v); if(_vEl && !_vEl.innerHTML.trim()) _vEl.innerHTML=KF_SKELETON; }
   document.getElementById('v-'+v).classList.add('show');
   document.querySelectorAll('.nav-btn').forEach(x=>x.classList.remove('active'));
   let navId=(v==='order' && activeOrderTab==='forecast')?'nav-forecast':'nav-'+v;
