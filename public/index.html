@@ -1922,7 +1922,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.388';
+const APP_VERSION='6.99.389';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -22569,10 +22569,10 @@ async function openCateringPdf(id){
     if(!c) throw new Error('nicht gefunden');
     const {jsPDF}=await _loadJsPdf();
     const doc=new jsPDF({unit:'mm',format:'a4'});
-    let _lg=null; if(c.logo){ _lg=await new Promise(r=>{ const im=new Image(); im.onload=()=>r({w:im.naturalWidth,h:im.naturalHeight}); im.onerror=()=>r(null); im.src=c.logo; }); }
+    let _lg=null; if(c.logo){ _lg=await new Promise(r=>{ const im=new Image(); im.onload=()=>r({w:im.naturalWidth,h:im.naturalHeight,im:im}); im.onerror=()=>r(null); im.src=c.logo; }); }
     let y=18; const L=18, W=174;
     const txt=(t,size,bold,col)=>{ doc.setFont('helvetica',bold?'bold':'normal'); doc.setFontSize(size); doc.setTextColor(...(col||[26,26,24])); doc.splitTextToSize(String(t),W).forEach(ln=>{ if(y>280){doc.addPage();y=18;} doc.text(ln,L,y); y+=size*0.5; }); };
-    if(_lg){ const lh=16, lw=Math.min(50,lh*_lg.w/_lg.h); try{ doc.addImage(c.logo,/^data:image\/png/.test(c.logo)?'PNG':'JPEG',L+W-lw,14,lw,lh); }catch(e){} }
+    if(_lg){ const lh=16, lw=Math.min(50,lh*_lg.w/_lg.h); try{ let _ld=c.logo; if(!/^data:/.test(_ld)){ const cv=document.createElement('canvas'); cv.width=_lg.w; cv.height=_lg.h; cv.getContext('2d').drawImage(_lg.im,0,0); _ld=cv.toDataURL('image/jpeg',0.9); } doc.addImage(_ld,/^data:image\/png/.test(_ld)?'PNG':'JPEG',L+W-lw,14,lw,lh); }catch(e){} }
     txt('CATERING Produktionsplan',11,true,[110,110,110]); y+=2;
     txt(c.kunde,22,true); y+=4;
     const facts=[['Veranstaltungsdatum',cateringDateLabel(c.datum)],['Ort',c.ort],['Ankunft Location',c.ankunft],['Beginn Veranstaltung',c.beginn],['Kontakt vor Ort',c.kontakt],['Personen',c.personen?c.personen+' PAX':'']].filter(f=>f[1]);
@@ -22608,6 +22608,7 @@ function showCateringDetail(id){
   html+=`<div class="card" style="padding:6px 14px;margin-bottom:10px;">${row('Veranstaltungsdatum',cateringDateLabel(c.datum))}${row('Ort',c.ort)}${row('Ankunft Location',c.ankunft)}${row('Beginn Veranstaltung',c.beginn)}${row('Kontakt vor Ort',c.kontakt)}${row('Personen',c.personen?c.personen+' PAX':'')}</div>`;
   if(c.unvertraeglichkeiten) html+=`<div style="background:#FFF7ED;border:1.5px solid #F97316;color:#9A3412;border-radius:10px;padding:10px 12px;font-size:12.5px;font-weight:700;margin-bottom:12px;">🥜 Unverträglichkeiten / Sonderwünsche: ${escAttr(c.unvertraeglichkeiten)}</div>`;
   if(c.hinweis) html+=`<div style="background:#FEF2F2;border:1.5px solid #DC2626;color:#991B1B;border-radius:10px;padding:10px 12px;font-size:12.5px;font-weight:800;margin-bottom:12px;">⚠️ ${escAttr(c.hinweis)}</div>`;
+  if((c.bilder||[]).length) html+='<div class="section-lbl">FLYER / BILDER</div><div style="display:grid;gap:10px;margin-bottom:12px;">'+(c.bilder||[]).map(u=>'<a href="'+escAttr(u)+'" target="_blank" rel="noopener"><img src="'+escAttr(u)+'" alt="Flyer" loading="lazy" style="width:100%;max-width:420px;border-radius:12px;display:block;"></a>').join('')+'</div>';
   catBloecke(c).forEach(b=>{
     html+='<div class="section-lbl">'+escAttr((b.name||'Menü').toUpperCase())+(b.zeit?' · '+escAttr(b.zeit):'')+'</div><div class="card" style="padding:12px 14px;margin-bottom:12px;">'
       +String(b.menue||'').split('\n').filter(x=>x.trim()).map(x=>'<div style="font-size:13.5px;font-weight:600;padding:3px 0;">'+escAttr(x.trim())+'</div>').join('')
@@ -22639,6 +22640,25 @@ function closeCateringForm(){ document.getElementById('catering-modal')?.remove(
 const CAT_PACK_STD=[['Grüne Bain Marie',1],['Silberne Bain Marie',1],['Behälter für Toppings',1],['Servietten',1],['Hay Körbe für Besteck',1],['Vorlegebesteck (Schöpfer für Curry, Reis...)',1],['Kleine Löffel für Saucen',1],['Zangen für Kräuter, Limetten',1],['Salatschüssel',1],['Ausgedruckte Menüs',0],['Basis-Equipment (Müllsäcke, Handschuhe, Desinfektionsmittel, Hangerl, Papierrolle)',0],['Flaschenöffner',0],['Serviertablett',0]];
 let _cfBl=[], _cfCustom=[];
 let _cfLogo=null;
+let _cfBilder=[];
+function cfBilderShow(){ const pv=document.getElementById('cf-bilder-prev'); if(!pv) return;
+  pv.innerHTML=_cfBilder.map((u,i)=>'<div style="position:relative;"><img src="'+escAttr(u)+'" alt="Bild '+(i+1)+'" style="height:70px;border-radius:8px;border:1px solid var(--border);display:block;"><button type="button" onclick="cfBilderDel('+i+')" aria-label="Bild entfernen" style="position:absolute;top:-8px;right:-8px;width:26px;height:26px;border-radius:50%;border:1px solid var(--border);background:#fff;color:#B91C1C;font-size:13px;cursor:pointer;">✕</button></div>').join(''); }
+function cfBilderDel(i){ _cfBilder.splice(i,1); cfBilderShow(); }
+// Bilder im Browser auf max. 900 px Breite verkleinern (JPEG), damit der Eintrag klein bleibt
+function cfBilderPick(inp){
+  const files=[...(inp.files||[])]; inp.value='';
+  files.forEach(f=>{
+    if(!/^image\//.test(f.type)) return;
+    if(_cfBilder.length>=4){ showToast('Maximal 4 Bilder'); return; }
+    const rd=new FileReader();
+    rd.onload=()=>{ const im=new Image(); im.onload=()=>{
+      const k=Math.min(1,900/im.naturalWidth), w=Math.max(1,Math.round(im.naturalWidth*k)), h=Math.max(1,Math.round(im.naturalHeight*k));
+      const cv=document.createElement('canvas'); cv.width=w; cv.height=h; const cx=cv.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,w,h); cx.drawImage(im,0,0,w,h);
+      if(_cfBilder.length<4){ _cfBilder.push(cv.toDataURL('image/jpeg',0.8)); cfBilderShow(); }
+    }; im.onerror=()=>showToast('Bild konnte nicht gelesen werden',true); im.src=rd.result; };
+    rd.readAsDataURL(f);
+  });
+}
 function cfLogoShow(){ const pv=document.getElementById('cf-logo-prev'), d=document.getElementById('cf-logo-del'); if(pv) pv.innerHTML=_cfLogo?'<img src="'+_cfLogo+'" alt="Logo" style="height:40px;max-width:140px;object-fit:contain;border:1px solid var(--border);border-radius:8px;padding:4px;background:#fff;">':''; if(d) d.style.display=_cfLogo?'inline-block':'none'; }
 function cfLogoDel(){ _cfLogo=null; const f=document.getElementById('cf-logo-file'); if(f) f.value=''; cfLogoShow(); }
 // Logo im Browser auf max. 240×120 verkleinern (PNG bleibt PNG, sonst JPEG), damit die Zeile klein bleibt
@@ -22697,6 +22717,7 @@ function showCateringForm(id,prefill){
   const c=id?_cateringList.find(x=>x.id===id):null;
   const p=c||prefill||null; // p = Werte fürs Formular (bestehend oder aus PDF-Import)
   _cfLogo=(p&&p.logo)||null;
+  _cfBilder=(p&&Array.isArray(p.bilder))?p.bilder.slice():[];
   _cfBl=p?catBloecke(p).map(b=>({name:b.name||'',zeit:b.zeit||'',menue:b.menue||'',hinweis:b.hinweis||''})):[{name:'Frühstück',zeit:'',menue:'',hinweis:''},{name:'Mittagessen',zeit:'',menue:'',hinweis:''}];
   const prevPack=(p&&p.packliste)||[]; const stdNames=CAT_PACK_STD.map(x=>x[0]);
   _cfCustom=prevPack.filter(x=>!stdNames.includes(x.t)).map(x=>({t:x.t,q:x.q||0}));
@@ -22715,6 +22736,7 @@ function showCateringForm(id,prefill){
     +inp('kontakt','Kontakt vor Ort',p&&p.kontakt,'Name + Telefon')+inp('personen','Anzahl Personen (PAX)',p&&p.personen,'16','number')+inp('ankunft','Ankunft Location',p&&p.ankunft,'11:30','time')
     +inp('beginn','Beginn Veranstaltung',p&&p.beginn,'','time')+'</div>'
     +'<div style="margin-top:10px;"><label style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px;">Logo des Kunden (optional)</label><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><div id="cf-logo-prev"></div><input id="cf-logo-file" type="file" accept="image/*" onchange="cfLogoPick(this)" style="font-size:12.5px;max-width:100%;"><button type="button" id="cf-logo-del" onclick="cfLogoDel()" style="display:none;padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:#fff;color:#B91C1C;font-size:12px;cursor:pointer;">Logo entfernen</button></div></div>'
+    +'<div style="margin-top:10px;"><label style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px;">Bilder / Flyer (optional, bis 4)</label><div id="cf-bilder-prev" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;"></div><input id="cf-bilder-file" type="file" accept="image/*" multiple onchange="cfBilderPick(this)" style="font-size:12.5px;max-width:100%;"></div>'
     +sec('Unverträglichkeiten / Sonderwünsche')+ta('unv','',p&&p.unvertraeglichkeiten,'z.B. 3 laktosefrei, 1 vegan, 1 glutenfrei, 1 Soja',2)
     +'<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;"><div>'+sec('Service-Blöcke')+'</div><button type="button" onclick="cfAddBlock()" style="margin-top:12px;padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:#fff;font-size:13px;font-weight:600;cursor:pointer;">+ Block hinzufügen</button></div>'
     +'<div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Frühstück, Mittag, Snack, Abend — beliebig hinzufügen</div><div id="cf-blocks"></div>'
@@ -22728,7 +22750,7 @@ function showCateringForm(id,prefill){
     +(c?'<button onclick="cancelCatering('+c.id+')" style="width:100%;margin-top:8px;padding:9px;border:none;background:none;color:#B91C1C;font-size:12px;cursor:pointer;">Catering absagen / entfernen</button>':'')
     +'</div>';
   document.body.appendChild(ov);
-  cfRenderBl(); cfRenderCustom(); cfLogoShow();
+  cfRenderBl(); cfRenderCustom(); cfLogoShow(); cfBilderShow();
 }
 async function saveCatering(id,pdf){
   const g=k=>(document.getElementById('cf-'+k)?.value||'').trim();
@@ -22743,7 +22765,7 @@ async function saveCatering(id,pdf){
   _cfCustom.forEach(cc=>{ const it={t:cc.t,done:doneSet.has(cc.t)}; if(cc.q>0) it.q=cc.q; pack.push(it); });
   const menue=[]; bloecke.forEach(b=>{ menue.push('## '+[b.name,b.zeit].filter(Boolean).join(' · ')); String(b.menue||'').split('\n').map(x=>x.trim()).filter(Boolean).forEach(x=>menue.push(x)); }); // Altformat bleibt befüllt
   const body={kunde,datum,ort:g('ort')||null,ankunft:g('ankunft')||null,beginn:g('beginn')||null,kontakt:g('kontakt')||null,personen:g('personen')?parseInt(g('personen'),10):null,hinweis:g('hinweis')||null,
-    unvertraeglichkeiten:g('unv')||null,logo:_cfLogo||null,bloecke,menue,extras:[],packliste:pack,updated_at:new Date().toISOString()};
+    unvertraeglichkeiten:g('unv')||null,logo:_cfLogo||null,bilder:_cfBilder.length?_cfBilder:null,bloecke,menue,extras:[],packliste:pack,updated_at:new Date().toISOString()};
   const b=document.getElementById('cf-save'); if(b){b.disabled=true;b.textContent='Speichert…';}
   try{
     let newId=id;
