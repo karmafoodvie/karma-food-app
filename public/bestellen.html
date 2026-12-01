@@ -104,13 +104,7 @@ async function renderPublicBestellen(){
     EXT.forEach(([k,dn,tab])=>{
       if(X[k]) menu.push({slot:k,name:X[k].name||dn,_kat:'Extra',_preis:Number(X[k].preis),_extra:true,_tab:tab,_dep:k==='chutney'?'samosa':undefined,_tag:k==='pona'?'Sorte nach Verfügbarkeit':undefined,_ind:k==='chutney',_nv:nvT.includes(k)});
     });
-    // Lunch Combo = Hauptgericht + Drink (Chai/Lassi): 13,50 €, mit Special 14,50 € – je Gericht und Drink eine Zeile
-    if(Number(P.combo)>0){
-      const dishes=menu.filter(e=>e._tab==='main'&&!e._k);
-      dishes.forEach(e=>{ ['chai','lassi','pona'].forEach(dk=>{ if(!X[dk]) return; const sp=e._kat==='Special', pr=sp?Number(P.combo_special||0):Number(P.combo);
-        if(!(pr>0)) return;
-        menu.push({slot:'c:'+e.slot+':'+dk,name:'Lunch Combo – '+e.name+' + '+(X[dk].name||dk),_kat:sp?'ComboSpecial':'Combo',_preis:pr,_tab:'combo',_dishSlot:e.slot,_drink:dk,_nv:!!e._nv||nvT.includes(dk)||nvT.includes('combo')}); }); });
-    }
+    // Lunch Combo entsteht automatisch: je 1 Gericht + 1 Drink (siehe sbCombo)
     _sbDays[t.datum]={t,menu,roh:raw};
     _sbCarts[t.datum]={};
   });
@@ -133,7 +127,20 @@ function sbComboTxt(d,v){ (_sbCombo[d]=_sbCombo[d]||{txt:'',mixed:false}).txt=v;
 function sbComboMixed(d){ const c=(_sbCombo[d]=_sbCombo[d]||{txt:'',mixed:false}); c.mixed=!c.mixed; sbDraw(); }
 window.sbComboTxt=sbComboTxt; window.sbComboMixed=sbComboMixed;
 function sbComboName(d){ const c=_sbCombo[d]||{}; const x=c.mixed?'mixed':String(c.txt||'').trim(); return x?`Lunch Combo – ${x}`:''; }
-function sbDaySum(d){ const c=_sbCarts[d]||{}; return (_sbDays[d]?_sbDays[d].menu:[]).reduce((s,e)=>s+(c[e.slot]||0)*(e._preis||0),0); }
+// Auto-Combo: je 1 Gericht (normal/Special, nicht klein) + 1 Drink (Chai/Lassi/Pona) = Lunch Combo; Special-Combo 14,50. Gleiche Logik wie auf dem Server.
+function sbCombo(d){
+  const P=(_sbInfo&&_sbInfo.preise)||{}, pc=Number(P.combo), pcs=Number(P.combo_special), c=_sbCarts[d]||{}, M=_sbDays[d]?_sbDays[d].menu:[];
+  const r={pairs:0,spare:0};
+  if(!(pc>0)) return r;
+  const di=[], dr=[];
+  M.forEach(e=>{ const n=c[e.slot]||0; if(!n||e._nv) return;
+    if(e._tab==='main'&&!e._k&&(e._kat==='Gericht'||(e._kat==='Special'&&pcs>0))) for(let k=0;k<n;k++) di.push(e);
+    else if(e._extra&&['chai','lassi','pona'].includes(e.slot)) for(let k=0;k<n;k++) dr.push(e); });
+  di.sort((a,b)=>(a._kat==='Special'?0:1)-(b._kat==='Special'?0:1)); dr.sort((a,b)=>b._preis-a._preis);
+  for(let i=0;i<Math.min(di.length,dr.length);i++){ const cp=di[i]._kat==='Special'?pcs:pc, raw=di[i]._preis+dr[i]._preis; if(!(cp<raw)) break; r.pairs++; r.spare+=raw-cp; }
+  return r;
+}
+function sbDaySum(d){ const c=_sbCarts[d]||{}; const raw=(_sbDays[d]?_sbDays[d].menu:[]).reduce((s,e)=>s+(c[e.slot]||0)*(e._preis||0),0); return Math.round((raw-sbCombo(d).spare)*100)/100; }
 function sbOpenDay(d){ _sbOpen=d; sbDraw(); setTimeout(()=>document.getElementById('sbday-'+d)?.scrollIntoView({behavior:'smooth',block:'start'}),30); }
 function sbChg(d,slot,n){ const c=_sbCarts[d]; c[slot]=Math.max(0,Math.min(20,(c[slot]||0)+n)); if(slot==='samosa'&&!c.samosa) c.chutney=0; sbDraw(); }
 // Sonderzeilen: "leider nicht verfügbar" (grau, ohne Knöpfe) und Extras (Samosa, Chutney nur wenn Samosa gewählt). null = normale Zeile.
@@ -150,7 +157,7 @@ function sbRowX(d,e,ac){
   return null;
 }
 
-const SB_TABS=[['main','Main Dishes'],['combo','Lunch Combo'],['drinks','Drinks'],['sweets','Sweets'],['snacks','Snacks']];
+const SB_TABS=[['main','Main Dishes'],['drinks','Drinks'],['sweets','Sweets'],['snacks','Snacks']];
 function sbTab(d,t){ _sbTab[d]=t; sbDraw(); }
 window.sbTab=sbTab;
 function sbMini(d,slot,label,preis,ac){
@@ -216,7 +223,9 @@ function sbTabsHtml(d,ac){
   } else {
     body=inTab(cur).map(e=>sbRowX(d,e,ac)??'').join('');
   }
-  return bar+((cur==='drinks'||cur==='combo')?sbSorteHtml(d,ac):'')+body;
+  const P0=_sbInfo.preise||{}, cb=sbCombo(d);
+  const note=Number(P0.combo)>0?`<div style="font-size:11.5px;color:#444;margin:0 2px 7px;line-height:1.35;">🍽️ Gericht + Drink = <b>Lunch Combo ${sgFmt(P0.combo)}</b>${Number(P0.combo_special)>0?` · mit Special <b>${sgFmt(P0.combo_special)}</b>`:''} – wird automatisch berechnet.${cb.pairs?` <b style="color:#166534;">✓ ${cb.pairs}× Combo, du sparst ${sgFmt(cb.spare)}</b>`:''}</div>`:'';
+  return bar+note+((cur==='drinks'||cur==='combo')?sbSorteHtml(d,ac):'')+body;
 }
 function sbDraw(){
   const I=_sbInfo, tage=I.tage;
