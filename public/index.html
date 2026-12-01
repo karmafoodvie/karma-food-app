@@ -1925,7 +1925,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.407';
+const APP_VERSION='6.99.409';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -11918,7 +11918,9 @@ window.orgSimpleApplyAll=orgSimpleApplyAll;
 // und auf Antippen eine Detail-Aufstellung der letzten Termine desselben Gerichts.
 // Catering aus der Tagesansicht der Küche öffnen (Reiter Catering → Detail)
 // Karte für ein Catering in der Tagesansicht der Küche (Gerichte + Datum, 01.12.26)
-function catGerichteHtml(c){
+// Gerichte, die für ein Catering schon einen Tag vorher gekocht werden müssen (Wunsch 01.12.26: Lasagne, Dal)
+const CAT_VORTAG_RE=/lasagne|\bdal\b|\bdhal\b/i;
+function catGerichteHtml(c,vortag){
   let bl=Array.isArray(c.bloecke)?c.bloecke.filter(x=>x&&(x.menue||'').trim()):[];
   if(!bl.length){
     bl=[]; let cur=null;
@@ -11928,7 +11930,10 @@ function catGerichteHtml(c){
   }
   return bl.map(x=>{
     const kopf=[x.name,x.zeit].filter(Boolean).join(' · ');
-    const zeilen=String(x.menue||'').split('\n').map(t=>t.trim()).filter(Boolean).map(t=>'<li>'+escAttr(t)+'</li>').join('');
+    const zeilen=String(x.menue||'').split('\n').map(t=>t.trim()).filter(Boolean).map(t=>{
+      if(vortag && CAT_VORTAG_RE.test(t)) return '<li style="color:#B91C1C;font-weight:800;">'+escAttr(t)+' — <span style="text-transform:uppercase;">HEUTE kochen</span></li>';
+      if(vortag) return '<li style="opacity:.75;">'+escAttr(t)+' <span style="font-size:11px;">(erst am Catering-Tag)</span></li>';
+      return '<li>'+escAttr(t)+'</li>'; }).join('');
     return (kopf?'<div style="font-size:11px;font-weight:800;margin-top:6px;" data-no-translate>'+escAttr(kopf)+'</div>':'')+'<ul style="margin:2px 0 0 18px;padding:0;font-size:13px;font-weight:600;" data-no-translate>'+zeilen+'</ul>';
   }).join('');
 }
@@ -11937,10 +11942,10 @@ function catKuecheKarteHtml(c,shownDay){
   const dl=new Date(c.datum+'T12:00:00Z').toLocaleDateString('de-AT',{weekday:'long',day:'2-digit',month:'2-digit',timeZone:'UTC'});
   const zeit=c.ankunft?('Ankunft '+String(c.ankunft).slice(0,5)):(c.beginn?('Beginn '+String(c.beginn).slice(0,5)):'');
   const info=[c.personen?c.personen+' Personen':'',zeit,c.ort||''].filter(Boolean).map(escAttr).join(' · ');
-  const gerichte=catGerichteHtml(c)||'<div style="font-size:12px;margin-top:6px;opacity:.8;">Noch kein Menü eingetragen — bitte im Catering nachsehen.</div>';
+  const gerichte=catGerichteHtml(c,!heute)||'<div style="font-size:12px;margin-top:6px;opacity:.8;">Noch kein Menü eingetragen — bitte im Catering nachsehen.</div>';
   const bg=heute?'background:#D4FF3F;border:1.5px solid #1a1a18;':'background:#FFF7ED;border:1.5px solid #FDBA74;';
   const kopf=heute?('🍽️ CATERING HEUTE · '+escAttr(dl)):('🍽️ CATERING AM '+escAttr(dl.toUpperCase()));
-  const hinweis=heute?'':'<div style="margin-top:8px;font-size:11.5px;font-weight:700;color:#9A3412;">⚠️ Das Catering ist NICHT heute. Heute nur vorbereiten, was einen Tag vorher nötig ist (z.B. Lasagne) — alles andere erst am Catering-Tag produzieren.</div>';
+  const hinweis=heute?'':'<div style="margin-top:8px;font-size:11.5px;font-weight:700;color:#9A3412;">⚠️ Das Catering ist NICHT heute. Heute nur Lasagne und Dal kochen (rot markiert) — alles andere erst am Catering-Tag produzieren.</div>';
   const pdfBtn='<button onclick="event.stopPropagation();openCateringPdf('+Number(c.id)+')" style="flex:none;align-self:flex-start;min-height:40px;border:none;background:#7C3AED;color:#fff;border-radius:9px;padding:9px 13px;font-size:12.5px;font-weight:800;cursor:pointer;white-space:nowrap;">📄 PDF</button>';
   return '<div onclick="catOpenFromDay('+Number(c.id)+')" style="cursor:pointer;display:flex;gap:10px;align-items:flex-start;'+bg+'color:#1a1a18;border-radius:10px;padding:10px 12px;margin:-6px 0 14px;"><div style="flex:1;min-width:0;">'
     +'<div style="font-size:11px;font-weight:800;letter-spacing:.04em;'+(heute?'':'color:#9A3412;')+'">'+kopf+'</div>'
@@ -21060,6 +21065,23 @@ async function loadDishFeedbackInto(elemId, dishName, refDateStr){
 }
 window.loadDishFeedbackInto=loadDishFeedbackInto;
 
+// "Eingepackt"-Haken je Gericht in der Küchen-Tagesansicht (nur dieses Gerät, je Tag) — 01.12.26
+function kfPkKey(d,dish){ return 'kf_pk_'+d+'|'+dish; }
+function kfPkGet(d,dish){ try{ return localStorage.getItem(kfPkKey(d,dish))==='1'; }catch(e){ return false; } }
+function kfPkBtnHtml(d,dish){
+  const on=kfPkGet(d,dish);
+  return '<span class="kf-pk" role="button" tabindex="0" aria-label="Eingepackt" onclick="event.stopPropagation();kfPkToggle(this)" style="flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;margin:-4px 0 -4px -4px;border-radius:50%;border:2.5px solid '+(on?'#15803D':'#F59E0B')+';background:'+(on?'#15803D':'#FEF3C7')+';color:#fff;font-size:15px;font-weight:900;cursor:pointer;">'+(on?'✓':'')+'</span>';
+}
+function kfPkToggle(btn){
+  const tr=btn.closest('tr'); if(!tr) return;
+  const d=tr.dataset.pkdate, dish=tr.dataset.dishname;
+  const on=!kfPkGet(d,dish);
+  try{ if(on) localStorage.setItem(kfPkKey(d,dish),'1'); else localStorage.removeItem(kfPkKey(d,dish)); }catch(e){}
+  tr.style.background=on?'#BBF7D0':'var(--green-light)';
+  btn.style.background=on?'#15803D':'#FEF3C7'; btn.style.borderColor=on?'#15803D':'#F59E0B'; btn.textContent=on?'✓':'';
+  if(on) showToast('✓ Eingepackt: '+dish);
+}
+window.kfPkToggle=kfPkToggle;
 async function renderMorgenKoch(el, tabHtml, dayOffset=null){
   // Automatische Aktualisierung alle 60s — diese Ansicht ist für die Küche reiner Lesezugriff
   // (keine Eingabefelder), daher gefahrlos automatisch neu ladbar. Behebt "Operations ändert
@@ -21337,8 +21359,8 @@ async function renderMorgenKoch(el, tabHtml, dayOffset=null){
       const LBL_SUM=isLasagne?SIZE_SHORT_MK:{behaelter:'S',baellchen:meatballsPieceLabel(dish).charAt(0)};
       return entries.map(([g,v])=>`<div style="white-space:nowrap;">${formatQty(v)} ${LBL_SUM[g]||g}</div>`).join('');
     })();
-    html+=`<tr onclick="document.querySelectorAll('[id^=morgen_zut_]').forEach(p=>{if(p.id!=='${detailId}')p.style.display='none';});const _p=document.getElementById('${detailId}');const _wasOpen=_p.style.display==='block';document.querySelectorAll('[id^=morgen_zut_]').forEach(p=>p.style.display='none');if(!_wasOpen){_p.style.display='block';_p.scrollIntoView({behavior:'smooth',block:'center'});loadDishFeedbackInto('morgen_fb_${dIdx}',this.dataset.dishname,'${tomorrowStr}');}" data-dishname="${escAttr(dish)}" style="cursor:pointer;background:${hasData?'var(--green-light)':''};">
-      <td style="text-align:left;padding:6px 6px;border-bottom:1px solid var(--border);border-right:1px solid var(--border);word-break:break-word;"><span style="display:flex;align-items:center;gap:4px;"><span style="flex-shrink:0;">${dishImgHtml(dish, 16)}</span><span style="font-weight:600;font-size:11px;line-height:1.25;">${dish}</span></span></td>
+    html+=`<tr onclick="document.querySelectorAll('[id^=morgen_zut_]').forEach(p=>{if(p.id!=='${detailId}')p.style.display='none';});const _p=document.getElementById('${detailId}');const _wasOpen=_p.style.display==='block';document.querySelectorAll('[id^=morgen_zut_]').forEach(p=>p.style.display='none');if(!_wasOpen){_p.style.display='block';_p.scrollIntoView({behavior:'smooth',block:'center'});loadDishFeedbackInto('morgen_fb_${dIdx}',this.dataset.dishname,'${tomorrowStr}');}" data-dishname="${escAttr(dish)}" data-pkdate="${tomorrowStr}" style="cursor:pointer;background:${kfPkGet(tomorrowStr,dish)?'#BBF7D0':(hasData?'var(--green-light)':'')};">
+      <td style="text-align:left;padding:6px 6px;border-bottom:1px solid var(--border);border-right:1px solid var(--border);word-break:break-word;"><span style="display:flex;align-items:center;gap:4px;">${hasData?kfPkBtnHtml(tomorrowStr,dish):''}<span style="flex-shrink:0;">${dishImgHtml(dish, 16)}</span><span style="font-weight:600;font-size:11px;line-height:1.25;">${dish}</span></span></td>
       ${cells}
       <td style="font-weight:700;font-size:12px;color:${hasData?'var(--green)':'var(--muted)'};border-bottom:1px solid var(--border);border-left:1px solid var(--border);">${sumCellHtml}</td>
     </tr>`;
