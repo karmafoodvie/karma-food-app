@@ -1925,7 +1925,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.404';
+const APP_VERSION='6.99.407';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -11941,11 +11941,12 @@ function catKuecheKarteHtml(c,shownDay){
   const bg=heute?'background:#D4FF3F;border:1.5px solid #1a1a18;':'background:#FFF7ED;border:1.5px solid #FDBA74;';
   const kopf=heute?('🍽️ CATERING HEUTE · '+escAttr(dl)):('🍽️ CATERING AM '+escAttr(dl.toUpperCase()));
   const hinweis=heute?'':'<div style="margin-top:8px;font-size:11.5px;font-weight:700;color:#9A3412;">⚠️ Das Catering ist NICHT heute. Heute nur vorbereiten, was einen Tag vorher nötig ist (z.B. Lasagne) — alles andere erst am Catering-Tag produzieren.</div>';
-  return '<div onclick="catOpenFromDay('+Number(c.id)+')" style="cursor:pointer;'+bg+'color:#1a1a18;border-radius:10px;padding:10px 12px;margin:-6px 0 14px;">'
+  const pdfBtn='<button onclick="event.stopPropagation();openCateringPdf('+Number(c.id)+')" style="flex:none;align-self:flex-start;min-height:40px;border:none;background:#7C3AED;color:#fff;border-radius:9px;padding:9px 13px;font-size:12.5px;font-weight:800;cursor:pointer;white-space:nowrap;">📄 PDF</button>';
+  return '<div onclick="catOpenFromDay('+Number(c.id)+')" style="cursor:pointer;display:flex;gap:10px;align-items:flex-start;'+bg+'color:#1a1a18;border-radius:10px;padding:10px 12px;margin:-6px 0 14px;"><div style="flex:1;min-width:0;">'
     +'<div style="font-size:11px;font-weight:800;letter-spacing:.04em;'+(heute?'':'color:#9A3412;')+'">'+kopf+'</div>'
     +'<div style="font-size:14px;font-weight:800;margin-top:2px;" data-no-translate>'+escAttr(c.kunde||'')+'</div>'
     +'<div style="font-size:11.5px;opacity:.8;" data-no-translate>'+info+'</div>'
-    +'<div style="font-size:11px;font-weight:800;margin-top:8px;">'+(heute?'ZU KOCHEN / BEREITSTELLEN:':'MENÜ FÜR DAS CATERING:')+'</div>'+gerichte+hinweis+'</div>';
+    +'<div style="font-size:11px;font-weight:800;margin-top:8px;">'+(heute?'ZU KOCHEN / BEREITSTELLEN:':'MENÜ FÜR DAS CATERING:')+'</div>'+gerichte+hinweis+'</div>'+pdfBtn+'</div>';
 }
 async function catOpenFromDay(id){
   try{ goTo('kitchen'); switchKitchenTab('catering'); }catch(e){}
@@ -21236,13 +21237,7 @@ async function renderMorgenKoch(el, tabHtml, dayOffset=null){
   const validDishObjs=menuDishes.filter(d=>d.name&&!d.name.startsWith('ÖL'));
   // Lasagne-Legende: einmalig oben, kompakt, damit Mitarbeitende die Größen verstehen
   const hasAnyLasagne=validDishObjs.some(d=>d.name.includes('Lasagne'));
-  // 06.10.26: Catering-Hinweis des Tages — Klick öffnet den Produktionsplan als PDF
-  const _catDay=(await api(`caterings?status=eq.aktiv&datum=eq.${tomorrowStr}&select=id,kunde,personen,ankunft`).catch(()=>[]))||[];
-  _catDay.forEach(c=>{ html+=`<div style="display:flex;align-items:center;gap:10px;background:#F5F3FF;border:1px solid #DDD6FE;border-radius:10px;padding:9px 11px;margin-bottom:8px;">
-    <span style="font-size:20px;">🍽️</span>
-    <div style="flex:1;min-width:0;"><div style="font-size:12.5px;font-weight:700;color:#5B21B6;">Catering: ${escAttr(c.kunde)}${c.personen?' · '+c.personen+' PAX':''}</div><div style="font-size:10.5px;color:var(--sub);">${c.ankunft?'Ankunft '+escAttr(c.ankunft)+' · ':''}<a href="#" onclick="goTo('catering');return false;" style="color:#5B21B6;">Details & Packliste</a></div></div>
-    <button onclick="openCateringPdf(${c.id})" style="border:none;background:#7C3AED;color:#fff;border-radius:8px;padding:7px 10px;font-size:11.5px;font-weight:700;cursor:pointer;">📄 PDF</button>
-  </div>`; });
+  // (Catering-Hinweis inkl. PDF-Knopf: siehe catKuecheKarteHtml oben, 01.12.26)
   // 09.10.26 (Wunsch Tini): Küchen-Hinweise der Organisation (z.B. "12× Massaman Curry für Schrankerl") —
   // exakt im Design des Catering-Hinweises, nur ohne PDF-Button. Werden über "Nachricht an Stores → Team (Küche)"
   // mit Haken "Als Tageshinweis" angelegt.
