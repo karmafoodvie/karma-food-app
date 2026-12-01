@@ -92,8 +92,15 @@ async function renderPublicBestellen(){
     if(Number(P.combo)>0) menu.push({slot:'combo',name:'Lunch Combo',_kat:'Combo',_preis:Number(P.combo)});
     const nvT=t.nicht_verfuegbar||[], X=_sbInfo.extras||{};
     menu.forEach(e=>{ e._nv=nvT.includes(e.slot); });
-    if(X.samosa) menu.push({slot:'samosa',name:X.samosa.name||'Samosa',_kat:'Extra',_preis:Number(X.samosa.preis),_extra:true,_nv:nvT.includes('samosa')});
-    if(X.chutney) menu.push({slot:'chutney',name:X.chutney.name||'Chutney',_kat:'Extra',_preis:Number(X.chutney.preis),_extra:true,_dep:'samosa',_nv:nvT.includes('chutney')});
+    // 01.12.26: kleine Portion (nur Gerichte, eigener Preis) direkt unter dem jeweiligen Gericht
+    if(Number(P.klein)>0){
+      for(let i=menu.length-1;i>=0;i--){ const e=menu[i]; if(e._kat!=='Gericht') continue;
+        menu.splice(i+1,0,{slot:e.slot+':k',name:e.name+' (klein)',_label:'kleine Portion',_tag:'klein',_kat:'Klein',_preis:Number(P.klein),_extra:true,_ind:true,_nv:e._nv}); }
+    }
+    // Extras: Samosa (+ Mango Chutney optional), Getränke, Sweets – erscheinen erst, wenn im Admin ein Preis eingetragen ist
+    [['samosa','Samosa'],['chutney','Mango Chutney'],['chai','Masala Chai'],['lassi','Mango Lassi'],['choco','Choco Coco Cake'],['dirty','Dirty Chai Raw Cake'],['mangolime','Mango Lime Raw Cake']].forEach(([k,dn])=>{
+      if(X[k]) menu.push({slot:k,name:X[k].name||dn,_kat:'Extra',_preis:Number(X[k].preis),_extra:true,_dep:k==='chutney'?'samosa':undefined,_ind:k==='chutney',_nv:nvT.includes(k)});
+    });
     _sbDays[t.datum]={t,menu,roh:raw};
     _sbCarts[t.datum]={};
   });
@@ -124,8 +131,8 @@ function sbRowX(d,e,ac){
   const c=_sbCarts[d]||{};
   if(e._dep && !(c[e._dep]>0)) return '';
   if(e._nv) return `<div style="display:flex;align-items:center;gap:8px;padding:6px 10px;margin-bottom:4px;background:#F3F4F6;border-radius:11px;opacity:.85;"><div style="flex:1;min-width:0;"><div style="font-size:13.5px;font-weight:600;color:#888;text-decoration:line-through;line-height:1.25;">${escAttr(e.name)}</div><div style="font-size:11.5px;font-weight:700;color:#B4380F;">leider nicht verfügbar</div></div></div>`;
-  if(e._extra) return `<div style="display:flex;align-items:center;gap:8px;padding:4px 10px;margin-bottom:4px;background:#fff;border-radius:11px;border:1.5px dashed ${ac};${e._dep?'margin-left:14px;':''}">
-    <div style="flex:1;min-width:0;"><div style="font-size:13.5px;font-weight:600;color:#222;line-height:1.25;">${e._dep?'+ ':''}${escAttr(e.name)} <span style="font-size:10px;background:#EEE;border-radius:6px;padding:1px 6px;">${e._dep?'optional':'Extra'}</span></div>
+  if(e._extra) return `<div style="display:flex;align-items:center;gap:8px;padding:4px 10px;margin-bottom:4px;background:#fff;border-radius:11px;border:1.5px dashed ${ac};${e._ind?'margin-left:14px;':''}">
+    <div style="flex:1;min-width:0;"><div style="font-size:13.5px;font-weight:600;color:#222;line-height:1.25;">${e._dep?'+ ':''}${escAttr(e._label||e.name)} <span style="font-size:10px;background:#EEE;border-radius:6px;padding:1px 6px;">${e._tag||(e._dep?'optional':'Extra')}</span></div>
       <div style="font-size:11px;color:#888;">${e._preis>0?sgFmt(e._preis):'inklusive'}</div></div>
     <button onclick="sbChg('${d}','${e.slot}',-1)" style="width:32px;height:32px;border-radius:50%;border:1.5px solid ${ac};background:#fff;color:#222;font-size:18px;line-height:1;cursor:pointer;">−</button>
     <div style="width:20px;text-align:center;font-size:16px;font-weight:700;">${c[e.slot]||0}</div>
