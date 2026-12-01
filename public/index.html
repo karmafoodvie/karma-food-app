@@ -1925,7 +1925,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.402';
+const APP_VERSION='6.99.403';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -5379,10 +5379,28 @@ async function renderHome(){
   // Zutaten-Datenbank früh laden (nicht abwarten), damit die Kategorie-Erkennung bei den
   // Gericht-Karten unten gleich die verlässlichen, gepflegten Kategorien nutzt statt nur zu raten.
   getZutatenMaster();
+  // Tempo (01.12.26): alle voneinander unabhängigen Start-Abfragen der Startseite gleichzeitig losschicken
+  // und weiter unten nur noch abwarten — gleiche Abfragen, gleiche Auswertung, nur ohne Warteschlange.
+  const _zoP=fetchZutatenAllergenOverrideMaps();
+  const pf={};
+  if(currentStore?.id!=='zentrale'){
+    const _sid=currentStore.id, _td=todayISO(), _wd=(new Date().getDay()+6)%7<5;
+    pf.wek=api(`wareneingang?store_id=eq.${_sid}&datum=eq.${_td}&select=id`).catch(()=>[]);
+    pf.rein=api(`reinigungsprotokoll?store_id=eq.${_sid}&datum=eq.${_td}&select=reinigung_erledigt,desinfektion_erledigt`).catch(()=>[]);
+    pf.kuehl=api(`kuehleinrichtungen?store_id=eq.${_sid}&datum=eq.${_td}&select=id`).catch(()=>[]);
+    pf.wolt=api(`wolt_check?store_id=eq.${_sid}&datum=eq.${_td}&select=handy_an`).catch(()=>[]);
+    pf.disp=api(`disposal?store_id=eq.${_sid}&disposal_date=eq.${_td}&select=dish_name`).catch(()=>[]);
+    pf.fb=api(`essen_feedback?store_id=eq.${_sid}&datum=eq.${_td}&select=id&limit=1`).catch(()=>[]);
+    pf.dispSlots=_wd?api(`disposal?store_id=eq.${_sid}&disposal_date=eq.${_td}&select=slot,sold_out_time,leftover_qty`).catch(()=>[]):Promise.resolve([]);
+    pf.ueb=api(`schicht_uebergabe?store_id=eq.${_sid}&gelesen_am=is.null&order=datum.desc&limit=1&select=id,notiz,datum`).catch(()=>[]);
+    pf.gam=_wd?loadGamificationWidget(_sid).catch(()=>''):Promise.resolve('');
+    pf.sub=api(`order_submissions?store_id=eq.${_sid}&order_date=eq.${_td}&select=tab`).catch(()=>[]);
+    pf.kc=api(`kc_submissions?store_id=eq.${_sid}&order_date=eq.${_td}&select=id`).catch(()=>[]);
+  }
   // Zutaten-/Allergen-Overrides einmal laden, damit die Gericht-Karten unten die vom Koch
   // bearbeiteten Zutaten & Allergene zeigen — sonst sieht die Filiale immer nur den
   // ursprünglichen Menü-Text.
-  const {zutatenMap:homeZutatenOverrideMap, allergenMap:homeAllergenOverrideMap}=await fetchZutatenAllergenOverrideMaps();
+  const {zutatenMap:homeZutatenOverrideMap, allergenMap:homeAllergenOverrideMap}=await _zoP;
 
   let remindersHtml='';
   let monthlyCleaningHtml='';
@@ -5403,12 +5421,7 @@ async function renderHome(){
     const reminders=[];
 
     try{
-      const [wekToday,reinToday,kuehlToday,woltTodayH]=await Promise.all([
-        api(`wareneingang?store_id=eq.${currentStore.id}&datum=eq.${todayDate}&select=id`).catch(()=>[]),
-        api(`reinigungsprotokoll?store_id=eq.${currentStore.id}&datum=eq.${todayDate}&select=reinigung_erledigt,desinfektion_erledigt`).catch(()=>[]),
-        api(`kuehleinrichtungen?store_id=eq.${currentStore.id}&datum=eq.${todayDate}&select=id`).catch(()=>[]),
-        api(`wolt_check?store_id=eq.${currentStore.id}&datum=eq.${todayDate}&select=handy_an`).catch(()=>[])
-      ]);
+      const [wekToday,reinToday,kuehlToday,woltTodayH]=await Promise.all([pf.wek,pf.rein,pf.kuehl,pf.wolt]);
       dcStatus.wolt=(woltTodayH||[]).length>0;
       dcStatus.wek=(wekToday||[]).length>0;
       const r=(reinToday||[])[0];
@@ -5418,13 +5431,13 @@ async function renderHome(){
     // Entsorgung heute Status — 21.09.26 (Wunsch Tini): darf erst "erledigt" zählen, wenn WIRKLICH
     // alle Gerichte des Tages einen Eintrag haben (Restbestand ODER Sold-out-Zeit), nicht schon bei
     // irgendeinem einzelnen Eintrag — sonst wird der Button grün, obwohl z.B. nur 1 von 3 erfasst ist.
-    const disposalToday=await api(`disposal?store_id=eq.${currentStore.id}&disposal_date=eq.${todayDate}&select=dish_name`).catch(()=>[]);
+    const disposalToday=await pf.disp;
     const todayWdStr=WEEKDAY_STR[(new Date().getDay())];
     const expectedDishesToday=todayWdStr?getMenuDishNamesForDay(todayWdStr, todayDate):[];
     const disposedNames=new Set((disposalToday||[]).map(d=>d.dish_name));
     disposalDone=expectedDishesToday.length>0 && expectedDishesToday.every(n=>disposedNames.has(n));
     // Team-Feedback heute Status (20.08.26)
-    const feedbackTodayHome=await api(`essen_feedback?store_id=eq.${currentStore.id}&datum=eq.${todayDate}&select=id&limit=1`).catch(()=>[]);
+    const feedbackTodayHome=await pf.fb;
     feedbackDoneHome=(feedbackTodayHome||[]).length>0;
     // "Schon ausverkauft?"-Schnellmeldung — dieselben Gerichte/Helfer wie im Entsorgung-Tab, damit
     // die Filiale nie selbst wissen muss, in welcher Menü-Woche sie gerade ist. Nur Gerichte zeigen,
@@ -5444,7 +5457,7 @@ async function renderHome(){
           ...menuDishes.slice(0,2).map((name,i)=>({k: i===0?'gericht2':'gericht3', name})),
           {k:'reis', name:REIS_DISH_NAME}
         ];
-        const dispRaw=await api(`disposal?store_id=eq.${currentStore.id}&disposal_date=eq.${todayDate}&select=slot,sold_out_time,leftover_qty`).catch(()=>[]);
+        const dispRaw=await pf.dispSlots;
         // Gericht verschwindet aus der Schnellmeldung, sobald es HEUTE überhaupt einen
         // Entsorgungs-Eintrag hat — nicht nur bei "ausverkauft". Sonst wirkt es so, als wäre die
         // eingetragene Restmenge nicht angekommen, und man meldet aus Unsicherheit doppelt.
@@ -5454,18 +5467,15 @@ async function renderHome(){
     }
     // Übergabe-Notiz: die neueste noch NICHT erledigte — bleibt sichtbar bis jemand sie aktiv
     // abhakt, egal ob das heute oder erst in ein paar Tagen passiert (nicht mehr an "gestern" gebunden).
-    const uebergabeOffen=await api(`schicht_uebergabe?store_id=eq.${currentStore.id}&gelesen_am=is.null&order=datum.desc&limit=1&select=id,notiz,datum`).catch(()=>[]);
+    const uebergabeOffen=await pf.ueb;
     uebergabeNotiz=uebergabeOffen?.[0]?.notiz||null;
     window._uebergabeDismissId=uebergabeOffen?.[0]?.id||null;
     }catch(e){console.error(e);}
 
-    if(isWeekday) gamificationHtml=await loadGamificationWidget(currentStore.id).catch(()=>'');
+    if(isWeekday) gamificationHtml=await pf.gam;
 
     try{
-      const [submissionsToday, kcSubToday] = await Promise.all([
-        api(`order_submissions?store_id=eq.${currentStore.id}&order_date=eq.${todayDate}&select=tab`).catch(()=>[]),
-        api(`kc_submissions?store_id=eq.${currentStore.id}&order_date=eq.${todayDate}&select=id`).catch(()=>[])
-      ]);
+      const [submissionsToday, kcSubToday] = await Promise.all([pf.sub, pf.kc]);
       const submittedTabs=new Set((submissionsToday||[]).map(s=>s.tab));
       transporterDone=submittedTabs.has('transporter');
       kcDone=(kcSubToday||[]).length>0;
