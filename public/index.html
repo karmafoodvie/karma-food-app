@@ -1925,7 +1925,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.404';
+const APP_VERSION='6.99.405';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -11918,7 +11918,9 @@ window.orgSimpleApplyAll=orgSimpleApplyAll;
 // und auf Antippen eine Detail-Aufstellung der letzten Termine desselben Gerichts.
 // Catering aus der Tagesansicht der Küche öffnen (Reiter Catering → Detail)
 // Karte für ein Catering in der Tagesansicht der Küche (Gerichte + Datum, 01.12.26)
-function catGerichteHtml(c){
+// Gerichte, die für ein Catering schon einen Tag vorher gekocht werden müssen (Wunsch 01.12.26: Lasagne, Dal)
+const CAT_VORTAG_RE=/lasagne|\bdal\b|\bdhal\b/i;
+function catGerichteHtml(c,vortag){
   let bl=Array.isArray(c.bloecke)?c.bloecke.filter(x=>x&&(x.menue||'').trim()):[];
   if(!bl.length){
     bl=[]; let cur=null;
@@ -11928,7 +11930,10 @@ function catGerichteHtml(c){
   }
   return bl.map(x=>{
     const kopf=[x.name,x.zeit].filter(Boolean).join(' · ');
-    const zeilen=String(x.menue||'').split('\n').map(t=>t.trim()).filter(Boolean).map(t=>'<li>'+escAttr(t)+'</li>').join('');
+    const zeilen=String(x.menue||'').split('\n').map(t=>t.trim()).filter(Boolean).map(t=>{
+      if(vortag && CAT_VORTAG_RE.test(t)) return '<li style="color:#B91C1C;font-weight:800;">'+escAttr(t)+' — <span style="text-transform:uppercase;">HEUTE kochen</span></li>';
+      if(vortag) return '<li style="opacity:.75;">'+escAttr(t)+' <span style="font-size:11px;">(erst am Catering-Tag)</span></li>';
+      return '<li>'+escAttr(t)+'</li>'; }).join('');
     return (kopf?'<div style="font-size:11px;font-weight:800;margin-top:6px;" data-no-translate>'+escAttr(kopf)+'</div>':'')+'<ul style="margin:2px 0 0 18px;padding:0;font-size:13px;font-weight:600;" data-no-translate>'+zeilen+'</ul>';
   }).join('');
 }
@@ -11937,10 +11942,10 @@ function catKuecheKarteHtml(c,shownDay){
   const dl=new Date(c.datum+'T12:00:00Z').toLocaleDateString('de-AT',{weekday:'long',day:'2-digit',month:'2-digit',timeZone:'UTC'});
   const zeit=c.ankunft?('Ankunft '+String(c.ankunft).slice(0,5)):(c.beginn?('Beginn '+String(c.beginn).slice(0,5)):'');
   const info=[c.personen?c.personen+' Personen':'',zeit,c.ort||''].filter(Boolean).map(escAttr).join(' · ');
-  const gerichte=catGerichteHtml(c)||'<div style="font-size:12px;margin-top:6px;opacity:.8;">Noch kein Menü eingetragen — bitte im Catering nachsehen.</div>';
+  const gerichte=catGerichteHtml(c,!heute)||'<div style="font-size:12px;margin-top:6px;opacity:.8;">Noch kein Menü eingetragen — bitte im Catering nachsehen.</div>';
   const bg=heute?'background:#D4FF3F;border:1.5px solid #1a1a18;':'background:#FFF7ED;border:1.5px solid #FDBA74;';
   const kopf=heute?('🍽️ CATERING HEUTE · '+escAttr(dl)):('🍽️ CATERING AM '+escAttr(dl.toUpperCase()));
-  const hinweis=heute?'':'<div style="margin-top:8px;font-size:11.5px;font-weight:700;color:#9A3412;">⚠️ Das Catering ist NICHT heute. Heute nur vorbereiten, was einen Tag vorher nötig ist (z.B. Lasagne) — alles andere erst am Catering-Tag produzieren.</div>';
+  const hinweis=heute?'':'<div style="margin-top:8px;font-size:11.5px;font-weight:700;color:#9A3412;">⚠️ Das Catering ist NICHT heute. Heute nur Lasagne und Dal kochen (rot markiert) — alles andere erst am Catering-Tag produzieren.</div>';
   return '<div onclick="catOpenFromDay('+Number(c.id)+')" style="cursor:pointer;'+bg+'color:#1a1a18;border-radius:10px;padding:10px 12px;margin:-6px 0 14px;">'
     +'<div style="font-size:11px;font-weight:800;letter-spacing:.04em;'+(heute?'':'color:#9A3412;')+'">'+kopf+'</div>'
     +'<div style="font-size:14px;font-weight:800;margin-top:2px;" data-no-translate>'+escAttr(c.kunde||'')+'</div>'
