@@ -1925,7 +1925,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.403';
+const APP_VERSION='6.99.404';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -11917,6 +11917,36 @@ window.orgSimpleApplyAll=orgSimpleApplyAll;
 // Filialen sie kennen, nur mit Filial-Umschalter oben. Unter jedem Feld die Entsorgung dieses Tages,
 // und auf Antippen eine Detail-Aufstellung der letzten Termine desselben Gerichts.
 // Catering aus der Tagesansicht der Küche öffnen (Reiter Catering → Detail)
+// Karte für ein Catering in der Tagesansicht der Küche (Gerichte + Datum, 01.12.26)
+function catGerichteHtml(c){
+  let bl=Array.isArray(c.bloecke)?c.bloecke.filter(x=>x&&(x.menue||'').trim()):[];
+  if(!bl.length){
+    bl=[]; let cur=null;
+    (c.menue||[]).forEach(z=>{ z=String(z||'').trim(); if(!z) return;
+      if(z.startsWith('## ')){ const t=z.slice(3).split(' · '); cur={name:t[0],zeit:t[1]||'',menue:''}; bl.push(cur); }
+      else{ if(!cur){ cur={name:'',zeit:'',menue:''}; bl.push(cur); } cur.menue+=(cur.menue?'\n':'')+z; } });
+  }
+  return bl.map(x=>{
+    const kopf=[x.name,x.zeit].filter(Boolean).join(' · ');
+    const zeilen=String(x.menue||'').split('\n').map(t=>t.trim()).filter(Boolean).map(t=>'<li>'+escAttr(t)+'</li>').join('');
+    return (kopf?'<div style="font-size:11px;font-weight:800;margin-top:6px;" data-no-translate>'+escAttr(kopf)+'</div>':'')+'<ul style="margin:2px 0 0 18px;padding:0;font-size:13px;font-weight:600;" data-no-translate>'+zeilen+'</ul>';
+  }).join('');
+}
+function catKuecheKarteHtml(c,shownDay){
+  const heute=c.datum===shownDay;
+  const dl=new Date(c.datum+'T12:00:00Z').toLocaleDateString('de-AT',{weekday:'long',day:'2-digit',month:'2-digit',timeZone:'UTC'});
+  const zeit=c.ankunft?('Ankunft '+String(c.ankunft).slice(0,5)):(c.beginn?('Beginn '+String(c.beginn).slice(0,5)):'');
+  const info=[c.personen?c.personen+' Personen':'',zeit,c.ort||''].filter(Boolean).map(escAttr).join(' · ');
+  const gerichte=catGerichteHtml(c)||'<div style="font-size:12px;margin-top:6px;opacity:.8;">Noch kein Menü eingetragen — bitte im Catering nachsehen.</div>';
+  const bg=heute?'background:#D4FF3F;border:1.5px solid #1a1a18;':'background:#FFF7ED;border:1.5px solid #FDBA74;';
+  const kopf=heute?('🍽️ CATERING HEUTE · '+escAttr(dl)):('🍽️ CATERING AM '+escAttr(dl.toUpperCase()));
+  const hinweis=heute?'':'<div style="margin-top:8px;font-size:11.5px;font-weight:700;color:#9A3412;">⚠️ Das Catering ist NICHT heute. Heute nur vorbereiten, was einen Tag vorher nötig ist (z.B. Lasagne) — alles andere erst am Catering-Tag produzieren.</div>';
+  return '<div onclick="catOpenFromDay('+Number(c.id)+')" style="cursor:pointer;'+bg+'color:#1a1a18;border-radius:10px;padding:10px 12px;margin:-6px 0 14px;">'
+    +'<div style="font-size:11px;font-weight:800;letter-spacing:.04em;'+(heute?'':'color:#9A3412;')+'">'+kopf+'</div>'
+    +'<div style="font-size:14px;font-weight:800;margin-top:2px;" data-no-translate>'+escAttr(c.kunde||'')+'</div>'
+    +'<div style="font-size:11.5px;opacity:.8;" data-no-translate>'+info+'</div>'
+    +'<div style="font-size:11px;font-weight:800;margin-top:8px;">'+(heute?'ZU KOCHEN / BEREITSTELLEN:':'MENÜ FÜR DAS CATERING:')+'</div>'+gerichte+hinweis+'</div>';
+}
 async function catOpenFromDay(id){
   try{ goTo('kitchen'); switchKitchenTab('catering'); }catch(e){}
   for(let i=0;i<30;i++){ if((_cateringList||[]).some(x=>x.id===id)) break; await new Promise(r=>setTimeout(r,100)); }
@@ -21188,29 +21218,13 @@ async function renderMorgenKoch(el, tabHtml, dayOffset=null){
     </div>
   </div>`;
 
-  // Messen der Ausstellungsstraße werden dort selbst eingebucht — hier in der Küche kein Hinweis (30.11.26).
-  // Caterings dieses Tages dagegen immer anzeigen (tomorrowStr = angezeigter Tag, wochenend-sicher).
+  // Caterings in der Tagesansicht der Küche: WAS gekocht werden muss und AN WELCHEM TAG das Catering ist (01.12.26),
+  // damit nicht am falschen Tag produziert wird. Heute = neongelb, Folgetag(e) = orange mit Vorbereitungs-Hinweis.
   try{
-    const _cats=await api(`caterings?status=eq.aktiv&datum=eq.${tomorrowStr}&select=id,kunde,personen,ankunft,beginn,ort,logo&order=ankunft.asc`).catch(()=>[]);
-    (_cats||[]).forEach(c=>{
-      const zeit=c.ankunft?('Ankunft '+c.ankunft.slice(0,5)):(c.beginn?('Beginn '+c.beginn.slice(0,5)):'');
-      html+='<div onclick="catOpenFromDay('+Number(c.id)+')" style="cursor:pointer;display:flex;align-items:center;gap:10px;background:#D4FF3F;color:#1a1a18;border-radius:10px;padding:9px 12px;margin:-6px 0 14px;font-size:12.5px;">'
-        +'<span style="font-size:18px;">🍽️</span><div style="flex:1;min-width:0;"><div style="font-weight:800;" data-no-translate>Catering: '+escAttr(c.kunde||'')+'</div>'
-        +'<div style="font-size:11.5px;opacity:.8;" data-no-translate>'+[c.personen?c.personen+' Personen':'',zeit,c.ort||''].filter(Boolean).map(escAttr).join(' · ')+'</div></div><span>→</span></div>';
-    });
-  }catch(e){}
-  // Caterings am Folgetag (Freitag: Wochenende) — Vorbereitung muss heute mitgedacht werden, z.B. Lasagne einen Tag vorher (01.12.26)
-  try{
-    const _d0=new Date(tomorrowStr+'T12:00:00Z'); const _nd=[]; const _n=(_d0.getUTCDay()===5)?3:1;
-    for(let i=1;i<=_n;i++){ const x=new Date(_d0.getTime()); x.setUTCDate(x.getUTCDate()+i); _nd.push(x.toISOString().split('T')[0]); }
-    const _catN=await api(`caterings?status=eq.aktiv&datum=in.(${_nd.join(',')})&select=id,kunde,personen,ankunft,beginn,ort,datum&order=datum.asc,ankunft.asc`).catch(()=>[]);
-    (_catN||[]).forEach(c=>{
-      const wdN=new Date(c.datum+'T12:00:00Z').toLocaleDateString('de-AT',{weekday:'long',timeZone:'UTC'});
-      const wann=(c.datum===_nd[0]&&_n===1)?'morgen':wdN;
-      html+='<div onclick="catOpenFromDay('+Number(c.id)+')" style="cursor:pointer;display:flex;align-items:center;gap:10px;background:#FFF7ED;border:1.5px solid #FDBA74;color:#1a1a18;border-radius:10px;padding:9px 12px;margin:-6px 0 14px;font-size:12.5px;">'
-        +'<span style="font-size:18px;">🍽️</span><div style="flex:1;min-width:0;"><div style="font-weight:800;color:#9A3412;" data-no-translate>Catering '+wann+': '+escAttr(c.kunde||'')+(c.personen?' · '+c.personen+' Personen':'')+'</div>'
-        +'<div style="font-size:11.5px;color:#7C2D12;">Heute mitdenken: Vorbereitung für den Vortag (z.B. Lasagne)</div></div><span>→</span></div>';
-    });
+    const _cd0=new Date(tomorrowStr+'T12:00:00Z'); const _cn=(_cd0.getUTCDay()===5)?3:1; const _cdays=[tomorrowStr];
+    for(let i=1;i<=_cn;i++){ const x=new Date(_cd0.getTime()); x.setUTCDate(x.getUTCDate()+i); _cdays.push(x.toISOString().split('T')[0]); }
+    const _cats=await api(`caterings?status=eq.aktiv&datum=in.(${_cdays.join(',')})&select=id,kunde,personen,ankunft,beginn,ort,datum,menue,bloecke&order=datum.asc,ankunft.asc`).catch(()=>[]);
+    (_cats||[]).forEach(c=>{ html+=catKuecheKarteHtml(c,tomorrowStr); });
   }catch(e){}
 
   if(!dishNames.length || !['mo','di','mi','do','fr'].includes(tomorrowWd)){
