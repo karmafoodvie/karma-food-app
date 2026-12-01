@@ -1925,7 +1925,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.411';
+const APP_VERSION='6.99.412';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -21065,23 +21065,46 @@ async function loadDishFeedbackInto(elemId, dishName, refDateStr){
 }
 window.loadDishFeedbackInto=loadDishFeedbackInto;
 
-// "Eingepackt"-Haken je Gericht in der Küchen-Tagesansicht (nur dieses Gerät, je Tag) — 01.12.26
-function kfPkKey(d,dish){ return 'kf_pk_'+d+'|'+dish; }
-function kfPkGet(d,dish){ try{ return localStorage.getItem(kfPkKey(d,dish))==='1'; }catch(e){ return false; } }
-function kfPkBtnHtml(d,dish){
-  const on=kfPkGet(d,dish);
-  return '<span class="kf-pk" role="button" tabindex="0" aria-label="Eingepackt" onclick="event.stopPropagation();kfPkToggle(this)" style="flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;margin:-4px 0 -4px -4px;border-radius:50%;border:2.5px solid '+(on?'#15803D':'#F59E0B')+';background:'+(on?'#15803D':'#FEF3C7')+';color:#fff;font-size:15px;font-weight:900;cursor:pointer;">'+(on?'✓':'')+'</span>';
+// "Eingepackt" je Gericht UND Standort in der Küchen-Tagesansicht — gespeichert in gerichte_gepackt, für alle Geräte gleich,
+// gilt nur für den jeweiligen Tag (am nächsten Tag sieht alles wieder normal aus). Wie die Bestellliste: antippen = gelb → grün. (01.12.26)
+function kfPkBtnHtml(on){
+  return '<span class="kf-pk" role="button" tabindex="0" aria-label="Alle eingepackt" onclick="event.stopPropagation();kfPkRow(this)" style="flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;margin:-3px 0 -3px -3px;border-radius:50%;border:2.5px solid '+(on?'#15803D':'#F59E0B')+';background:'+(on?'#15803D':'#FEF3C7')+';color:#fff;font-size:14px;font-weight:900;cursor:pointer;">'+(on?'✓':'')+'</span>';
 }
-function kfPkToggle(btn){
+function kfPkCellStyle(td,on){
+  td.dataset.packed=on?'1':'0';
+  td.style.background=on?'#BBF7D0':'#FEF9C3';
+  const m=td.querySelector('.kf-pkmark');
+  if(on&&!m){ const d=document.createElement('div'); d.className='kf-pkmark'; d.style.cssText='font-size:10px;font-weight:900;color:#15803D;line-height:1;'; d.textContent='✓'; td.insertBefore(d,td.firstChild); }
+  if(!on&&m) m.remove();
+}
+function kfPkRowSync(tr){
+  const cells=[...tr.querySelectorAll('td[data-pk]')]; if(!cells.length) return;
+  const all=cells.every(c=>c.dataset.packed==='1');
+  tr.style.background=all?'#BBF7D0':'var(--green-light)';
+  const b=tr.querySelector('.kf-pk'); if(b){ b.style.background=all?'#15803D':'#FEF3C7'; b.style.borderColor=all?'#15803D':'#F59E0B'; b.textContent=all?'✓':''; }
+}
+async function kfPkSave(date,store,dish,on){
+  const q='supply_date=eq.'+date+'&store_id=eq.'+encodeURIComponent(store)+'&dish_name=eq.'+encodeURIComponent(dish);
+  await api('gerichte_gepackt?'+q,{method:'DELETE'});
+  if(on) await api('gerichte_gepackt',{method:'POST',headers:{'Prefer':'return=minimal'},body:JSON.stringify([{supply_date:date,store_id:store,dish_name:dish,gepackt_von:currentStore?.name||null}])});
+}
+async function kfPkCell(td){
+  const tr=td.closest('tr'); if(!tr) return;
+  const on=td.dataset.packed!=='1', st=td.dataset.pk, d=tr.dataset.pkdate, dish=tr.dataset.dishname;
+  kfPkCellStyle(td,on); kfPkRowSync(tr);
+  try{ await kfPkSave(d,st,dish,on); if(on) showToast('✓ Eingepackt: '+dish+' → '+(NOTRUF_NAMEN[st]||st)); }
+  catch(e){ console.error(e); kfPkCellStyle(td,!on); kfPkRowSync(tr); showToast('Fehler beim Speichern — bitte nochmal tippen',true); }
+}
+async function kfPkRow(btn){
   const tr=btn.closest('tr'); if(!tr) return;
-  const d=tr.dataset.pkdate, dish=tr.dataset.dishname;
-  const on=!kfPkGet(d,dish);
-  try{ if(on) localStorage.setItem(kfPkKey(d,dish),'1'); else localStorage.removeItem(kfPkKey(d,dish)); }catch(e){}
-  tr.style.background=on?'#BBF7D0':'var(--green-light)';
-  btn.style.background=on?'#15803D':'#FEF3C7'; btn.style.borderColor=on?'#15803D':'#F59E0B'; btn.textContent=on?'✓':'';
-  if(on) showToast('✓ Eingepackt: '+dish);
+  const cells=[...tr.querySelectorAll('td[data-pk]')]; if(!cells.length) return;
+  const on=!cells.every(c=>c.dataset.packed==='1'), d=tr.dataset.pkdate, dish=tr.dataset.dishname;
+  const before=cells.map(c=>c.dataset.packed==='1');
+  cells.forEach(c=>kfPkCellStyle(c,on)); kfPkRowSync(tr);
+  try{ for(const c of cells){ await kfPkSave(d,c.dataset.pk,dish,on); } if(on) showToast('✓ Alles eingepackt: '+dish); }
+  catch(e){ console.error(e); cells.forEach((c,i)=>kfPkCellStyle(c,before[i])); kfPkRowSync(tr); showToast('Fehler beim Speichern — bitte nochmal tippen',true); }
 }
-window.kfPkToggle=kfPkToggle;
+window.kfPkCell=kfPkCell; window.kfPkRow=kfPkRow;
 async function renderMorgenKoch(el, tabHtml, dayOffset=null){
   // Automatische Aktualisierung alle 60s — diese Ansicht ist für die Küche reiner Lesezugriff
   // (keine Eingabefelder), daher gefahrlos automatisch neu ladbar. Behebt "Operations ändert
@@ -21255,6 +21278,9 @@ async function renderMorgenKoch(el, tabHtml, dayOffset=null){
     el.innerHTML=html; return;
   }
 
+  // Gepackt-Stand je Gericht und Standort (für alle Geräte gleich, wie die Bestellliste) — gilt nur für diesen Tag
+  const _gpRows=await api(`gerichte_gepackt?supply_date=eq.${tomorrowStr}&select=store_id,dish_name`).catch(()=>[]);
+  const _gp=new Set((_gpRows||[]).map(r=>r.store_id+'|'+r.dish_name));
   const GROESSE_LABEL={gross:'Groß·18 Stk',mittel:'Mittel·12 Stk',klein:'Klein·8 Stk'};
   const validDishObjs=menuDishes.filter(d=>d.name&&!d.name.startsWith('ÖL'));
   // Lasagne-Legende: einmalig oben, kompakt, damit Mitarbeitende die Größen verstehen
@@ -21350,7 +21376,10 @@ async function renderMorgenKoch(el, tabHtml, dayOffset=null){
       }
       const neuBadge=isNewSinceLastSeen?`<span style="display:inline-block;width:5px;height:5px;border-radius:50%;background:#EF4444;margin-left:3px;vertical-align:middle;" title="Seit deinem letzten Blick geändert"></span>`:'';
       const qtyBlock=(!isLasagne && !isMeatballsCat && qty)?`<div>${formatQty(qty)}</div>`:(!isLasagne && !isMeatballsCat?'–':'');
-      return `<td style="padding:6px 2px;font-size:12px;font-weight:${changed?'700':'400'};color:${changed?changedColor:(qty?'#1a1a18':'var(--border)')};border-bottom:1px solid var(--border);${si<showList.length-1?'border-right:1px solid var(--border);':''}${isNewSinceLastSeen?'background:#FEF2F2;':''}">${qtyBlock}${sizeLabel}${ampelBadge}${neuBadge}</td>`;
+      const _packed=qty>0 && _gp.has(s.id+'|'+dish);
+      const _cellBg=qty>0?(_packed?'background:#BBF7D0;':(isNewSinceLastSeen?'background:#FEF2F2;':'background:#FEF9C3;')):'';
+      const _pkAttr=qty>0?` data-pk="${s.id}" data-packed="${_packed?1:0}" onclick="event.stopPropagation();kfPkCell(this)" title="Antippen = eingepackt"`:'';
+      return `<td${_pkAttr} style="padding:6px 2px;font-size:12px;font-weight:${changed?'700':'400'};color:${changed?changedColor:(qty?'#1a1a18':'var(--border)')};border-bottom:1px solid var(--border);${si<showList.length-1?'border-right:1px solid var(--border);':''}${_cellBg}${qty>0?'cursor:pointer;':''}">${_packed?'<div class="kf-pkmark" style="font-size:10px;font-weight:900;color:#15803D;line-height:1;">✓</div>':''}${qtyBlock}${sizeLabel}${ampelBadge}${neuBadge}</td>`;
     }).join('');
     const sumCellHtml=(()=>{
       if(!isLasagne && !isMeatballsCat) return total>0?formatQty(total):'–';
@@ -21359,8 +21388,10 @@ async function renderMorgenKoch(el, tabHtml, dayOffset=null){
       const LBL_SUM=isLasagne?SIZE_SHORT_MK:{behaelter:'S',baellchen:meatballsPieceLabel(dish).charAt(0)};
       return entries.map(([g,v])=>`<div style="white-space:nowrap;">${formatQty(v)} ${LBL_SUM[g]||g}</div>`).join('');
     })();
-    html+=`<tr onclick="document.querySelectorAll('[id^=morgen_zut_]').forEach(p=>{if(p.id!=='${detailId}')p.style.display='none';});const _p=document.getElementById('${detailId}');const _wasOpen=_p.style.display==='block';document.querySelectorAll('[id^=morgen_zut_]').forEach(p=>p.style.display='none');if(!_wasOpen){_p.style.display='block';_p.scrollIntoView({behavior:'smooth',block:'center'});loadDishFeedbackInto('morgen_fb_${dIdx}',this.dataset.dishname,'${tomorrowStr}');}" data-dishname="${escAttr(dish)}" data-pkdate="${tomorrowStr}" style="cursor:pointer;background:${kfPkGet(tomorrowStr,dish)?'#BBF7D0':(hasData?'var(--green-light)':'')};">
-      <td style="text-align:left;padding:6px 6px;border-bottom:1px solid var(--border);border-right:1px solid var(--border);word-break:break-word;"><span style="display:flex;align-items:center;gap:4px;">${hasData?kfPkBtnHtml(tomorrowStr,dish):''}<span style="flex-shrink:0;">${dishImgHtml(dish, 16)}</span><span style="font-weight:600;font-size:11px;line-height:1.25;">${dish}</span></span></td>
+    const _qtyStores=showList.filter(s=>(storeData[s.id]||[]).reduce((a,r)=>qn(a+qn(r.qty)),0)>0).map(s=>s.id);
+    const _rowAll=_qtyStores.length>0 && _qtyStores.every(id=>_gp.has(id+'|'+dish));
+    html+=`<tr onclick="document.querySelectorAll('[id^=morgen_zut_]').forEach(p=>{if(p.id!=='${detailId}')p.style.display='none';});const _p=document.getElementById('${detailId}');const _wasOpen=_p.style.display==='block';document.querySelectorAll('[id^=morgen_zut_]').forEach(p=>p.style.display='none');if(!_wasOpen){_p.style.display='block';_p.scrollIntoView({behavior:'smooth',block:'center'});loadDishFeedbackInto('morgen_fb_${dIdx}',this.dataset.dishname,'${tomorrowStr}');}" data-dishname="${escAttr(dish)}" data-pkdate="${tomorrowStr}" style="cursor:pointer;background:${_rowAll?'#BBF7D0':(hasData?'var(--green-light)':'')};">
+      <td style="text-align:left;padding:6px 6px;border-bottom:1px solid var(--border);border-right:1px solid var(--border);word-break:break-word;"><span style="display:flex;align-items:center;gap:4px;">${hasData?kfPkBtnHtml(_rowAll):''}<span style="flex-shrink:0;">${dishImgHtml(dish, 16)}</span><span style="font-weight:600;font-size:11px;line-height:1.25;">${dish}</span></span></td>
       ${cells}
       <td style="font-weight:700;font-size:12px;color:${hasData?'var(--green)':'var(--muted)'};border-bottom:1px solid var(--border);border-left:1px solid var(--border);">${sumCellHtml}</td>
     </tr>`;
