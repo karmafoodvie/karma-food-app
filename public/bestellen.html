@@ -40,7 +40,7 @@ function sbMatchPreise(entries,rows){
 }
 
 // ---- Öffentliche Anmeldeseite (heute + Vorbestellung für die nächsten Liefertage / die ganze Woche) ----
-let _sbInfo=null, _sbDays={}, _sbCarts={}, _sbToken='', _sbOpen='', _sbCombo={}, _sbTab={}, _sbKOpen={};
+let _sbInfo=null, _sbDays={}, _sbCarts={}, _sbToken='', _sbOpen='', _sbCombo={}, _sbTab={}, _sbKOpen={}, _sbSorte={};
 const SB_WD=['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
 const sbPlus=(d,n)=>{ const x=new Date(d+'T12:00:00Z'); x.setUTCDate(x.getUTCDate()+n); return x.toISOString().slice(0,10); };
 const sbShort=d=>{ const [y,m,t]=d.split('-'); return `${t}.${m}.`; };
@@ -63,7 +63,7 @@ window.sbPick=sbPick; window.sbReset=sbReset;
 async function renderPublicBestellen(){
   const el=document.getElementById('public-bestellen');
   _sbToken=new URLSearchParams(location.search).get('k')||decodeURIComponent(location.pathname.replace(/^\/+|\/+$/g,'').split('/')[0]||'').replace(/\.html$/,'').replace(/^(index|bestellen)$/,'');
-  _sbCarts={}; _sbDays={}; _sbOpen=''; _sbCombo={}; _sbKOpen={};
+  _sbCarts={}; _sbDays={}; _sbOpen=''; _sbCombo={}; _sbKOpen={}; _sbSorte={};
   window._sbVia=false;
   if(!_sbToken){
     let saved=''; try{ saved=localStorage.getItem('kf_stelle')||''; }catch(e){}
@@ -100,14 +100,14 @@ async function renderPublicBestellen(){
         menu.splice(i+1,0,{slot:e.slot+':k',name:e.name+' (klein)',_kat:sp?'KleinSpecial':'Klein',_preis:pk,_tab:'main',_k:true,_nv:e._nv}); }
     }
     // Extras nach Tab: Drinks (Chai, Lassi), Sweets (3 Cakes), Snacks (Samosa + Mango Chutney) – erst sichtbar, wenn im Admin ein Preis steht
-    const EXT=[['samosa','Samosa','snacks'],['chutney','Mango Chutney','snacks'],['chai','Masala Chai','drinks'],['lassi','Mango Lassi','drinks'],['choco','Choco Coco Cake','sweets'],['dirty','Dirty Chai Raw Cake','sweets'],['mangolime','Mango Lime Raw Cake','sweets']];
+    const EXT=[['samosa','Samosa','snacks'],['chutney','Mango Chutney','snacks'],['chai','Masala Chai','drinks'],['pona','Pona','drinks'],['lassi','Mango Lassi','drinks'],['choco','Choco Coco Cake','sweets'],['dirty','Dirty Chai Raw Cake','sweets'],['mangolime','Mango Lime Raw Cake','sweets']];
     EXT.forEach(([k,dn,tab])=>{
-      if(X[k]) menu.push({slot:k,name:X[k].name||dn,_kat:'Extra',_preis:Number(X[k].preis),_extra:true,_tab:tab,_dep:k==='chutney'?'samosa':undefined,_ind:k==='chutney',_nv:nvT.includes(k)});
+      if(X[k]) menu.push({slot:k,name:X[k].name||dn,_kat:'Extra',_preis:Number(X[k].preis),_extra:true,_tab:tab,_dep:k==='chutney'?'samosa':undefined,_tag:k==='pona'?'Sorte nach Verfügbarkeit':undefined,_ind:k==='chutney',_nv:nvT.includes(k)});
     });
     // Lunch Combo = Hauptgericht + Drink (Chai/Lassi): 13,50 €, mit Special 14,50 € – je Gericht und Drink eine Zeile
     if(Number(P.combo)>0){
       const dishes=menu.filter(e=>e._tab==='main'&&!e._k);
-      dishes.forEach(e=>{ ['chai','lassi'].forEach(dk=>{ if(!X[dk]) return; const sp=e._kat==='Special', pr=sp?Number(P.combo_special||0):Number(P.combo);
+      dishes.forEach(e=>{ ['chai','lassi','pona'].forEach(dk=>{ if(!X[dk]) return; const sp=e._kat==='Special', pr=sp?Number(P.combo_special||0):Number(P.combo);
         if(!(pr>0)) return;
         menu.push({slot:'c:'+e.slot+':'+dk,name:'Lunch Combo – '+e.name+' + '+(X[dk].name||dk),_kat:sp?'ComboSpecial':'Combo',_preis:pr,_tab:'combo',_dishSlot:e.slot,_drink:dk,_nv:!!e._nv||nvT.includes(dk)||nvT.includes('combo')}); }); });
     }
@@ -169,6 +169,16 @@ function sbStep(d,slot,ac,sz){
 }
 function sbKOpen(d,slot){ _sbKOpen[d+slot]=true; sbDraw(); }
 window.sbKOpen=sbKOpen;
+function sbIsPona(e){ return e.slot==='pona'||e._drink==='pona'; }
+function sbSorte(d,v){ _sbSorte[d]=v; }
+window.sbSorte=sbSorte;
+function sbSorteHtml(d,ac){
+  const D=_sbDays[d], c=_sbCarts[d]||{};
+  if(!D.menu.some(e=>sbIsPona(e)&&(c[e.slot]||0)>0)) return '';
+  const L=(_sbInfo&&_sbInfo.pona_sorten)||[], cur=_sbSorte[d]||'';
+  const opts='<option value="">egal – was gerade da ist</option>'+L.map(x=>`<option value="${escAttr(x)}"${x===cur?' selected':''}>${escAttr(x)}</option>`).join('');
+  return `<div style="margin:2px 0 8px;padding:7px 10px;background:#fff;border-radius:11px;border:1.5px dashed ${ac};"><div style="font-size:12px;font-weight:700;margin-bottom:4px;">Pona – welche Sorte?</div>${L.length?`<select onchange="sbSorte('${d}',this.value)" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:9px;font-size:14.5px;background:#FAF7F0;">${opts}</select>`:''}<div style="font-size:11px;color:#777;margin-top:4px;line-height:1.3;">Wunschsorte – wir haben nicht immer alle da, sonst nehmen wir eine andere.</div></div>`;
+}
 function sbTabsHtml(d,ac){
   const D=_sbDays[d], c=_sbCarts[d]||{};
   const inTab=t=>D.menu.filter(e=>e._tab===t);
@@ -206,7 +216,7 @@ function sbTabsHtml(d,ac){
   } else {
     body=inTab(cur).map(e=>sbRowX(d,e,ac)??'').join('');
   }
-  return bar+body;
+  return bar+((cur==='drinks'||cur==='combo')?sbSorteHtml(d,ac):'')+body;
 }
 function sbDraw(){
   const I=_sbInfo, tage=I.tage;
@@ -275,7 +285,7 @@ async function sbSubmit(){
   const ok=[], fail=[];
   for(const t of jobs){
     const D=_sbDays[t.datum];
-    const items=D.menu.filter(e=>_sbCarts[t.datum][e.slot]>0).map(e=>({slot:e.slot,kategorie:e._kat,name:e.name,anzahl:_sbCarts[t.datum][e.slot]}));
+    const items=D.menu.filter(e=>_sbCarts[t.datum][e.slot]>0).map(e=>({slot:e.slot,kategorie:e._kat,name:e.name,anzahl:_sbCarts[t.datum][e.slot],...(sbIsPona(e)&&_sbSorte[t.datum]?{sorte:_sbSorte[t.datum]}:{})}));
     try{ const r=await sgCall('',{k:_sbToken,datum:t.datum,name,items,zahlung:z,notiz}); ok.push({t,items,r}); }
     catch(e){ fail.push({t,msg:e.message}); }
   }
