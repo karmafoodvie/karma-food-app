@@ -1925,7 +1925,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.409';
+const APP_VERSION='6.99.411';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -23996,7 +23996,11 @@ function kfsShowGate(st){
       +'<div style="font-size:13px;color:#555;text-align:center;">Bitte bei der Organisation melden. Gerätecode: <b data-no-translate>'+kfsEsc(st.anfrage_code)+'</b></div>'
       +'<button class="back-btn" id="kfs-urgent" onclick="kfsUrgent()">🚨 Dringend — bitte schnell freigeben</button><div id="kfs-msg" style="font-size:12px;text-align:center;min-height:14px;"></div>';
   }else if(s==='abgelehnt'){
-    h+='<div style="font-size:13px;color:#A32D2D;text-align:center;">Diese Anfrage wurde abgelehnt. Bei Fragen bitte die Organisation kontaktieren.</div>';
+    h+='<div style="font-size:13px;color:#A32D2D;text-align:center;">Diese Anfrage wurde abgelehnt. Bitte bei der Organisation melden — sie kann dich mit einem Freischalt-Code oder direkt freischalten. Gerätecode: <b data-no-translate>'+kfsEsc(st.anfrage_code)+'</b></div>'
+      +'<div style="border-top:1px solid #eee;margin-top:6px;padding-top:10px;font-size:12px;color:#555;">Freischalt-Code von der Organisation:</div>'
+      +'<input class="pin-input" id="kfs-code" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="CODE" style="letter-spacing:3px;text-transform:uppercase;" aria-label="Freischalt-Code">'
+      +'<button class="login-btn" onclick="kfsCode()">Freischalten</button>'
+      +'<div id="kfs-msg" style="color:#A32D2D;font-size:12px;text-align:center;min-height:14px;"></div>';
   }else{
     h+='<div style="font-size:13px;color:#A32D2D;text-align:center;">Verbindung nicht möglich. Bitte Internet prüfen.</div><button class="login-btn" onclick="location.reload()">Nochmal versuchen</button>';
   }
@@ -24004,7 +24008,7 @@ function kfsShowGate(st){
   if(s==='gesperrt_zeit'){
     let rest=sek; KFS.tick=setInterval(()=>{ rest--; const c=document.getElementById('kfs-count'); if(c) c.textContent=kfsFmtSek(rest); if(rest<=0){ kfsClearTimers(); location.reload(); } },1000);
   }
-  if(s==='wartet'||s==='gesperrt_zeit'||s==='gesperrt'){
+  if(s==='wartet'||s==='gesperrt_zeit'||s==='gesperrt'||s==='abgelehnt'){
     KFS.poll=setInterval(async()=>{
       try{ const r=await kfsRpc('geraet_status',{p_token:kfsToken()}); const x=r&&r[0];
         if(x&&(x.status==='freigegeben'||(x.status==='wartet'&&x.uebergang))){ kfsClearTimers(); location.reload(); }
@@ -24137,6 +24141,9 @@ function kfsRender(o){
     :row('<span style="color:#666;">'+(q?'Keine Treffer.':'Keine offenen Anfragen.')+'</span>');
   h+='<div style="font-weight:800;margin:14px 0 6px;">Gesperrt ('+ge.length+')</div>';
   h+=ge.length?ge.map(a=>{ const zeit=a.gesperrt_bis&&new Date(a.gesperrt_bis)>new Date(o.jetzt); return row('<div>'+(a.dringend?'<span style="color:#B3261E;font-weight:800;">🚨 DRINGEND · </span>':'')+'<b>'+kfsEsc(a.bezeichnung||kfsDevName(a.user_agent))+'</b> <span data-no-translate>('+kfsEsc(a.code)+')</span></div><div style="font-size:12px;color:#666;">'+(zeit?'Zeitsperre bis '+new Date(a.gesperrt_bis).toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit'}):'Dauerhaft gesperrt')+' · '+kfsEsc(kfsWer(a))+(a.ip?' · IP '+kfsEsc(a.ip):'')+'</div>'+btn('#0F6E56','Sofort freigeben',"kfsAct('geraet_freigeben','"+a.id+"')")+(zeit?btn('#2B3A67','Nur Sperre aufheben',"kfsAct('sperre_aufheben','"+a.id+"')"):'')); }).join(''):row('<span style="color:#666;">Nichts gesperrt.</span>');
+  { const ab=o.abgelehnt||[];
+    h+='<div style="font-weight:800;margin:14px 0 6px;">Abgelehnt ('+ab.length+') <span style="font-weight:500;font-size:12px;color:#666;">letzte 14 Tage</span></div>';
+    h+=ab.length?ab.map(a=>row('<div><b>'+kfsEsc(kfsDevName(a.user_agent))+'</b> <span data-no-translate>('+kfsEsc(a.code)+')</span></div><div style="font-size:12px;color:#666;">angefragt '+kfsAgo(a.erstellt_am)+' · '+kfsEsc(kfsWer(a))+(a.ip?' · IP '+kfsEsc(a.ip):'')+'</div>'+btn('#0F6E56','Doch freigeben',"kfsAct('geraet_freigeben','"+a.id+"')"))).join(''):row('<span style="color:#666;">Keine abgelehnten Geräte.</span>'); }
   h+='<div style="font-weight:800;margin:14px 0 6px;">Freischalt-Code</div>'+row('<div style="font-size:13px;color:#555;">Für ein neues Gerät: Code erzeugen und der Person durchgeben (einmal verwendbar, 24 Std.).</div>'+btn('#2B3A67','Neuen Code erzeugen','kfsNeuerCode()')+((o.codes||[]).length?'<div style="font-size:12px;color:#666;margin-top:6px;">Offen: '+o.codes.map(c=>'<b data-no-translate>'+kfsEsc(c.code)+'</b>').join(', ')+'</div>':''));
   const gs=o.geraete||[];
   h+='<div style="font-weight:800;margin:14px 0 6px;">Freigeschaltete Geräte ('+gs.length+')</div>';
