@@ -2028,7 +2028,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.432';
+const APP_VERSION='6.99.433';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -5509,7 +5509,7 @@ async function renderHome(){
 
   let remindersHtml='';
   let monthlyCleaningHtml='';
-  let dcStatus={wek:false,reinCount:0,kuehl:false,wolt:false};
+  let dcStatus={wek:false,reinCount:0,kuehl:false,wolt:false,rein:false,desinf:false};
   let gamificationHtml='';
   let disposalDone=false;
   let feedbackDoneHome=false;
@@ -5531,6 +5531,7 @@ async function renderHome(){
       dcStatus.wek=(wekToday||[]).length>0;
       const r=(reinToday||[])[0];
       dcStatus.reinCount=r?(r.reinigung_erledigt?1:0)+(r.desinfektion_erledigt?1:0):0;
+      dcStatus.rein=!!(r&&r.reinigung_erledigt); dcStatus.desinf=!!(r&&r.desinfektion_erledigt);
       dcStatus.kuehl=(kuehlToday||[]).length>0;
       if(isWeekday) computeAndSaveScore(currentStore.id).catch(()=>{});
     // Entsorgung heute Status — 21.09.26 (Wunsch Tini): darf erst "erledigt" zählen, wenn WIRKLICH
@@ -5814,7 +5815,7 @@ async function renderHome(){
         ${transporterDone?'<span class="badge badge-ok" onclick="event.stopPropagation();seChipGo(\'transporter\')" style="font-size:10px;cursor:pointer;">Transporter ✓</span>':'<span class="badge badge-warn" onclick="event.stopPropagation();seChipGo(\'transporter\')" style="font-size:10px;cursor:pointer;">Transporter</span>'}
         ${isKCDay?(kcDone?'<span class="badge badge-ok" onclick="event.stopPropagation();seChipGo(\'kc\')" style="font-size:10px;cursor:pointer;">Shop Produkte ✓</span>':'<span class="badge badge-warn" onclick="event.stopPropagation();seChipGo(\'kc\')" style="font-size:10px;cursor:pointer;">Shop Produkte</span>'):''}
         ${disposalDone?'<span class="badge badge-ok" onclick="event.stopPropagation();seChipGo(\'entsorgung\')" style="font-size:10px;cursor:pointer;">Entsorgung ✓</span>':'<span class="badge badge-warn" onclick="event.stopPropagation();seChipGo(\'entsorgung\')" style="font-size:10px;cursor:pointer;">Entsorgung</span>'}
-        ${dcStatus.reinCount===2?'<span class="badge badge-ok" onclick="event.stopPropagation();seChipGo(\'reinigung\')" style="font-size:10px;cursor:pointer;">Reinigung & Desinfektion ✓</span>':'<span class="badge badge-warn" onclick="event.stopPropagation();seChipGo(\'reinigung\')" style="font-size:10px;cursor:pointer;">Reinigung & Desinfektion</span>'}
+        ${homeReinChipHtml('reinigung_erledigt','Reinigung',dcStatus.rein)}${homeReinChipHtml('desinfektion_erledigt','Desinfektion',dcStatus.desinf)}
       </div>
     </div>
 
@@ -16294,6 +16295,25 @@ function checkWareneingangTemp(){
   if(wrap) wrap.style.display=anyLow?'block':'none';
 }
 
+// "Let's wrap up the shift": Reinigung und Desinfektion direkt antippen (abhaken), nicht nur weiterleiten (02.12.26, Wunsch Tini)
+function homeReinChipHtml(field,label,on){
+  return '<span class="badge '+(on?'badge-ok':'badge-warn')+'" data-rf="'+field+'" data-lbl="'+label+'" role="button" tabindex="0" onclick="event.stopPropagation();homeReinToggle(\''+field+'\',this)" style="font-size:10px;cursor:pointer;">🧽 '+label+(on?' ✓':'')+'</span>';
+}
+async function homeReinToggle(field,el){
+  if(!currentStore) return;
+  const lbl=el.getAttribute('data-lbl'); const wasOn=el.classList.contains('badge-ok'); const now=!wasOn;
+  const paint=(on)=>{ el.className='badge '+(on?'badge-ok':'badge-warn'); el.textContent='🧽 '+lbl+(on?' ✓':''); };
+  paint(now);
+  try{
+    const today=todayISO();
+    const cur=((await api(`reinigungsprotokoll?store_id=eq.${currentStore.id}&datum=eq.${today}&select=reinigung_erledigt,desinfektion_erledigt`).catch(()=>[]))||[])[0]||{};
+    const upd={reinigung_erledigt:!!cur.reinigung_erledigt,desinfektion_erledigt:!!cur.desinfektion_erledigt}; upd[field]=now;
+    await api(`reinigungsprotokoll?store_id=eq.${currentStore.id}&datum=eq.${today}`,{method:'DELETE'});
+    await api('reinigungsprotokoll',{method:'POST',body:JSON.stringify([{store_id:currentStore.id,datum:today,...upd,mitarbeiter:currentStore.name}])});
+    showToast(now?'✔ '+lbl+' erledigt':'↺ '+lbl+' wieder offen');
+  }catch(e){ console.error(e); paint(wasOn); showToast('Fehler beim Speichern — bitte nochmal tippen',true); }
+}
+window.homeReinToggle=homeReinToggle;
 async function toggleReinigungField(field, itemEl){
   const today=todayISO();
   const cur=(await api(`reinigungsprotokoll?store_id=eq.${currentStore.id}&datum=eq.${today}&select=reinigung_erledigt,desinfektion_erledigt`).catch(()=>[]))[0]||{};
