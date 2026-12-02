@@ -40,7 +40,7 @@ function sbMatchPreise(entries,rows){
 }
 
 // ---- Öffentliche Anmeldeseite (heute + Vorbestellung für die nächsten Liefertage / die ganze Woche) ----
-let _sbInfo=null, _sbDays={}, _sbCarts={}, _sbToken='', _sbOpen='', _sbCombo={};
+let _sbInfo=null, _sbDays={}, _sbCarts={}, _sbToken='', _sbOpen='', _sbCombo={}, _sbTab={}, _sbKOpen={}, _sbSorte={};
 const SB_WD=['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
 const sbPlus=(d,n)=>{ const x=new Date(d+'T12:00:00Z'); x.setUTCDate(x.getUTCDate()+n); return x.toISOString().slice(0,10); };
 const sbShort=d=>{ const [y,m,t]=d.split('-'); return `${t}.${m}.`; };
@@ -63,7 +63,7 @@ window.sbPick=sbPick; window.sbReset=sbReset;
 async function renderPublicBestellen(){
   const el=document.getElementById('public-bestellen');
   _sbToken=new URLSearchParams(location.search).get('k')||decodeURIComponent(location.pathname.replace(/^\/+|\/+$/g,'').split('/')[0]||'').replace(/\.html$/,'').replace(/^(index|bestellen)$/,'');
-  _sbCarts={}; _sbDays={}; _sbOpen=''; _sbCombo={};
+  _sbCarts={}; _sbDays={}; _sbOpen=''; _sbCombo={}; _sbKOpen={}; _sbSorte={};
   window._sbVia=false;
   if(!_sbToken){
     let saved=''; try{ saved=localStorage.getItem('kf_stelle')||''; }catch(e){}
@@ -87,13 +87,24 @@ async function renderPublicBestellen(){
   _sbInfo.tage.forEach(t=>{
     const raw=(t.eintraege||[]).map(e=>({slot:e.slot,name:e.name}));
     const zu=sbMatchPreise(raw,t.kategorien);
-    raw.forEach(e=>{ const m=zu.get(e); e._kat=(m&&m.kat==='Special')?'Special':'Gericht'; e._preis=Number(e._kat==='Special'?P.special:P.gericht)||0; });
+    raw.forEach(e=>{ const m=zu.get(e); e._dkat=(m&&m.kat)||''; e._kat=(m&&m.kat==='Special')?'Special':'Gericht'; e._preis=Number(e._kat==='Special'?P.special:P.gericht)||0; });
     const menu=raw.filter(e=>e._preis>0);
-    if(Number(P.combo)>0) menu.push({slot:'combo',name:'Lunch Combo',_kat:'Combo',_preis:Number(P.combo)});
     const nvT=t.nicht_verfuegbar||[], X=_sbInfo.extras||{};
     menu.forEach(e=>{ e._nv=nvT.includes(e.slot); });
-    if(X.samosa) menu.push({slot:'samosa',name:X.samosa.name||'Samosa',_kat:'Extra',_preis:Number(X.samosa.preis),_extra:true,_nv:nvT.includes('samosa')});
-    if(X.chutney) menu.push({slot:'chutney',name:X.chutney.name||'Chutney',_kat:'Extra',_preis:Number(X.chutney.preis),_extra:true,_dep:'samosa',_nv:nvT.includes('chutney')});
+    menu.forEach(e=>{ e._tab='main'; });
+    // 01.12.26: kleine Portion (nur Gerichte/Specials mit Preis 'klein' – eigener Preis, im selben Tab)
+    if(Number(P.klein)>0||Number(P.klein_special)>0){
+      for(let i=menu.length-1;i>=0;i--){ const e=menu[i]; if(/lasagn/i.test(e._dkat+' '+e.name)) continue; // Lasagne gibt es nur in normaler Größe
+        const sp=e._kat==='Special', pk=sp?Number(P.klein_special):Number(P.klein);
+        if(!(pk>0)||(e._kat!=='Gericht'&&!sp)) continue;
+        menu.splice(i+1,0,{slot:e.slot+':k',name:e.name+' (klein)',_kat:sp?'KleinSpecial':'Klein',_preis:pk,_tab:'main',_k:true,_nv:e._nv}); }
+    }
+    // Extras nach Tab: Drinks (Chai, Lassi), Sweets (3 Cakes), Snacks (Samosa + Mango Chutney) – erst sichtbar, wenn im Admin ein Preis steht
+    const EXT=[['samosa','Samosa','snacks'],['chutney','Mango Chutney','snacks'],['chai','Masala Chai','drinks'],['pona','Pona','drinks'],['lassi','Mango Lassi','drinks'],['choco','Choco Coco Cake','sweets'],['dirty','Dirty Chai Raw Cake','sweets'],['mangolime','Mango Lime Raw Cake','sweets']];
+    EXT.forEach(([k,dn,tab])=>{
+      if(X[k]) menu.push({slot:k,name:X[k].name||dn,_kat:'Extra',_preis:Number(X[k].preis),_extra:true,_tab:tab,_dep:k==='chutney'?'samosa':undefined,_tag:k==='pona'?'Sorte nach Verfügbarkeit':undefined,_ind:k==='chutney',_nv:nvT.includes(k)});
+    });
+    // Lunch Combo entsteht automatisch: je 1 Gericht + 1 Drink (siehe sbCombo)
     _sbDays[t.datum]={t,menu,roh:raw};
     _sbCarts[t.datum]={};
   });
@@ -116,7 +127,20 @@ function sbComboTxt(d,v){ (_sbCombo[d]=_sbCombo[d]||{txt:'',mixed:false}).txt=v;
 function sbComboMixed(d){ const c=(_sbCombo[d]=_sbCombo[d]||{txt:'',mixed:false}); c.mixed=!c.mixed; sbDraw(); }
 window.sbComboTxt=sbComboTxt; window.sbComboMixed=sbComboMixed;
 function sbComboName(d){ const c=_sbCombo[d]||{}; const x=c.mixed?'mixed':String(c.txt||'').trim(); return x?`Lunch Combo – ${x}`:''; }
-function sbDaySum(d){ const c=_sbCarts[d]||{}; return (_sbDays[d]?_sbDays[d].menu:[]).reduce((s,e)=>s+(c[e.slot]||0)*(e._preis||0),0); }
+// Auto-Combo: je 1 Gericht (normal/Special, nicht klein) + 1 Drink (Chai/Lassi/Pona) = Lunch Combo; Special-Combo 14,50. Gleiche Logik wie auf dem Server.
+function sbCombo(d){
+  const P=(_sbInfo&&_sbInfo.preise)||{}, pc=Number(P.combo), pcs=Number(P.combo_special), c=_sbCarts[d]||{}, M=_sbDays[d]?_sbDays[d].menu:[];
+  const r={pairs:0,spare:0};
+  if(!(pc>0)) return r;
+  const di=[], dr=[];
+  M.forEach(e=>{ const n=c[e.slot]||0; if(!n||e._nv) return;
+    if(e._tab==='main'&&!e._k&&(e._kat==='Gericht'||(e._kat==='Special'&&pcs>0))) for(let k=0;k<n;k++) di.push(e);
+    else if(e._extra&&['chai','lassi','pona'].includes(e.slot)) for(let k=0;k<n;k++) dr.push(e); });
+  di.sort((a,b)=>(a._kat==='Special'?0:1)-(b._kat==='Special'?0:1)); dr.sort((a,b)=>b._preis-a._preis);
+  for(let i=0;i<Math.min(di.length,dr.length);i++){ const cp=di[i]._kat==='Special'?pcs:pc, raw=di[i]._preis+dr[i]._preis; if(!(cp<raw)) break; r.pairs++; r.spare+=raw-cp; }
+  return r;
+}
+function sbDaySum(d){ const c=_sbCarts[d]||{}; const raw=(_sbDays[d]?_sbDays[d].menu:[]).reduce((s,e)=>s+(c[e.slot]||0)*(e._preis||0),0); return Math.round((raw-sbCombo(d).spare)*100)/100; }
 function sbOpenDay(d){ _sbOpen=d; sbDraw(); setTimeout(()=>document.getElementById('sbday-'+d)?.scrollIntoView({behavior:'smooth',block:'start'}),30); }
 function sbChg(d,slot,n){ const c=_sbCarts[d]; c[slot]=Math.max(0,Math.min(20,(c[slot]||0)+n)); if(slot==='samosa'&&!c.samosa) c.chutney=0; sbDraw(); }
 // Sonderzeilen: "leider nicht verfügbar" (grau, ohne Knöpfe) und Extras (Samosa, Chutney nur wenn Samosa gewählt). null = normale Zeile.
@@ -124,13 +148,84 @@ function sbRowX(d,e,ac){
   const c=_sbCarts[d]||{};
   if(e._dep && !(c[e._dep]>0)) return '';
   if(e._nv) return `<div style="display:flex;align-items:center;gap:8px;padding:6px 10px;margin-bottom:4px;background:#F3F4F6;border-radius:11px;opacity:.85;"><div style="flex:1;min-width:0;"><div style="font-size:13.5px;font-weight:600;color:#888;text-decoration:line-through;line-height:1.25;">${escAttr(e.name)}</div><div style="font-size:11.5px;font-weight:700;color:#B4380F;">leider nicht verfügbar</div></div></div>`;
-  if(e._extra) return `<div style="display:flex;align-items:center;gap:8px;padding:4px 10px;margin-bottom:4px;background:#fff;border-radius:11px;border:1.5px dashed ${ac};${e._dep?'margin-left:14px;':''}">
-    <div style="flex:1;min-width:0;"><div style="font-size:13.5px;font-weight:600;color:#222;line-height:1.25;">${e._dep?'+ ':''}${escAttr(e.name)} <span style="font-size:10px;background:#EEE;border-radius:6px;padding:1px 6px;">${e._dep?'optional':'Extra'}</span></div>
+  if(e._extra) return `<div style="display:flex;align-items:center;gap:8px;padding:4px 10px;margin-bottom:4px;background:#fff;border-radius:11px;border:1.5px dashed ${ac};${e._ind?'margin-left:14px;':''}">
+    <div style="flex:1;min-width:0;"><div style="font-size:13.5px;font-weight:600;color:#222;line-height:1.25;">${e._dep?'+ ':''}${escAttr(e._label||e.name)} <span style="font-size:10px;background:#EEE;border-radius:6px;padding:1px 6px;">${e._tag||(e._dep?'optional':'Extra')}</span></div>
       <div style="font-size:11px;color:#888;">${e._preis>0?sgFmt(e._preis):'inklusive'}</div></div>
     <button onclick="sbChg('${d}','${e.slot}',-1)" style="width:32px;height:32px;border-radius:50%;border:1.5px solid ${ac};background:#fff;color:#222;font-size:18px;line-height:1;cursor:pointer;">−</button>
     <div style="width:20px;text-align:center;font-size:16px;font-weight:700;">${c[e.slot]||0}</div>
     <button onclick="sbChg('${d}','${e.slot}',1)" style="width:32px;height:32px;border-radius:50%;border:none;background:${ac};color:#fff;font-size:18px;line-height:1;font-weight:700;cursor:pointer;">+</button></div>`;
   return null;
+}
+
+const SB_TABS=[['main','Main Dishes'],['drinks','Drinks'],['sweets','Sweets'],['snacks','Snacks']];
+function sbTab(d,t){ _sbTab[d]=t; sbDraw(); }
+window.sbTab=sbTab;
+function sbMini(d,slot,label,preis,ac){
+  const n=(_sbCarts[d]||{})[slot]||0;
+  return `<div style="display:flex;align-items:center;gap:6px;flex:1;min-width:0;">
+    <div style="flex:1;min-width:0;font-size:12px;line-height:1.2;color:#555;"><b style="color:#222;">${label}</b><br>${sgFmt(preis)}</div>
+    <button onclick="sbChg('${d}','${slot}',-1)" style="width:30px;height:30px;border-radius:50%;border:1.5px solid ${ac};background:#fff;color:#222;font-size:17px;line-height:1;cursor:pointer;">−</button>
+    <div style="width:18px;text-align:center;font-size:15px;font-weight:700;">${n}</div>
+    <button onclick="sbChg('${d}','${slot}',1)" style="width:30px;height:30px;border-radius:50%;border:none;background:${ac};color:#fff;font-size:17px;line-height:1;font-weight:700;cursor:pointer;">+</button></div>`;
+}
+function sbStep(d,slot,ac,sz){
+  const n=(_sbCarts[d]||{})[slot]||0, w=sz||32;
+  return `<button onclick="sbChg('${d}','${slot}',-1)" style="width:${w}px;height:${w}px;border-radius:50%;border:1.5px solid ${ac};background:#fff;color:#222;font-size:18px;line-height:1;cursor:pointer;">−</button>
+    <div style="width:20px;text-align:center;font-size:16px;font-weight:700;">${n}</div>
+    <button onclick="sbChg('${d}','${slot}',1)" style="width:${w}px;height:${w}px;border-radius:50%;border:none;background:${ac};color:#fff;font-size:18px;line-height:1;font-weight:700;cursor:pointer;">+</button>`;
+}
+function sbKOpen(d,slot){ _sbKOpen[d+slot]=true; sbDraw(); }
+window.sbKOpen=sbKOpen;
+function sbIsPona(e){ return e.slot==='pona'||e._drink==='pona'; }
+function sbSorte(d,v){ _sbSorte[d]=v; }
+window.sbSorte=sbSorte;
+function sbSorteHtml(d,ac){
+  const D=_sbDays[d], c=_sbCarts[d]||{};
+  if(!D.menu.some(e=>sbIsPona(e)&&(c[e.slot]||0)>0)) return '';
+  const L=(_sbInfo&&_sbInfo.pona_sorten)||[], cur=_sbSorte[d]||'';
+  const opts='<option value="">egal – was gerade da ist</option>'+L.map(x=>`<option value="${escAttr(x)}"${x===cur?' selected':''}>${escAttr(x)}</option>`).join('');
+  return `<div style="margin:2px 0 8px;padding:7px 10px;background:#fff;border-radius:11px;border:1.5px dashed ${ac};"><div style="font-size:12px;font-weight:700;margin-bottom:4px;">Pona – welche Sorte?</div>${L.length?`<select onchange="sbSorte('${d}',this.value)" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:9px;font-size:14.5px;background:#FAF7F0;">${opts}</select>`:''}<div style="font-size:11px;color:#777;margin-top:4px;line-height:1.3;">Wunschsorte – wir haben nicht immer alle da, sonst nehmen wir eine andere.</div></div>`;
+}
+function sbTabsHtml(d,ac){
+  const D=_sbDays[d], c=_sbCarts[d]||{};
+  const inTab=t=>D.menu.filter(e=>e._tab===t);
+  const tabs=SB_TABS.filter(([k])=>inTab(k).length);
+  if(!tabs.length) return '<div style="font-size:13px;color:#666;padding:8px 0;">Für diesen Tag ist noch kein Menü hinterlegt.</div>';
+  let cur=_sbTab[d]; if(!tabs.some(([k])=>k===cur)) cur=tabs[0][0];
+  const cnt=k=>inTab(k).reduce((a,e)=>a+(c[e.slot]||0),0);
+  const bar=`<div style="display:flex;gap:5px;margin:2px 0 8px;overflow-x:auto;">${tabs.map(([k,l])=>{ const n=cnt(k), on=k===cur;
+    return `<button onclick="sbTab('${d}','${k}')" style="flex:0 0 auto;padding:6px 11px;border-radius:99px;border:1.5px solid ${ac};background:${on?ac:'#fff'};color:${on?'#fff':'#222'};font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;">${l}${n?` <span style="background:${on?'#fff':ac};color:${on?ac:'#fff'};border-radius:99px;padding:0 6px;font-size:11px;margin-left:2px;">${n}</span>`:''}</button>`; }).join('')}</div>`;
+  let body='';
+  if(cur==='main'){
+    body=inTab('main').filter(e=>!e._k).map(e=>{
+      if(e._nv) return sbRowX(d,e,ac);
+      const k=D.menu.find(x=>x.slot===e.slot+':k');
+      const kn=k?(c[k.slot]||0):0, kopen=k&&(kn>0||_sbKOpen[d+e.slot]);
+      return `<div style="padding:7px 10px;margin-bottom:5px;background:#fff;border-radius:11px;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <div style="flex:1;min-width:0;"><div style="font-size:13.5px;font-weight:600;color:#222;line-height:1.25;">${escAttr(e.name)}${e._kat==='Special'?' <span style="font-size:10px;background:#D4FF3F;border-radius:6px;padding:1px 6px;">Special</span>':''}</div>
+            <div style="font-size:11px;color:#888;">${sgFmt(e._preis)}</div></div>
+          ${sbStep(d,e.slot,ac)}</div>
+        ${k?(kopen?`<div style="display:flex;align-items:center;gap:8px;margin-top:6px;padding-top:6px;border-top:1px dashed #e3e0d8;"><div style="flex:1;font-size:12px;color:#777;">kleine Portion · ${sgFmt(k._preis)}</div>${sbStep(d,k.slot,ac,28)}</div>`:`<div onclick="sbKOpen('${d}','${e.slot}')" style="margin-top:2px;font-size:11px;color:#999;text-decoration:underline;cursor:pointer;display:inline-block;">kleine Portion?</div>`):''}</div>`; }).join('');
+  } else if(cur==='combo'){
+    const P=_sbInfo.preise||{};
+    const dishes=inTab('main').filter(e=>!e._k);
+    body=`<div style="font-size:11.5px;color:#444;margin:0 2px 6px;line-height:1.35;">Hauptgericht + Drink = <b>${sgFmt(P.combo)}</b>${Number(P.combo_special)>0?` · mit Special <b>${sgFmt(P.combo_special)}</b>`:''}</div>`
+      + dishes.map(e=>{
+        const cs=inTab('combo').filter(x=>x._dishSlot===e.slot);
+        if(!cs.length) return '';
+        if(e._nv) return sbRowX(d,e,ac);
+        return `<div style="padding:6px 10px 7px;margin-bottom:5px;background:#fff;border-radius:11px;">
+          <div style="font-size:13.5px;font-weight:600;color:#222;line-height:1.25;">${escAttr(e.name)}${e._kat==='Special'?' <span style="font-size:10px;background:#D4FF3F;border-radius:6px;padding:1px 6px;">Special</span>':''}</div>
+          ${cs.map(x=>{ const dn=escAttr(D.menu.find(m=>m.slot===x._drink)?.name||x._drink);
+            if(x._nv) return `<div style="margin-top:5px;padding-top:5px;border-top:1px solid #eee;font-size:12px;color:#B4380F;">+ ${dn}: nicht verfügbar</div>`;
+            return `<div style="display:flex;align-items:center;gap:8px;margin-top:5px;padding-top:5px;border-top:1px solid #eee;"><div style="flex:1;min-width:0;font-size:13px;color:#222;line-height:1.2;"><b>+ ${dn}</b> <span style="color:#888;font-size:11.5px;">· ${sgFmt(x._preis)}</span></div>${sbStep(d,x.slot,ac,30)}</div>`; }).join('')}</div>`; }).join('');
+  } else {
+    body=inTab(cur).map(e=>sbRowX(d,e,ac)??'').join('');
+  }
+  const P0=_sbInfo.preise||{}, cb=sbCombo(d);
+  const note=Number(P0.combo)>0?`<div style="font-size:11.5px;color:#444;margin:0 2px 7px;line-height:1.35;">🍽️ Gericht + Drink = <b>Lunch Combo ${sgFmt(P0.combo)}</b>${Number(P0.combo_special)>0?` · mit Special <b>${sgFmt(P0.combo_special)}</b>`:''} – wird automatisch berechnet.${cb.pairs?` <b style="color:#166534;">✓ ${cb.pairs}× Combo, du sparst ${sgFmt(cb.spare)}</b>`:''}</div>`:'';
+  return bar+note+((cur==='drinks'||cur==='combo')?sbSorteHtml(d,ac):'')+body;
 }
 function sbDraw(){
   const I=_sbInfo, tage=I.tage;
@@ -159,12 +254,7 @@ function sbDraw(){
       body=`<div style="padding:0 10px 10px;">
         <div style="display:flex;align-items:center;gap:8px;margin:0 2px 6px;"><div style="flex:1;height:6px;background:#fff;border-radius:6px;overflow:hidden;"><div style="height:100%;width:${pct}%;background:${ok?'#1D9E75':'#E94E1B'};"></div></div>
           <div style="font-size:11.5px;font-weight:700;color:${ok?'#1D9E75':'#B4380F'};white-space:nowrap;">${ok?'Lieferung möglich ✓':`noch ${sgFmt(t.min-gesamt)}`}</div></div>
-        ${D.menu.length?D.menu.map(e=>sbRowX(t.datum,e,cAc)??`<div style="display:flex;align-items:center;gap:8px;padding:4px 10px;margin-bottom:4px;background:#fff;border-radius:11px;">
-          <div style="flex:1;min-width:0;"><div style="font-size:13.5px;font-weight:600;color:#222;line-height:1.25;">${escAttr(e.name)}${e._kat==='Special'?' <span style="font-size:10px;background:#D4FF3F;border-radius:6px;padding:1px 6px;">Special</span>':''}</div>
-            <div style="font-size:11px;color:#888;">${sgFmt(e._preis)}</div></div>
-          <button onclick="sbChg('${t.datum}','${e.slot}',-1)" style="width:32px;height:32px;border-radius:50%;border:1.5px solid ${cAc};background:#fff;color:#222;font-size:18px;line-height:1;cursor:pointer;">−</button>
-          <div style="width:20px;text-align:center;font-size:16px;font-weight:700;">${_sbCarts[t.datum][e.slot]||0}</div>
-          <button onclick="sbChg('${t.datum}','${e.slot}',1)" style="width:32px;height:32px;border-radius:50%;border:none;background:${cAc};color:#fff;font-size:18px;line-height:1;font-weight:700;cursor:pointer;">+</button></div>${sbComboBox(t.datum,e,cAc)}`).join(''):'<div style="font-size:13px;color:#666;padding:8px 0;">Für diesen Tag ist noch kein Menü hinterlegt.</div>'}</div>`;
+        ${sbTabsHtml(t.datum,cAc)}</div>`;
     }
     const clickable=t.offen&&!open;
     return `<div id="sbday-${t.datum}" style="background:${cBg};border-radius:14px;margin-bottom:8px;border-left:6px solid ${cAc};${open?'box-shadow:0 3px 10px rgba(0,0,0,.12);':''}overflow:hidden;${t.offen?'':'opacity:.55;filter:saturate(.6);'}">
@@ -199,14 +289,12 @@ async function sbSubmit(){
   const z=so&&ba?'sodexo+bar':so?'sodexo':ba?'bar':null;
   const jobs=_sbInfo.tage.filter(t=>t.offen&&sbDaySum(t.datum)>0);
   if(!jobs.length) return;
-  const comboFehlt=jobs.find(t=>_sbCarts[t.datum].combo>0&&!sbComboName(t.datum));
-  if(comboFehlt){ sbOpenDay(comboFehlt.datum); const e2=document.getElementById('sb-err'); if(e2) e2.textContent='Bitte beim Lunch Combo den Inhalt eintragen oder „Mixed“ wählen.'; return; }
   if(sbDw()&&!name){ err.textContent='Bitte deine Durchwahl angeben – wir rufen bei Rückfragen durch.'; document.getElementById('sb-name').focus(); return; }
   const btn=document.getElementById('sb-send'); btn.disabled=true; btn.textContent='Wird gesendet…';
   const ok=[], fail=[];
   for(const t of jobs){
     const D=_sbDays[t.datum];
-    const items=D.menu.filter(e=>_sbCarts[t.datum][e.slot]>0).map(e=>({slot:e.slot,kategorie:e._kat,name:e.slot==='combo'?sbComboName(t.datum):e.name,anzahl:_sbCarts[t.datum][e.slot]}));
+    const items=D.menu.filter(e=>_sbCarts[t.datum][e.slot]>0).map(e=>({slot:e.slot,kategorie:e._kat,name:e.name,anzahl:_sbCarts[t.datum][e.slot],...(sbIsPona(e)&&_sbSorte[t.datum]?{sorte:_sbSorte[t.datum]}:{})}));
     try{ const r=await sgCall('',{k:_sbToken,datum:t.datum,name,items,zahlung:z,notiz}); ok.push({t,items,r}); }
     catch(e){ fail.push({t,msg:e.message}); }
   }
