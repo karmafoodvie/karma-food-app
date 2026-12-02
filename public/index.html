@@ -2001,7 +2001,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.420';
+const APP_VERSION='6.99.421';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -24510,8 +24510,9 @@ function kfsRender(o){
   h+='<div style="font-weight:800;margin:14px 0 6px;">Gesperrt ('+ge.length+')</div>';
   h+=ge.length?ge.map(a=>{ const zeit=a.gesperrt_bis&&new Date(a.gesperrt_bis)>new Date(o.jetzt); return row('<div>'+(a.dringend?'<span style="color:#B3261E;font-weight:800;">🚨 DRINGEND · </span>':'')+'<b>'+kfsEsc(a.bezeichnung||kfsDevName(a.user_agent))+'</b> <span data-no-translate>('+kfsEsc(a.code)+')</span></div><div style="font-size:12px;color:#666;">'+(zeit?'Zeitsperre bis '+new Date(a.gesperrt_bis).toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit'}):'Dauerhaft gesperrt')+' · '+kfsEsc(kfsWer(a))+(a.ip?' · IP '+kfsEsc(a.ip):'')+'</div>'+btn('#0F6E56','Sofort freigeben',"kfsAct('geraet_freigeben','"+a.id+"')")+(zeit?btn('#2B3A67','Nur Sperre aufheben',"kfsAct('sperre_aufheben','"+a.id+"')"):'')); }).join(''):row('<span style="color:#666;">Nichts gesperrt.</span>');
   { const ab=o.abgelehnt||[];
-    h+='<div style="font-weight:800;margin:14px 0 6px;">Abgelehnt ('+ab.length+') <span style="font-weight:500;font-size:12px;color:#666;">letzte 14 Tage</span></div>';
-    h+=ab.length?ab.map(a=>row('<div><b>'+kfsEsc(kfsDevName(a.user_agent))+'</b> <span data-no-translate>('+kfsEsc(a.code)+')</span></div><div style="font-size:12px;color:#666;">angefragt '+kfsAgo(a.erstellt_am)+' · '+kfsEsc(kfsWer(a))+(a.ip?' · IP '+kfsEsc(a.ip):'')+'</div>'+btn('#0F6E56','Doch freigeben',"kfsAct('geraet_freigeben','"+a.id+"')"))).join(''):row('<span style="color:#666;">Keine abgelehnten Geräte.</span>'); }
+    // Zugeklappt (Aufklapper), damit die Liste nicht so viel Platz braucht; Zustand bleibt beim Neuzeichnen erhalten
+    const inner=ab.length?ab.map(a=>'<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #eee;"><div style="flex:1;min-width:0;"><div style="font-size:13px;"><b>'+kfsEsc(kfsDevName(a.user_agent))+'</b> <span data-no-translate style="color:#888;">('+kfsEsc(a.code)+')</span></div><div style="font-size:11.5px;color:#666;">'+kfsAgo(a.erstellt_am)+' · '+kfsEsc(kfsWer(a))+'</div></div><button onclick="kfsAct(\'geraet_freigeben\',\''+a.id+'\')" style="flex:none;min-height:40px;padding:0 12px;border-radius:10px;border:none;background:#0F6E56;color:#fff;font-weight:700;font-size:13px;">Doch freigeben</button></div>').join(''):'<span style="color:#666;font-size:13px;">Keine abgelehnten Geräte.</span>';
+    h+='<details'+(KFS.abOpen?' open':'')+' ontoggle="KFS.abOpen=this.open" style="margin:14px 0 6px;background:#fff;border-radius:14px;padding:0 14px;box-shadow:0 1px 3px rgba(0,0,0,.08);"><summary style="font-weight:800;min-height:46px;display:flex;align-items:center;cursor:pointer;">Abgelehnt ('+ab.length+') <span style="font-weight:500;font-size:12px;color:#666;margin-left:8px;">14 Tage · antippen zum Aufklappen</span></summary><div style="padding-bottom:8px;">'+inner+'</div></details>'; }
   h+='<div style="font-weight:800;margin:14px 0 6px;">Freischalt-Code</div>'+row('<div style="font-size:13px;color:#555;">Für ein neues Gerät: Code erzeugen und der Person durchgeben (einmal verwendbar, 24 Std.).</div>'+btn('#2B3A67','Neuen Code erzeugen','kfsNeuerCode()')+((o.codes||[]).length?'<div style="font-size:12px;color:#666;margin-top:6px;">Offen: '+o.codes.map(c=>'<b data-no-translate>'+kfsEsc(c.code)+'</b>').join(', ')+'</div>':''));
   const gs=o.geraete||[];
   h+='<div style="font-weight:800;margin:14px 0 6px;">Freigeschaltete Geräte ('+gs.length+')</div>';
