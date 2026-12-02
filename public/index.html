@@ -436,7 +436,11 @@ button:disabled{cursor:not-allowed;}
 <style id="kf-skel-css">.kf-skel{padding:14px;display:flex;flex-direction:column;gap:12px}.kf-sk{border-radius:12px;background:linear-gradient(90deg,rgba(0,0,0,.06) 25%,rgba(0,0,0,.11) 50%,rgba(0,0,0,.06) 75%);background-size:200% 100%;animation:kfsk 1.2s ease-in-out infinite}@keyframes kfsk{0%{background-position:200% 0}100%{background-position:-200% 0}}@media(prefers-reduced-motion:reduce){.kf-sk{animation:none}}</style>
 <style id="ka-css">
 /* Kassa-Ablauf (Testumgebung) — Look der bestehenden App; Tipp-Flächen bewusst groß (>=48px) */
-.ka-wrap{display:flex;flex-direction:column;gap:12px;margin-top:10px}
+.ka-wrap{display:block;margin-top:10px}
+.ka-cols{display:block}
+@keyframes kaIn{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:none}}
+.ka-anim{animation:kaIn .28s ease-out}
+@media (prefers-reduced-motion:reduce){.ka-anim{animation:none}}
 .ka-left{min-width:0;padding-bottom:84px}
 .ka-side{position:fixed;left:0;right:0;bottom:var(--ka-nav,64px);z-index:30;display:flex;flex-direction:column-reverse;padding:0 8px}
 .ka-pane{display:none;border-radius:12px 12px 0 0;box-shadow:0 -4px 16px rgba(0,0,0,.12)}
@@ -446,7 +450,7 @@ button:disabled{cursor:not-allowed;}
 .ka-tabs button{min-height:48px;border-radius:10px;border:1px solid var(--border);background:var(--surface-1,#f5f5f3);font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;font-family:inherit;color:#1a1a18}
 .ka-tabs button.on{background:var(--green);border-color:var(--green);color:#fff}
 .ka-side .ka-mn{max-height:60vh}.ka-side .ka-obx{max-height:60vh}
-body.kf-wide .ka-wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(420px,36%);align-items:start}
+body.kf-wide .ka-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
 body.kf-wide .ka-left{padding-bottom:0}
 body.kf-wide .ka-tabs{display:none}
 body.kf-wide .ka-pane{display:block;border-radius:12px;box-shadow:none}
@@ -472,8 +476,9 @@ body.kf-wide .ka-side .ka-mn{max-height:none}body.kf-wide .ka-side .ka-obx{max-h
 .ka-big{font-family:'Boldonse',sans-serif;font-size:22px;line-height:1}
 .ka-card{background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:8px}
 .ka-bar{height:6px;background:var(--border);border-radius:99px;overflow:hidden;margin:6px 10px}.ka-bar i{display:block;height:100%;background:var(--green-mid);border-radius:99px}
+.ka-left{container-type:inline-size}
 .ka-cl{display:grid;grid-template-columns:1fr}
-@media (min-width:700px){.ka-cl{grid-template-columns:1fr 1fr}.ka-cl .ka-chk:nth-child(odd){border-right:1px solid var(--border)}}
+@container (min-width:640px){.ka-cl{grid-template-columns:1fr 1fr}.ka-cl .ka-chk:nth-child(odd){border-right:1px solid var(--border)}}
 .ka-chk{display:flex;align-items:center;gap:9px;width:100%;min-height:46px;padding:5px 10px;border:none;border-bottom:1px solid var(--border);background:var(--card);text-align:left;font-size:13.5px;font-weight:500;line-height:1.25;cursor:pointer;font-family:inherit;color:#1a1a18}
 .ka-box{flex:none;width:24px;height:24px;border-radius:7px;border:2px solid #B5B5AE;display:grid;place-items:center;font-size:15px;font-weight:900;color:transparent;background:#fff}
 .ka-ico{font-size:16px;flex:none}
@@ -2016,7 +2021,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.425';
+const APP_VERSION='6.99.426';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -23760,6 +23765,7 @@ function kaRender(){
   const root=document.getElementById('ka-root'); if(!root||!KA.d) return;
   const views=[kaViewStart,kaViewSchicht,kaViewZahlen,kaViewSweets,kaViewAbschluss];
   document.getElementById('ka-rail').innerHTML=kaRailHtml();
+  const _km=document.getElementById('ka-main'); if(KA.anim){ _km.classList.remove('ka-anim'); void _km.offsetWidth; _km.classList.add('ka-anim'); KA.anim=false; }
   document.getElementById('ka-main').innerHTML=KA.sub==='shop'?('<div class="ka-card"><div class="ka-next"><button class="ka-btn" onclick="kaShop(false)">← Zurück zum Ablauf</button></div><div style="padding:0 12px 12px">'+kcBestellenHtml()+'</div></div>'):views[KA.step]();
   document.getElementById('ka-orders').innerHTML=kaOrdersHtml();
   kaTabs();
@@ -23781,9 +23787,9 @@ async function kaOpen(el, tabsHtml){
   if(KA.step===0&&kaStartDone()) KA.step=1;
   KA.known=new Set((KA.d.orders||[]).map(o=>Number(o.r.id)));
   const menuHtml=renderTodayDishCardsHtml(KA.d.maps.zutatenMap||{},KA.d.maps.allergenMap||{},'ka');
-  el.innerHTML=tabsHtml+'<div id="ka-root" class="ka-wrap"><div class="ka-left"><nav class="ka-stepper" id="ka-rail"></nav><div id="ka-main"></div></div>'
+  el.innerHTML=tabsHtml+'<div id="ka-root" class="ka-wrap"><nav class="ka-stepper" id="ka-rail"></nav><div class="ka-cols"><div class="ka-left"><div id="ka-main"></div></div>'
     +'<aside class="ka-side" id="ka-side"><div class="ka-tabs" id="ka-tabs"></div><div class="ka-pane ka-pm"><div class="ka-ph"><b>MENÜ HEUTE</b><small>'+new Date().toLocaleDateString('de-AT',{weekday:'long',day:'numeric',month:'numeric'})+'</small></div><div class="ka-mn">'+(menuHtml||'<div class="ka-empty">Heute kein Menü eingetragen.</div>')+'</div></div>'
-    +'<div class="ka-pane ka-po" id="ka-orders"></div></aside></div>';
+    +'<div class="ka-pane ka-po" id="ka-orders"></div></aside></div></div>';
   kaRender(); translateEl(el); window._kaLoading=false;
   try{ document.getElementById('kd-sg-pop')?.remove(); window._kdSgPop=null; }catch(e){} // Bestellungen stehen dauerhaft rechts
   clearInterval(KA.timer);
@@ -23800,10 +23806,10 @@ async function kaPoll(){
 }
 function kaShop(on){ KA.sub=on?'shop':null; kaRender(); window.scrollTo({top:0,behavior:'smooth'}); }
 window.kaShop=kaShop;
-function kaGo(i){ if(i<0||i>4) return; KA.sub=null; KA.step=i; try{ localStorage.setItem('ka_step_'+todayISO(),String(i)); }catch(e){} kaRender(); window.scrollTo({top:0,behavior:'smooth'}); }
+function kaGo(i){ if(i<0||i>4) return; KA.sub=null; KA.anim=true; KA.step=i; try{ localStorage.setItem('ka_step_'+todayISO(),String(i)); }catch(e){} kaRender(); window.scrollTo({top:0,behavior:'smooth'}); }
 async function kaTick(sch,i){
   const k=sch+'|'+i, on=!KA.d.checks[k]; if(on) KA.d.checks[k]=true; else delete KA.d.checks[k];
-  if(sch==='start'&&on&&KA.step===0&&kaStartDone()){ KA.step=1; try{ localStorage.setItem('ka_step_'+todayISO(),'1'); }catch(e){} showToast('✓ Start erledigt'); }
+  if(sch==='start'&&on&&KA.step===0&&kaStartDone()){ KA.step=1; KA.anim=true; try{ localStorage.setItem('ka_step_'+todayISO(),'1'); }catch(e){} showToast('✓ Start erledigt'); }
   kaRender();
   try{ await api('kassa_checks?on_conflict=datum,schritt,idx',{method:'POST',headers:{'Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify([{datum:todayISO(),schritt:sch,idx:i,erledigt:on,von:currentStore?.name||'Kitchen',am:new Date().toISOString()}])}); }
   catch(e){ console.error(e); showToast('Fehler beim Speichern — bitte nochmal tippen',true); if(on) delete KA.d.checks[k]; else KA.d.checks[k]=true; kaRender(); }
