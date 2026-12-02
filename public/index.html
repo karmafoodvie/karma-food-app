@@ -2028,7 +2028,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.435';
+const APP_VERSION='6.99.436';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -17235,16 +17235,23 @@ window.submitFeedback=submitFeedback;
 // ═══════════════════════════════════════════════════════════════════════════════════════
 const ANL_DEFAULT={
   kassenabschluss:{
-    titel:'Bareinnahmen verbuchen',
-    intro:'Vor dem Tagesgeschäft war die Summe X in der Kassa. Merk dir diesen Betrag! Alles, was heute on top verbucht wurde, nimmst du jetzt wieder aus der Kassa. So gehst du vor:',
+    titel:'Kassenabschluss',
+    intro:'So schließt du am Ende der Schicht die Kassa: Sitzung schließen öffnen, Bareinnahmen verbuchen, Kassenschnitt am Kartengerät, Sitzung endgültig schließen. Geh einfach Schritt für Schritt durch.',
     schritte:[
-      {t:'Burgermenü ☰ öffnen und „Ein-/Auszahlungen“ antippen.'},
-      {t:'„Auszahlungen“ wählen. Den gemerkten Betrag rechts eingeben (Beispiel: 233,00 €).'},
-      {t:'Begründung dazuschreiben: das Datum (z. B. 01.10.).'},
-      {t:'„Bestätigen“ klicken.'},
-      {t:'„Verwerfen“ klicken.'},
-      {t:'Den eingetippten Betrag (z. B. 233,00 €) aus der Kassa zählen.'},
-      {t:'In ein beschriftetes Kuvert legen (Datum und Standort, z. B. 1010 LB oder Börse) und in den Safe geben. Ins Kuvert kommen auch Pluxee-Gutscheine, Stempelpässe und Co.'}
+      {k:'Sitzung schließen öffnen',t:'Oben rechts auf das Burgermenü ☰ (die drei Striche) tippen und „Sitzung schließen“ wählen.',foto:'/images/anleitung/kassenabschluss-1.jpg'},
+      {k:'Sitzung schließen öffnen',t:'Im Fenster den Betrag bei „Zahlungen in Bargeld Kitchen“ ansehen und MERKEN (hier im Beispiel 223,00 €). Das ist die Summe, die heute zusätzlich in die Kassa gekommen ist.',foto:'/images/anleitung/kassenabschluss-2.jpg'},
+      {k:'Bareinnahmen verbuchen',t:'Vor dem Tagesgeschäft war die Summe X in der Kassa. Alles, was heute on top verbucht wurde, nimmst du jetzt wieder aus der Kassa. Dafür im Burgermenü ☰ auf „Ein-/Auszahlungen“ tippen.'},
+      {k:'Bareinnahmen verbuchen',t:'„Auszahlungen“ wählen. Den gemerkten Betrag rechts eingeben (Beispiel: 223,00 €).'},
+      {k:'Bareinnahmen verbuchen',t:'Begründung dazuschreiben: das Datum (z. B. 01.10.).'},
+      {k:'Bareinnahmen verbuchen',t:'„Bestätigen“ klicken.'},
+      {k:'Bareinnahmen verbuchen',t:'„Verwerfen“ klicken.'},
+      {k:'Bareinnahmen verbuchen',t:'Den eingetippten Betrag (z. B. 223,00 €) aus der Kassa zählen.'},
+      {k:'Bareinnahmen verbuchen',t:'In ein beschriftetes Kuvert legen (Datum und Standort, z. B. 1010 LB oder Börse) und in den Safe geben. Ins Kuvert kommen auch Pluxee-Gutscheine, Stempelpässe und Co.'},
+      {k:'Bankomat',t:'Damit wir wissen, dass die Bankomatzahlungen mit dem System zusammenpassen, brauchen wir den Kassenschnitt. Beim Kartengerät auf das Burgersymbol (die drei Striche) tippen.'},
+      {k:'Bankomat',t:'„Kassenschnitt“ wählen, 000000 eingeben und „Kassenschnitt“ drücken.'},
+      {k:'Bankomat',t:'Beleg drucken und zum Kuvert dazulegen.'},
+      {k:'Sitzung schließen',t:'Nochmals auf „Sitzung schließen“ klicken. Den Kassenbestand zählen und den richtigen Betrag eingeben. Den Kartenbetrag einbuchen.'},
+      {k:'Sitzung schließen',t:'Gibt es Auffälligkeiten? Dann in der Notiz dazuschreiben. Danach die Schicht schließen.'}
     ]}
 };
 const ANL={d:null,key:null,i:-1};
@@ -17252,7 +17259,7 @@ async function anlGet(key){
   const def=ANL_DEFAULT[key]||{titel:key,intro:'',schritte:[]};
   let row=null; try{ const r=await api('anleitungen?key=eq.'+encodeURIComponent(key)+'&select=titel,intro,schritte'); row=r&&r[0]; }catch(e){}
   const o={key:key,titel:(row&&row.titel)||def.titel,intro:(row&&row.intro!=null)?row.intro:def.intro,schritte:(row&&Array.isArray(row.schritte)&&row.schritte.length)?row.schritte:def.schritte};
-  o.schritte=o.schritte.map(s=>({t:s.t||'',foto:s.foto||''}));
+  o.schritte=o.schritte.map(s=>({t:s.t||'',foto:s.foto||'',k:s.k||''}));
   return o;
 }
 function anlCanEdit(){ return currentStore?.id==='zentrale'; }
@@ -17273,7 +17280,7 @@ function anlDraw(){
     const foto=s.foto?'<img src="'+escAttr(s.foto)+'" alt="Foto zu Schritt '+(i+1)+'" style="display:block;width:100%;max-height:46vh;object-fit:contain;background:#fff;border-radius:12px;">'
       :'<div style="min-height:160px;border:2px dashed #B5B5AE;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--muted);font-weight:600;background:#fff;"><span style="font-size:34px;">📷</span><span>Foto folgt</span>'+(anlCanEdit()?'<button onclick="anlEdit()" style="margin-top:4px;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--border);background:#fff;font-weight:700;">Foto hinzufügen</button>':'')+'</div>';
     body='<div style="max-width:560px;margin:0 auto;padding:14px 16px;"><div style="border:3px solid var(--green);border-radius:16px;padding:6px;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.1);">'+foto+'</div>'
-      +'<div style="display:flex;gap:12px;align-items:flex-start;margin-top:14px;"><div style="flex:none;width:44px;height:44px;border-radius:50%;background:#D4FF3F;border:2px solid #1a1a18;display:grid;place-items:center;font-size:20px;font-weight:900;">'+(i+1)+'</div><div style="font-size:20px;line-height:1.4;font-weight:600;">'+escAttr(s.t)+'</div></div></div>';
+      +(s.k?'<div style="margin-top:12px;display:inline-block;background:#D4FF3F;border:1.5px solid #1a1a18;border-radius:99px;padding:3px 12px;font-size:12px;font-weight:800;letter-spacing:.03em;">'+escAttr(s.k)+'</div>':'')+'<div style="display:flex;gap:12px;align-items:flex-start;margin-top:10px;"><div style="flex:none;width:44px;height:44px;border-radius:50%;background:#D4FF3F;border:2px solid #1a1a18;display:grid;place-items:center;font-size:20px;font-weight:900;">'+(i+1)+'</div><div style="font-size:20px;line-height:1.4;font-weight:600;">'+escAttr(s.t)+'</div></div></div>';
   }
   const dots=d.schritte.map((s,k)=>'<span style="width:'+(k===i?'22px':'9px')+';height:9px;border-radius:99px;background:'+(k<=i?'var(--green)':'#D5D5D0')+';display:inline-block;"></span>').join('');
   ov.innerHTML='<div style="background:var(--green);color:#fff;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;">'
@@ -17304,7 +17311,7 @@ function anlEdit(){
     +'<label style="font-size:12px;font-weight:700;color:var(--muted);">Titel</label><input id="anl-titel" value="'+escAttr(d.titel)+'" style="width:100%;padding:11px;border:1px solid var(--border);border-radius:10px;font-size:15px;margin:3px 0 10px;box-sizing:border-box;">'
     +'<label style="font-size:12px;font-weight:700;color:var(--muted);">Einleitung</label><textarea id="anl-intro" rows="4" style="width:100%;padding:11px;border:1px solid var(--border);border-radius:10px;font-size:14px;margin:3px 0 12px;box-sizing:border-box;">'+escAttr(d.intro||'')+'</textarea>'
     +d.schritte.map(function(s,k){ return '<div style="background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:10px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><b>Schritt '+(k+1)+'</b><span><button onclick="anlMove('+k+',-1)" style="min-width:40px;min-height:40px;border:1px solid var(--border);border-radius:8px;background:#fff;">↑</button> <button onclick="anlMove('+k+',1)" style="min-width:40px;min-height:40px;border:1px solid var(--border);border-radius:8px;background:#fff;">↓</button> <button onclick="anlDel('+k+')" style="min-width:40px;min-height:40px;border:1px solid #FCA5A5;border-radius:8px;background:#fff;color:#B91C1C;">🗑️</button></span></div>'
-      +'<textarea id="anl-t'+k+'" rows="2" oninput="ANL.d.schritte['+k+'].t=this.value" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:10px;font-size:14px;box-sizing:border-box;">'+escAttr(s.t)+'</textarea>'
+      +'<input value="'+escAttr(s.k||'')+'" placeholder="Abschnitt (optional, z. B. Bankomat)" oninput="ANL.d.schritte['+k+'].k=this.value" style="width:100%;padding:9px;border:1px solid var(--border);border-radius:8px;font-size:13px;margin-bottom:6px;box-sizing:border-box;"><textarea id="anl-t'+k+'" rows="2" oninput="ANL.d.schritte['+k+'].t=this.value" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:10px;font-size:14px;box-sizing:border-box;">'+escAttr(s.t)+'</textarea>'
       +(s.foto?'<img src="'+escAttr(s.foto)+'" alt="" style="display:block;width:100%;max-height:200px;object-fit:contain;background:#F5F5F3;border-radius:8px;margin-top:8px;"><button onclick="anlFotoWeg('+k+')" style="margin-top:6px;min-height:40px;padding:0 12px;border:1px solid var(--border);border-radius:8px;background:#fff;">Foto entfernen</button>':'')
       +'<label style="display:block;margin-top:8px;min-height:44px;line-height:44px;text-align:center;border:1.5px dashed var(--green);border-radius:10px;color:var(--green);font-weight:700;cursor:pointer;">📷 '+(s.foto?'Foto ersetzen':'Foto hochladen')+'<input type="file" accept="image/*" onchange="anlFoto('+k+',this)" style="display:none;"></label></div>'; }).join('')
     +'<button onclick="anlAdd()" style="width:100%;min-height:48px;border:1.5px dashed var(--border);border-radius:12px;background:#fff;font-weight:700;margin-bottom:12px;">＋ Schritt hinzufügen</button>'
@@ -17313,7 +17320,7 @@ function anlEdit(){
 function anlSyncTexts(){ const t=document.getElementById('anl-titel'), i=document.getElementById('anl-intro'); if(t) ANL.d.titel=t.value; if(i) ANL.d.intro=i.value; }
 function anlMove(k,dir){ anlSyncTexts(); const a=ANL.d.schritte, j=k+dir; if(j<0||j>=a.length) return; const x=a[k]; a[k]=a[j]; a[j]=x; anlEdit(); }
 function anlDel(k){ anlSyncTexts(); ANL.d.schritte.splice(k,1); anlEdit(); }
-function anlAdd(){ anlSyncTexts(); ANL.d.schritte.push({t:'',foto:''}); anlEdit(); }
+function anlAdd(){ anlSyncTexts(); const l=ANL.d.schritte[ANL.d.schritte.length-1]; ANL.d.schritte.push({t:'',foto:'',k:l?l.k:''}); anlEdit(); }
 function anlFotoWeg(k){ anlSyncTexts(); ANL.d.schritte[k].foto=''; anlEdit(); }
 async function anlFoto(k,inp){ const f=inp.files&&inp.files[0]; if(!f) return; anlSyncTexts(); try{ ANL.d.schritte[k].foto=await anlResize(f); anlEdit(); }catch(e){ console.error(e); showToast('Foto konnte nicht gelesen werden',true); } }
 async function anlSave(){
@@ -17422,7 +17429,7 @@ async function renderSchichtende(){
   }
 
   // Hilfe: Kassenabschluss (Bareinnahmen verbuchen) — Schritt für Schritt mit Fotos (02.12.26)
-  html+='<div onclick="anlOpen(\'kassenabschluss\')" role="button" tabindex="0" style="cursor:pointer;display:flex;align-items:center;gap:12px;background:#D4FF3F;border:1.5px solid #1a1a18;border-radius:14px;padding:12px 14px;margin-bottom:14px;"><span style="font-size:26px;">📖</span><div style="flex:1;"><div style="font-size:14.5px;font-weight:800;">Hilfe: Kassenabschluss</div><div style="font-size:12px;color:#3a3a32;">Bareinnahmen verbuchen — Schritt für Schritt mit Fotos</div></div><span style="font-size:20px;font-weight:800;">→</span></div>';
+  html+='<div onclick="anlOpen(\'kassenabschluss\')" role="button" tabindex="0" style="cursor:pointer;display:flex;align-items:center;gap:12px;background:#D4FF3F;border:1.5px solid #1a1a18;border-radius:14px;padding:12px 14px;margin-bottom:14px;"><span style="font-size:26px;">📖</span><div style="flex:1;"><div style="font-size:14.5px;font-weight:800;">Hilfe: Kassenabschluss</div><div style="font-size:12px;color:#3a3a32;">Bareinnahmen, Kassenschnitt, Sitzung schließen — Schritt für Schritt</div></div><span style="font-size:20px;font-weight:800;">→</span></div>';
 
   // OFFENE SCHRITTE — nach Themen gruppiert, damit es nicht wie eine riesige Liste wirkt
   if(open.length>0){
@@ -23876,7 +23883,7 @@ function kaViewSweets(){
 function kaViewAbschluss(){
   const n=KA_ENDE.filter((x,i)=>kaDone('ende',i)).length, ok=n===KA_ENDE.length&&kaZahlenOk();
   return kaHero('Abschluss','Kassaschluss und Reinigung. Tippe jeden Punkt an, wenn er erledigt ist.','<div class="ka-count">'+n+' von '+KA_ENDE.length+'</div>')
-    +'<div class="ka-bar"><i style="width:'+(n/KA_ENDE.length*100)+'%"></i></div>'+kaList(KA_ENDE,'ende').replace(/<\/div>$/,kaLinkRow('📖','Hilfe: Kassenabschluss (Bareinnahmen verbuchen)',"anlOpen('kassenabschluss')")+kaLinkRow('🌙','Schichtende (Entsorgung &amp; Übergabe)',"goTo('schichtende')")+'</div>')
+    +'<div class="ka-bar"><i style="width:'+(n/KA_ENDE.length*100)+'%"></i></div>'+kaList(KA_ENDE,'ende').replace(/<\/div>$/,kaLinkRow('📖','Hilfe: Kassenabschluss (Schritt für Schritt)',"anlOpen('kassenabschluss')")+kaLinkRow('🌙','Schichtende (Entsorgung &amp; Übergabe)',"goTo('schichtende')")+'</div>')
     +'<div class="ka-next"><button class="ka-btn" onclick="kaGo(3)">← Zurück</button><button class="ka-btn pri" '+(ok?'':'disabled')+' onclick="showToast(\'Schicht beendet. Danke! 🙌\')">Schicht beenden ✓</button></div>'
     +(n===KA_ENDE.length&&!kaZahlenOk()?'<div class="ka-note">Bitte zuerst bei „Zahlen“ alles eintragen.</div>':'')+'</div>';
 }
