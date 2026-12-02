@@ -437,10 +437,25 @@ button:disabled{cursor:not-allowed;}
 <style id="ka-css">
 /* Kassa-Ablauf (Testumgebung) — Look der bestehenden App; Tipp-Flächen bewusst groß (>=48px) */
 .ka-wrap{display:flex;flex-direction:column;gap:12px;margin-top:10px}
-.ka-side{display:contents}.ka-po{order:1}.ka-left{order:2;min-width:0}.ka-pm{order:3}
+.ka-left{min-width:0;padding-bottom:84px}
+.ka-side{position:fixed;left:0;right:0;bottom:var(--ka-nav,64px);z-index:30;display:flex;flex-direction:column-reverse;padding:0 8px}
+.ka-pane{display:none;border-radius:12px 12px 0 0;box-shadow:0 -4px 16px rgba(0,0,0,.12)}
+.ka-side[data-sheet="menu"] .ka-pm,.ka-side[data-sheet="orders"] .ka-po{display:block}
+.ka-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:6px;background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:0 -4px 16px rgba(0,0,0,.12)}
+.ka-side[data-sheet] .ka-tabs{border-radius:0 0 12px 12px;border-top:none;box-shadow:none}
+.ka-tabs button{min-height:48px;border-radius:10px;border:1px solid var(--border);background:var(--surface-1,#f5f5f3);font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;font-family:inherit;color:#1a1a18}
+.ka-tabs button.on{background:var(--green);border-color:var(--green);color:#fff}
+.ka-side .ka-mn{max-height:46vh}.ka-side .ka-obx{max-height:46vh}
 body.kf-wide .ka-wrap{display:grid;grid-template-columns:minmax(0,1fr) 340px;align-items:start}
-body.kf-wide .ka-side{display:grid;gap:10px;position:sticky;top:10px;max-height:calc(100vh - 20px);overflow:auto;align-self:start}
-body.kf-wide .ka-po,body.kf-wide .ka-left,body.kf-wide .ka-pm{order:0}
+body.kf-wide .ka-left{padding-bottom:0}
+body.kf-wide .ka-tabs{display:none}
+body.kf-wide .ka-pane{display:block;border-radius:12px;box-shadow:none}
+body.kf-wide .ka-side{position:sticky;top:10px;bottom:auto;left:auto;right:auto;padding:0;display:grid;gap:10px;max-height:calc(100vh - 20px);overflow:auto;align-self:start}
+body.kf-wide .ka-side .ka-mn{max-height:none}body.kf-wide .ka-side .ka-obx{max-height:none}
+/* Menü wie im Daily: gleich große Kacheln */
+.ka-mn .kf-dishes{display:grid!important;grid-template-columns:1fr 1fr;gap:6px;align-items:stretch}
+.ka-mn .kf-dish-col{max-width:none!important;min-width:0!important}
+.ka-mn .kf-dish-col>div:first-child{flex:1}
 .ka-skel{padding:30px;text-align:center;color:var(--muted)}
 .ka-stepper{display:flex;align-items:flex-start;padding:6px 12px 4px;background:var(--card);border:1px solid var(--border);border-radius:12px;margin-bottom:8px}
 .ka-sp{flex:none;min-width:58px;background:none;border:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:48px;cursor:pointer}
@@ -2001,7 +2016,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.422';
+const APP_VERSION='6.99.423';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -23604,6 +23619,7 @@ async function kaLoadSweets(d){
   const [ord,stores]=await Promise.all([api('orders?order_date=eq.'+heute+'&select=store_id,article_id,quantity,eingepackt').catch(()=>[]),
     api('stores?select=id,name&order=id').catch(()=>[])]);
   d.storeList=(stores||[]).filter(s=>s.id!=='zentrale'&&s.id!=='1070');
+  d.nachtraege=((await api('sweets_nachtraege?order_date=eq.'+heute+'&select=*&order=created_at.asc').catch(()=>[]))||[]).filter(r=>!r.status||r.status==='offen');
   d.sweetsArts=(articles||[]).filter(a=>a.category==='Sweets'&&!a.archiviert);
   const sid=new Set(d.sweetsArts.map(a=>a.id)); d.sw={};
   (ord||[]).forEach(o=>{ if(!sid.has(o.article_id)) return; (d.sw[o.article_id]=d.sw[o.article_id]||{})[o.store_id]={q:o.quantity||0,p:!!o.eingepackt}; });
@@ -23652,14 +23668,15 @@ function kaList(list,sch){
 function kaNext(prev,label,ok,hint){
   return '<div class="ka-next"><button class="ka-btn" '+(prev<0?'disabled':'onclick="kaGo('+prev+')"')+'>← Zurück</button>'+(hint?'<span class="ka-hint">'+hint+'</span>':'')+'<button class="ka-btn pri" '+(ok?'':'disabled')+' onclick="kaGo('+(KA.step+1)+')">'+label+' →</button></div></div>';
 }
+function kaLinkRow(ico,txt,go){ return '<button class="ka-chk ka-neon" onclick="'+go+'"><span class="ka-ico">'+ico+'</span><span class="ka-lbl" style="font-weight:700">'+txt+'</span></button>'; }
 function kaViewStart(){
   const n=KA_START.filter((x,i)=>kaDone('start',i)).length;
   return kaHero('1 · Start','Das braucht es, bevor die Ersten kommen. Tippe jeden Punkt an, wenn er erledigt ist.','<div class="ka-count">'+n+' von '+KA_START.length+'</div>')
-    +'<div class="ka-bar"><i style="width:'+(n/KA_START.length*100)+'%"></i></div>'+kaList(KA_START,'start')
+    +'<div class="ka-bar"><i style="width:'+(n/KA_START.length*100)+'%"></i></div>'+kaList(KA_START,'start').replace(/<\/div>$/,kaLinkRow('🌅','Check-up starten (Wareneingang, Reinigung, Kühlung)',"goTo('dailycheck')")+'</div>')
     +kaNext(-1,'Weiter zur Schicht',true,n<KA_START.length?'Noch '+(KA_START.length-n)+' offen':'Alles erledigt ✓');
 }
 function kaViewSchicht(){
-  return kaHero('2 · Während der Schicht','Das Menü von heute und alle Bestellungen siehst du immer rechts (am Handy oben bzw. unten). Hier meldest und bestellst du.')
+  return kaHero('2 · Während der Schicht','Das Menü von heute und alle Bestellungen siehst du immer: rechts daneben, oder unten in den zwei Reitern. Hier meldest und bestellst du.')
     +'<div class="ka-cl">'
     +'<button class="ka-chk ka-neon" onclick="kaShop(true)"><span class="ka-ico">🛍️</span><span class="ka-lbl" style="font-weight:700">Shop-Produkte bestellen (bei Ines)</span></button>'
     +'<button class="ka-chk" onclick="showToast(\'Gericht rechts antippen, dann „Zutat stimmt nicht“\')"><span class="ka-ico">⚠️</span><span class="ka-lbl">Zutat stimmt nicht (Gericht rechts antippen)</span></button>'
@@ -23688,6 +23705,13 @@ function kaViewZahlen(){
     +'<div class="ka-zl">'+ds.map((x,i)=>'<div class="ka-dish"><h3 data-no-translate>'+kaEsc(x.name)+(/lasagne/i.test(x.name)?'<div class="ka-sub1">Lasagne: Blech zählt als Groß = 18, Mittel = 12, Klein = 8 Portionen</div>':'')+'</h3>'+kaStp(i,'recv')+kaStp(i,'rest')+'</div>').join('')+'</div>'
     +kaNext(1,'Weiter zu Sweets',kaZahlenOk(),offen?'Noch '+offen+' Gericht'+(offen>1?'e':'')+' offen':'Alles eingetragen ✓');
 }
+function kaNachtraegeHtml(){
+  const nts=KA.d.nachtraege||[]; if(!nts.length) return '';
+  const sn={}; (KA.d.storeList||[]).forEach(s=>sn[s.id]=s.name);
+  return '<div class="ka-note" style="margin:10px 12px"><b>📝 Nachträge nach 14:00 Uhr ('+nts.length+')</b><div style="font-weight:500;font-size:12px;margin:2px 0 4px">Bitte rückmelden, ob es noch klappt — die Filiale sieht deine Antwort.</div>'+nts.map(r=>'<div style="border-top:1px solid #FDE68A;padding:8px 0"><div data-no-translate><b>'+kaEsc(sn[r.store_id]||r.store_id)+':</b> '+kaEsc(r.text)+'</div><div style="display:flex;gap:6px;margin-top:6px"><button class="ka-btn" style="flex:1;min-height:44px;background:#F0FDF4;border-color:#86EFAC;color:#166534" onclick="kaNachtrag('+r.id+',\'ja\')">✓ Eingearbeitet</button><button class="ka-btn" style="flex:1;min-height:44px;background:#FEF2F2;border-color:#FCA5A5;color:#B91C1C" onclick="kaNachtrag('+r.id+',\'nein\')">✕ Nicht mehr möglich</button></div></div>').join('')+'</div>';
+}
+async function kaNachtrag(id,st){ await setSweetsNachtragStatus(id,st); try{ await kaLoadSweets(KA.d); kaRender(); }catch(e){} }
+window.kaNachtrag=kaNachtrag;
 function kaViewSweets(){
   const d=KA.d, arts=d.sweetsArts||[], sl=d.storeList||[], c=kaSwCells(), all=c[1]>0&&c[0]===c[1];
   const now=new Date(); const mins=now.getHours()*60+now.getMinutes(); const left=840-mins, late=left<=0;
@@ -23699,6 +23723,7 @@ function kaViewSweets(){
   if(!arts.length) rows='<tr><td colspan="'+(sl.length+2)+'" class="ka-hint" style="padding:14px">Heute sind keine Sweets bestellt.</td></tr>';
   const sums='<tr class="sumr"><td class="nmc">Summe</td>'+sl.map(s=>'<td class="tot">'+(colT[s.id]||'·')+'</td>').join('')+'<td class="tot">'+gt+'</td></tr>';
   return kaHero('4 · Sweets','Sweets einpacken, bis 14:00 Uhr.','<div style="text-align:right"><div class="ka-big">14:00</div><div style="font-size:12.5px;color:#d6f1e6;margin-top:4px">'+cd+'</div></div>')
+    +kaNachtraegeHtml()
     +'<div class="ka-swh"><div><b>🍰 Sweets — Verteilung</b><div class="ka-hint" style="margin:2px 0 0">Zahl antippen = eingepackt · jeder Tag beginnt wieder bei 0</div></div><div class="ka-swc">'+c[0]+' von '+c[1]+' eingepackt</div></div>'
     +'<div class="ka-bar"><i style="width:'+(c[1]?c[0]/c[1]*100:0)+'%"></i></div>'
     +'<div style="overflow-x:auto"><table class="ka-swt"><thead><tr>'+th+'</tr></thead><tbody>'+rows+sums+'</tbody></table></div>'
@@ -23710,7 +23735,7 @@ function kaViewSweets(){
 function kaViewAbschluss(){
   const n=KA_ENDE.filter((x,i)=>kaDone('ende',i)).length, ok=n===KA_ENDE.length&&kaZahlenOk();
   return kaHero('5 · Abschluss','Kassaschluss und Reinigung. Tippe jeden Punkt an, wenn er erledigt ist.','<div class="ka-count">'+n+' von '+KA_ENDE.length+'</div>')
-    +'<div class="ka-bar"><i style="width:'+(n/KA_ENDE.length*100)+'%"></i></div>'+kaList(KA_ENDE,'ende')
+    +'<div class="ka-bar"><i style="width:'+(n/KA_ENDE.length*100)+'%"></i></div>'+kaList(KA_ENDE,'ende').replace(/<\/div>$/,kaLinkRow('🌙','Schichtende (Entsorgung &amp; Übergabe)',"goTo('schichtende')")+'</div>')
     +'<div class="ka-next"><button class="ka-btn" onclick="kaGo(3)">← Zurück</button><button class="ka-btn pri" '+(ok?'':'disabled')+' onclick="showToast(\'Schicht beendet. Danke! 🙌\')">Schicht beenden ✓</button></div>'
     +(n===KA_ENDE.length&&!kaZahlenOk()?'<div class="ka-note">Bitte zuerst bei „Zahlen“ alles eintragen.</div>':'')+'</div>';
 }
@@ -23732,7 +23757,17 @@ function kaRender(){
   document.getElementById('ka-rail').innerHTML=kaRailHtml();
   document.getElementById('ka-main').innerHTML=KA.sub==='shop'?('<div class="ka-card"><div class="ka-next"><button class="ka-btn" onclick="kaShop(false)">← Zurück zum Ablauf</button></div><div style="padding:0 12px 12px">'+kcBestellenHtml()+'</div></div>'):views[KA.step]();
   document.getElementById('ka-orders').innerHTML=kaOrdersHtml();
+  kaTabs();
 }
+function kaTabs(){
+  const sd=document.getElementById('ka-side'), t=document.getElementById('ka-tabs'); if(!sd||!t) return;
+  if(KA.sheet) sd.setAttribute('data-sheet',KA.sheet); else sd.removeAttribute('data-sheet');
+  const n=(KA.d.orders||[]).length;
+  t.innerHTML='<button class="'+(KA.sheet==='menu'?'on':'')+'" onclick="kaSheet(\'menu\')">🍽️ Menü heute</button><button class="'+(KA.sheet==='orders'?'on':'')+'" onclick="kaSheet(\'orders\')">📥 Bestellungen <span class="ka-badge'+(n?'':' zero')+'">'+n+'</span></button>';
+  const nav=document.getElementById('bottomnav'); if(nav&&nav.offsetHeight) document.documentElement.style.setProperty('--ka-nav',nav.offsetHeight+'px');
+}
+function kaSheet(k){ KA.sheet=(KA.sheet===k)?null:k; kaTabs(); }
+window.kaSheet=kaSheet;
 async function kaOpen(el, tabsHtml){
   window._kaLoading=true;
   el.innerHTML=tabsHtml+'<div class="ka-skel">Ablauf wird geladen …</div>';
@@ -23741,7 +23776,7 @@ async function kaOpen(el, tabsHtml){
   KA.known=new Set((KA.d.orders||[]).map(o=>Number(o.r.id)));
   const menuHtml=renderTodayDishCardsHtml(KA.d.maps.zutatenMap||{},KA.d.maps.allergenMap||{},'ka');
   el.innerHTML=tabsHtml+'<div id="ka-root" class="ka-wrap"><div class="ka-left"><nav class="ka-stepper" id="ka-rail"></nav><div id="ka-main"></div></div>'
-    +'<aside class="ka-side"><div class="ka-pane ka-pm"><div class="ka-ph"><b>MENÜ HEUTE</b><small>'+new Date().toLocaleDateString('de-AT',{weekday:'long',day:'numeric',month:'numeric'})+'</small></div><div class="ka-mn">'+(menuHtml||'<div class="ka-empty">Heute kein Menü eingetragen.</div>')+'</div></div>'
+    +'<aside class="ka-side" id="ka-side"><div class="ka-tabs" id="ka-tabs"></div><div class="ka-pane ka-pm"><div class="ka-ph"><b>MENÜ HEUTE</b><small>'+new Date().toLocaleDateString('de-AT',{weekday:'long',day:'numeric',month:'numeric'})+'</small></div><div class="ka-mn">'+(menuHtml||'<div class="ka-empty">Heute kein Menü eingetragen.</div>')+'</div></div>'
     +'<div class="ka-pane ka-po" id="ka-orders"></div></aside></div>';
   kaRender(); translateEl(el); window._kaLoading=false;
   try{ document.getElementById('kd-sg-pop')?.remove(); window._kdSgPop=null; }catch(e){} // Bestellungen stehen dauerhaft rechts
@@ -23754,7 +23789,7 @@ async function kaPoll(){
     await kaLoadOrders(KA.d);
     const neu=(KA.d.orders||[]).filter(o=>!KA.known.has(Number(o.r.id)));
     if(neu.length){ neu.forEach(o=>KA.known.add(Number(o.r.id))); try{ kfChime(); }catch(e){} showToast('🔔 Neue Bestellung: '+neu.map(o=>o.r.name).join(', ')); }
-    const o=document.getElementById('ka-orders'); if(o) o.innerHTML=kaOrdersHtml();
+    const o=document.getElementById('ka-orders'); if(o) o.innerHTML=kaOrdersHtml(); kaTabs();
   }catch(e){}
 }
 function kaShop(on){ KA.sub=on?'shop':null; kaRender(); window.scrollTo({top:0,behavior:'smooth'}); }
@@ -23895,9 +23930,9 @@ async function renderSweets(){
     return `<button class="cl-tab" onclick="switchTeamTab('${key}')" style="border-color:${col};font-family:'Boldonse',sans-serif;font-weight:400;letter-spacing:0.3px;line-height:1.4;${active?`background:${col};color:#fff;`:`background:${col}15;color:${col};`}">${label}</button>`;
   };
   const dailyTab=currentStore?.id==='kitchen'?`<button class="cl-tab" onclick="window._homeHideRoles=true;goTo('home')" style="border-color:#334155;font-family:'Boldonse',sans-serif;font-weight:400;letter-spacing:0.3px;line-height:1.4;background:#33415515;color:#334155;">📅 Daily</button>`:'';
-  let tabsHtml=`<div class="cl-tabs">${dailyTab}${currentStore?.id==='kitchen'?ttab('ablauf','▶ Ablauf'):''}${ttab('sweets','🍰 Sweets')}${currentStore?.id==='kitchen'?'':ttab('produktion','🫖 Rezepte')+ttab('grundreinigung','🧹 Grundreinigung')+ttab('bestellen','📦 Bestellen')+ttab('stadtgemeinde','🏛️ Stadtgemeinde')}</div>`; // Kitchen: Rezepte, Grundreinigung, Bestellen, Stadtgemeinde archiviert — der Ablauf steuert alles (02.12.26)
+  let tabsHtml=currentStore?.id==='kitchen'?'':`<div class="cl-tabs">${dailyTab}${ttab('sweets','🍰 Sweets')}${ttab('produktion','🫖 Rezepte')+ttab('grundreinigung','🧹 Grundreinigung')+ttab('bestellen','📦 Bestellen')+ttab('stadtgemeinde','🏛️ Stadtgemeinde')}</div>`; // Kitchen: Rezepte, Grundreinigung, Bestellen, Stadtgemeinde archiviert — der Ablauf steuert alles (02.12.26)
 
-  if(teamTab==='ablauf' && currentStore?.id==='kitchen'){ await kaOpen(el,tabsHtml); return; }
+  if(currentStore?.id==='kitchen'){ teamTab='ablauf'; await kaOpen(el,tabsHtml); return; } // Kitchen/Kassa: Daily + Sweets + Ablauf sind zu EINEM Ablauf verschmolzen (02.12.26)
 
   const stores=await api('stores?select=id,name&order=id');
   // WICHTIG (korrigiert): Anders als beim Transporter packt das Sweets-Team AM SELBEN TAG ein
