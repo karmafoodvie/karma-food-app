@@ -2028,7 +2028,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.445';
+const APP_VERSION='6.99.446';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -4981,7 +4981,7 @@ async function checkEssenNotruf(){
       document.title=document.title.replace('🆘 ','');
       try{ navigator.clearAppBadge?.(); }catch(e){}
     }
-    renderNotrufStatus(rows.filter(r=>r.von_store===me || r.zusage_von===me));
+    renderNotrufStatus(rows.filter(r=>r.von_store===me || r.zusage_von===me || r.status==='uber_bestellt' || r.status==='abgeholt'));
   }catch(e){console.error('Notruf-Check fehlgeschlagen:',e);}
 }
 
@@ -5108,6 +5108,10 @@ function renderNotrufStatus(rows){
   rows=(rows||[]).filter(r=>{ try{ return !localStorage.getItem(`notruf_hide_${r.id}_${r.status}`); }catch(e){ return true; } });
   el.innerHTML=(rows||[]).map(r=>{
     const mine=r.von_store===me;
+    if(!mine && r.zusage_von!==me){ // 03.12.26: laufender Uber ist für ALLE Locations sichtbar (nur Ansicht + Tracking-Link)
+      const _v=NOTRUF_NAMEN[r.zusage_von]||r.zusage_von, _n=NOTRUF_NAMEN[r.von_store]||r.von_store;
+      return `<div id="nr-card-${r.id}" class="card" style="padding:12px 14px;margin-bottom:14px;border:1.5px solid #F59E0B;background:#FFFBEB;position:relative;"><button onclick="notrufHide(${r.id},'${r.status}')" title="Wegklicken" style="position:absolute;top:6px;right:8px;border:none;background:none;font-size:16px;color:#92400E;cursor:pointer;">✕</button><div data-no-translate style="font-size:13px;font-weight:800;color:#78350F;padding-right:22px;">🚗 Uber läuft: ${_v} → ${_n}${notrufEtaTxt(r)}</div><div style="font-size:12px;color:#78350F;margin-top:3px;">${r.status==='abgeholt'?'Essen ist unterwegs.':'Fahrer holt das Essen ab.'}</div>${notrufTrackBtn(r)}</div>`;
+    }
     const txt=notrufGerichteText(r);
     const alle=(r.an_stores||[]);
     const keinerHat=r.status==='offen' && alle.length && alle.every(s=>(r.absagen||[]).includes(s));
