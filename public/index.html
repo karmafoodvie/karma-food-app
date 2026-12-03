@@ -2028,7 +2028,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.443';
+const APP_VERSION='6.99.444';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -4914,6 +4914,34 @@ function notrufInfoPing(rows){
     _notrufPingInit=true;
   }catch(e){}
 }
+// 03.12.26 (Tini): Uber-Ticker — "noch N Min" im Status + Ping, wenn der Uber bestellt wurde und 1 Minute vor Ankunft
+const _notrufBestSeen=new Set(); let _notrufEtaInit=false;
+function notrufEtaMin(r){
+  const m=r&&r.ankunft?String(r.ankunft).match(/(\d{1,2}):(\d{2})/):null; if(!m) return null;
+  const w=new Date().toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Europe/Vienna'}).split(':');
+  return (+m[1]*60+ +m[2])-(+w[0]*60+ +w[1]);
+}
+function notrufEtaTxt(r){
+  const n=notrufEtaMin(r); if(n===null) return '';
+  return n>1?' · noch '+n+' Min':(n>=0?' · gleich da!':' · müsste da sein');
+}
+function notrufEtaPing(rows,me){
+  try{
+    (rows||[]).filter(r=>r.status==='uber_bestellt' && (me==='zentrale'||r.von_store===me||r.zusage_von===me)).forEach(r=>{
+      const von=NOTRUF_NAMEN[r.zusage_von]||r.zusage_von, nach=NOTRUF_NAMEN[r.von_store]||r.von_store;
+      if(!_notrufBestSeen.has(r.id)){
+        _notrufBestSeen.add(r.id);
+        if(_notrufEtaInit){ kfBing(); showToast('🚗 Uber bestellt: '+von+' → '+nach+(r.ankunft?' · ca. '+r.ankunft+' Uhr':'')); }
+      }
+      const n=notrufEtaMin(r), key='notruf_eta_'+r.id; let seen=false; try{ seen=!!localStorage.getItem(key); }catch(e){}
+      if(n!==null && n<=1 && n>=-10 && !seen){
+        try{ localStorage.setItem(key,'1'); }catch(e){}
+        kfBing(); setTimeout(kfBing,900); showToast('🚗 Uber gleich da: '+von+' → '+nach+' (ca. 1 Min)');
+      }
+    });
+    _notrufEtaInit=true;
+  }catch(e){}
+}
 async function checkEssenNotruf(){
   if(!currentStore) return;
   if(currentStore.id==='zentrale'){ renderNotrufZentrale(); renderNotstandZentrale(); return; }
@@ -4922,6 +4950,7 @@ async function checkEssenNotruf(){
     if(!rows) return;
     const me=currentStore.id;
     if(!(typeof NOTRUF_WIEN!=='undefined'&&NOTRUF_WIEN.includes(me))) notrufInfoPing(rows);
+    notrufEtaPing(rows,me);
     const relevant=rows.filter(r=>(r.an_stores||[]).includes(me) && r.status==='offen' && !(r.absagen||[]).includes(me));
     const neu=relevant.filter(r=>!_essenNotrufSeen.has(r.id));
     if(neu.length){
@@ -5070,9 +5099,9 @@ function renderNotrufStatus(rows){
       if(r.status==='niemand'){ head='😕 Die Stores haben leider nichts mehr'; body='Bitte die Zentrale anrufen. '+notrufTelLink('zentrale','Zentrale anrufen','display:inline-block;margin-top:4px;font-weight:700;color:#991B1B;'); }
       else if(r.status==='offen'){ head=keinerHat?'😕 Niemand hat etwas übrig':'⏳ Notruf gesendet — warte auf Antwort'; body=keinerHat?('Bitte die Zentrale anrufen. '+notrufTelLink('zentrale','Zentrale anrufen','display:inline-block;margin-top:6px;padding:7px 12px;border-radius:8px;background:#991B1B;color:#fff;font-weight:700;text-decoration:none;')):txt; btn=`<button onclick="essenNotrufErledigt(${r.id})" style="margin-top:8px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:12px;cursor:pointer;">Abbrechen</button>`; }
       else if(r.status==='zugesagt'){ head=`✅ ${NOTRUF_NAMEN[r.zusage_von]||r.zusage_von} schickt Essen${r.zusage_menge?' ('+r.zusage_menge+' Gebinde)':''}`; body=`${txt}<br><span style="opacity:.8;">Die Zentrale bestellt den Uber…</span>`; }
-      else { head=`🚗 Uber unterwegs${r.ankunft?' — ca. '+r.ankunft+' Uhr':''}`; body=`${txt} von ${NOTRUF_NAMEN[r.zusage_von]||r.zusage_von}${r.uber_link?`<br><a href="${escAttr(r.uber_link)}" target="_blank" rel="noopener" style="color:#1D4ED8;font-weight:700;">📍 Fahrer live verfolgen</a>`:''}${notrufLiveHtml(r)}`; btn=`<button onclick="essenNotrufErledigt(${r.id})" style="margin-top:8px;padding:9px 14px;border:none;border-radius:8px;background:var(--green);color:#fff;font-size:12.5px;font-weight:700;cursor:pointer;">✓ Angekommen</button>`; }
+      else { head=`🚗 Uber unterwegs${r.ankunft?' — ca. '+r.ankunft+' Uhr':''}${notrufEtaTxt(r)}`; body=`${txt} von ${NOTRUF_NAMEN[r.zusage_von]||r.zusage_von}${r.uber_link?`<br><a href="${escAttr(r.uber_link)}" target="_blank" rel="noopener" style="color:#1D4ED8;font-weight:700;">📍 Fahrer live verfolgen</a>`:''}${notrufLiveHtml(r)}`; btn=`<button onclick="essenNotrufErledigt(${r.id})" style="margin-top:8px;padding:9px 14px;border:none;border-radius:8px;background:var(--green);color:#fff;font-size:12.5px;font-weight:700;cursor:pointer;">✓ Angekommen</button>`; }
     } else {
-      head=r.status==='zugesagt'?'🤝 Danke — bitte Essen bereit stellen':`🚗 Uber holt ab${r.ankunft?' (ca. '+r.ankunft+' Uhr bei '+(NOTRUF_NAMEN[r.von_store]||'')+')':''}`;
+      head=r.status==='zugesagt'?'🤝 Danke — bitte Essen bereit stellen':`🚗 Uber holt ab${r.ankunft?' (ca. '+r.ankunft+' Uhr bei '+(NOTRUF_NAMEN[r.von_store]||'')+')':''}${notrufEtaTxt(r)}`;
       body=`Essen für ${NOTRUF_NAMEN[r.von_store]||r.von_store}${r.gerichte&&r.gerichte.length?': '+txt:''}${r.uber_link?`<br><a href="${escAttr(r.uber_link)}" target="_blank" rel="noopener" style="color:#1D4ED8;font-weight:700;">📍 Fahrer live verfolgen</a>`:''}${notrufLiveHtml(r)}`;
     }
     return `<div id="nr-card-${r.id}" class="card" style="padding:12px 14px;margin-bottom:14px;border:1.5px solid #F59E0B;background:#FFFBEB;position:relative;"><button onclick="notrufHide(${r.id},'${r.status}')" title="Wegklicken" style="position:absolute;top:6px;right:8px;border:none;background:none;font-size:16px;color:#92400E;cursor:pointer;">✕</button><div style="font-size:13px;font-weight:800;color:#78350F;padding-right:22px;">${head}</div><div data-no-translate style="font-size:12px;color:#78350F;margin-top:3px;">${body}</div>${btn}</div>`;
@@ -5086,7 +5115,7 @@ async function renderNotrufZentrale(){
   try{
     const rows=await api(`essen_notruf?erledigt=eq.false&select=*&order=id.asc`).catch(()=>null);
     if(!rows) return;
-    notrufInfoPing(rows);
+    notrufInfoPing(rows); notrufEtaPing(rows,'zentrale');
     const aktiv=rows.filter(r=>r.status==='zugesagt'||r.status==='uber_bestellt'||r.status==='offen');
     const neu=aktiv.filter(r=>r.status==='zugesagt' && !_notrufZentraleSeen.has(r.id));
     if(neu.length){ neu.forEach(r=>_notrufZentraleSeen.add(r.id)); showToast('🚗 Notruf: Uber bestellen!'); }
@@ -5122,7 +5151,7 @@ async function renderNotrufZentrale(){
         <button onclick="notrufUberBestellt(${r.id})" style="width:100%;padding:10px;border:none;border-radius:8px;background:#DC2626;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">✓ Uber bestellt — an ${nach} melden</button></div>`;
       return `<div class="card" style="padding:12px 14px;margin-bottom:12px;border:1.5px solid #F59E0B;background:#FFFBEB;">
         <div style="font-size:13px;font-weight:800;color:#78350F;">🚗 ${head}</div>
-        <div style="font-size:12px;color:#78350F;margin-top:3px;">${r.ankunft?'Ankunft '+r.ankunft+' Uhr':'Uber unterwegs'}${r.uber_link?` · <a href="${escAttr(r.uber_link)}" target="_blank" rel="noopener">Tracking im neuen Tab</a>`:''}</div>${notrufLiveHtml(r)}
+        <div style="font-size:12px;color:#78350F;margin-top:3px;">${r.ankunft?'Ankunft '+r.ankunft+' Uhr':'Uber unterwegs'}${notrufEtaTxt(r)}${r.uber_link?` · <a href="${escAttr(r.uber_link)}" target="_blank" rel="noopener">Tracking im neuen Tab</a>`:''}</div>${notrufLiveHtml(r)}
         <button onclick="essenNotrufErledigt(${r.id})" style="margin-top:8px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:12px;cursor:pointer;">Erledigt</button></div>`;
     }).join('');
   }catch(e){console.error(e);}
