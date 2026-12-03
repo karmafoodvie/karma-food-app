@@ -532,9 +532,9 @@ body.kf-wide .ka-side .ka-mn{max-height:none}body.kf-wide .ka-side .ka-obx{max-h
 .ka-o{border:1px solid var(--border);border-radius:12px;padding:8px 10px;background:#fff}.ka-o.done{border-color:var(--green-mid);background:var(--green-light)}
 .ka-ow{font-weight:700;font-size:17px}.ka-om{font-size:13.5px;color:var(--sub)}
 .ka-o ul{margin:4px 0 8px;padding-left:20px;font-weight:500;font-size:16px}.ka-on{font-size:12px;color:#92400E;margin-bottom:6px}
-.ka-ob{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.ka-ob{display:grid;grid-template-columns:1fr;gap:6px}
 .ka-pack,.ka-sent{min-height:52px;border-radius:10px;font-weight:700;font-size:16px;border:1.5px solid var(--green);background:#fff;color:var(--green);cursor:pointer}
-.ka-o.done .ka-pack{background:var(--green);color:#fff}.ka-sent{border-color:#1a1a18;color:#1a1a18}.ka-sent:disabled{opacity:.4;cursor:not-allowed}
+.ka-o.done .ka-pack{background:var(--green);color:#fff}.ka-sent{border-color:#1a1a18;color:#1a1a18}.ka-sent:disabled{opacity:.4;cursor:not-allowed}.ka-sentall{min-height:44px;padding:0 14px;border-radius:10px;border:2px solid #1a1a18;background:#D4FF3F;color:#1a1a18;font-weight:800;font-size:14px;cursor:pointer}.ka-sentall:disabled{opacity:.4;cursor:not-allowed;background:#fff}
 .ka-empty{padding:18px 8px;text-align:center;color:var(--muted);font-weight:600}
 </style>
 </head>
@@ -2028,7 +2028,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.441';
+const APP_VERSION='6.99.442';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -23930,9 +23930,11 @@ function kaOrdersHtml(){
     return '<div class="ka-o'+(o.gepackt?' done':'')+'"><div class="ka-ow" data-no-translate>'+kaEsc(r.name)+'</div><div class="ka-om" data-no-translate>'+kaEsc(o.stelle)+' · '+sgFmt(r.summe)+(r.zahlung?' · '+(r.zahlung==='sodexo'?'Sodexo':r.zahlung==='bar'?'Bar':'Sodexo + Bar'):'')+tag+'</div>'
       +'<ul data-no-translate>'+items.map(i=>'<li><b>'+i.anzahl+'×</b> '+kaEsc(i.name)+'</li>').join('')+'</ul>'
       +(r.notiz?'<div class="ka-on" data-no-translate>📝 '+kaEsc(r.notiz)+'</div>':'')
-      +'<div class="ka-ob"><button class="ka-pack" onclick="kaPack('+r.id+',\''+o.datum+'\')">'+(o.gepackt?'✓ Gepackt':'Gepackt ✓')+'</button><button class="ka-sent" '+(o.gepackt?'':'disabled')+' onclick="kaSent('+r.id+',\''+o.datum+'\')">Versandt ✓</button></div></div>'; }).join('')
+      +'<div class="ka-ob"><button class="ka-pack" onclick="kaPack('+r.id+',\''+o.datum+'\')">'+(o.gepackt?'✓ Gepackt':'Gepackt ✓')+'</button></div></div>'; }).join('')
     :'<div class="ka-empty">Keine offenen Bestellungen 🎉</div>';
-  return '<div class="ka-ph"><b>BESTELLUNGEN (BESTELL-LINK)</b><span class="ka-badge'+(rows.length?'':' zero')+'">'+rows.length+'</span></div><div class="ka-obx">'+body+'</div>';
+  const np=rows.filter(o=>o.gepackt).length;
+  const allBtn=rows.length?'<button class="ka-sentall" '+(np?'':'disabled')+' onclick="kaSentAll()">Versandt ✓ '+(np<rows.length?np+' von '+rows.length:'alle')+'</button>':'';
+  return '<div class="ka-ph"><b>BESTELLUNGEN (BESTELL-LINK)</b><span style="display:flex;align-items:center;gap:8px;">'+allBtn+'<span class="ka-badge'+(rows.length?'':' zero')+'">'+rows.length+'</span></span></div><div class="ka-obx">'+body+'</div>';
 }
 function kaRender(){
   const root=document.getElementById('ka-root'); if(!root||!KA.d) return;
@@ -24032,7 +24034,15 @@ async function kaSent(id,datum){
     showToast('Versandt: '+o.r.name);
   }catch(e){ console.error(e); KA.d.orders.splice(idx,0,o); kaRender(); showToast('Fehler beim Speichern',true); }
 }
-Object.assign(window,{kaGo,kaTick,kaSet,kaChg,kaSwTog,kaSwAll,kaAsk,kaPack,kaSent});
+async function kaSentAll(){
+  const all=KA.d.orders||[], mine=all.filter(o=>o.gepackt); if(!mine.length) return;
+  KA.d.orders=all.filter(o=>!o.gepackt); kaRender();
+  try{
+    await api('stadtgemeinde_versandt?on_conflict=bestellung_id',{method:'POST',headers:{'Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(mine.map(o=>({bestellung_id:o.r.id,datum:o.datum,versandt_von:currentStore?.name||'Kitchen'})))});
+    showToast('Versandt: '+mine.length+' Bestellung'+(mine.length>1?'en':''));
+  }catch(e){ console.error(e); KA.d.orders=all; kaRender(); showToast('Fehler beim Speichern',true); }
+}
+Object.assign(window,{kaGo,kaTick,kaSet,kaChg,kaSwTog,kaSwAll,kaAsk,kaPack,kaSent,kaSentAll});
 
 // Sweets-Nachfrage der Kassa: Filialen, bei denen noch keine Sweets eingetragen sind, bekommen den sanften Notruf-Ton + Hinweis (je Nachfrage einmal)
 async function checkSweetsNachfrage(){
