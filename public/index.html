@@ -2028,7 +2028,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.451';
+const APP_VERSION='6.99.452';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -13818,7 +13818,9 @@ async function loadActiveBroadcastBanner(){
   if(!wrap || !currentStore || currentStore.id==='zentrale') return;
   const today=todayISO();
   try{
-    const active=await api(`org_broadcasts?or=(target_store_id.is.null,target_store_id.eq.${currentStore.id})&show_until=gte.${today}&order=created_at.desc&select=id,message,show_until,photo_url`).catch(()=>[]);
+    // 03.12.26 (Tini): Infos der Organisation bleiben unter "Zu erledigen", bis die Location sie abhakt — auch ohne Ablaufdatum (dann 14 Tage)
+    const _ab=dateMinusDays(today,14), _sid=currentStore.id;
+    const active=await api(`org_broadcasts?and=(or(target_store_id.is.null,target_store_id.eq.${_sid}),or(show_until.gte.${today},and(show_until.is.null,created_at.gte.${_ab})))&order=created_at.desc&select=id,message,show_until,photo_url`).catch(()=>[]);
     // 07.10.26 (Wunsch Tini): zu viele Hinweise — erledigte kann die Filiale wegklicken ("✓ Erledigt") oder
     // mit Rückmeldung abschließen; beides sieht die Organisation (Nachrichten-Verlauf + Kontrollzentrale).
     const done=await api(`org_broadcast_done?store_id=eq.${currentStore.id}&select=broadcast_id`).catch(()=>[]);
@@ -13832,7 +13834,7 @@ async function loadActiveBroadcastBanner(){
           <div style="flex:1;">
             <div style="font-size:12.5px;color:#78350F;line-height:1.4;">${linkifyText(b.message)}</div>
             ${b.photo_url?`<img loading="lazy" decoding="async" src="${b.photo_url}" style="max-width:180px;border-radius:8px;margin-top:6px;display:block;">`:""}
-            <div style="font-size:10px;color:#92660A;margin-top:3px;">sichtbar bis ${new Date(b.show_until+'T00:00:00').toLocaleDateString('de-AT')}</div>
+            ${b.show_until?`<div style="font-size:10px;color:#92660A;margin-top:3px;">sichtbar bis ${new Date(b.show_until+'T00:00:00').toLocaleDateString('de-AT')}</div>`:''}
           </div>
         </div>
         <div style="display:flex;gap:6px;margin-top:8px;">
