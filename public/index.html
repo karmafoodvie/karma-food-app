@@ -2028,7 +2028,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.449';
+const APP_VERSION='6.99.450';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -4951,8 +4951,8 @@ function notrufEtaPing(rows,me){
   }catch(e){}
 }
 function notrufTrackBtn(r){
-  if(r&&r.uber_link) return '<a href="'+escAttr(r.uber_link)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="display:block;margin:10px 0 2px;padding:15px 12px;border-radius:12px;background:#1a1a18;color:#D4FF3F;text-align:center;font-size:17px;font-weight:900;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.25);">📍 Du willst wissen, wo der Uber ist? Hier klicken ↗</a>';
-  return '<div style="margin:8px 0 2px;padding:9px 10px;border:1.5px dashed #B45309;border-radius:10px;font-size:12px;font-weight:600;color:#92400E;">📍 Tracking-Link kommt von der Zentrale</div>';
+  if(r&&r.uber_link) return '<a href="'+escAttr(r.uber_link)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="display:block;margin:10px 0 2px;padding:11px 14px;border-radius:999px;background:#D4FF3F;color:#1a1a18;text-align:center;font-size:14px;font-weight:800;text-decoration:none;">📍 Du willst wissen, wo der Uber ist? Hier klicken ↗</a>';
+  return '<div style="margin:8px 0 2px;padding:8px 12px;border:1.5px dashed rgba(255,255,255,.45);border-radius:999px;font-size:12px;font-weight:600;color:rgba(255,255,255,.8);text-align:center;">📍 Tracking-Link kommt von der Zentrale</div>';
 }
 async function notrufUebergeben(id){
   await api('essen_notruf?id=eq.'+id,{method:'PATCH',body:JSON.stringify({status:'abgeholt'})}).catch(e=>showToast('Fehler beim Speichern',true));
@@ -5108,9 +5108,9 @@ function renderNotrufStatus(rows){
   rows=(rows||[]).filter(r=>{ try{ return !localStorage.getItem(`notruf_hide2_${currentStore?.id}_${r.id}_${r.status}`); }catch(e){ return true; } });
   el.innerHTML=(rows||[]).map(r=>{
     const mine=r.von_store===me;
-    if(!mine && r.zusage_von!==me){ // 03.12.26: laufender Uber ist für ALLE Locations sichtbar (nur Ansicht + Tracking-Link)
+    if(!mine && r.zusage_von!==me){ // laufender Uber ist für ALLE Locations sichtbar (nur Ansicht + Tracking-Link)
       const _v=NOTRUF_NAMEN[r.zusage_von]||r.zusage_von, _n=NOTRUF_NAMEN[r.von_store]||r.von_store;
-      return `<div id="nr-card-${r.id}" class="card" style="padding:12px 14px;margin-bottom:14px;border:1.5px solid #F59E0B;background:#FFFBEB;position:relative;"><button onclick="notrufHide(${r.id},'${r.status}')" title="Wegklicken" style="position:absolute;top:6px;right:8px;border:none;background:none;font-size:16px;color:#92400E;cursor:pointer;">✕</button><div data-no-translate style="font-size:13px;font-weight:800;color:#78350F;padding-right:22px;">🚗 Uber läuft: ${_v} → ${_n}${notrufEtaTxt(r)}</div><div style="font-size:12px;color:#78350F;margin-top:3px;">${r.status==='abgeholt'?'Essen ist unterwegs.':'Fahrer holt das Essen ab.'}</div>${notrufTrackBtn(r)}</div>`;
+      return `<div id="nr-card-${r.id}" style="background:#1a1a18;color:#fff;border-radius:12px;padding:10px 14px;margin:8px 0 10px;position:relative;"><button onclick="notrufHide(${r.id},'${r.status}')" title="Ausblenden" style="position:absolute;top:6px;right:8px;border:none;background:none;font-size:16px;color:rgba(255,255,255,.7);cursor:pointer;">✕</button><div data-no-translate style="font-weight:600;font-size:14px;padding-right:24px;">🚗 Uber läuft: ${_v} → ${_n}${notrufEtaTxt(r)}</div><div style="font-size:11px;color:rgba(255,255,255,.75);margin-top:1px;">${r.status==='abgeholt'?'Essen ist unterwegs.':'Fahrer holt das Essen ab.'}</div>${notrufTrackBtn(r)}</div>`;
     }
     const txt=notrufGerichteText(r);
     const alle=(r.an_stores||[]);
@@ -5127,6 +5127,8 @@ function renderNotrufStatus(rows){
       else if(r.status==='abgeholt'){ head='✅ Übergeben — danke!'; body=`Das Essen ist unterwegs zu ${_nach}.`; }
       else { head='🚗 Fahrer kommt das Essen abholen'+notrufEtaTxt(r); body=`<b>Bitte Essen für ${_nach}${r.gerichte&&r.gerichte.length?' ('+txt+')':''} rausbringen, sobald der Fahrer da ist.</b>${notrufTrackBtn(r)}`; btn=`<button onclick="notrufUebergeben(${r.id})" style="margin-top:8px;width:100%;padding:13px;border:none;border-radius:10px;background:var(--green);color:#fff;font-size:14.5px;font-weight:800;cursor:pointer;">Fahrer ist da — Essen übergeben ✓</button>`; }
     }
+    const _u=(r.status==='uber_bestellt'||r.status==='abgeholt');
+    if(_u) return `<div id="nr-card-${r.id}" style="background:#1a1a18;color:#fff;border-radius:12px;padding:10px 14px;margin:8px 0 10px;position:relative;"><button onclick="notrufHide(${r.id},'${r.status}')" title="Ausblenden" style="position:absolute;top:6px;right:8px;border:none;background:none;font-size:16px;color:rgba(255,255,255,.7);cursor:pointer;">✕</button><div style="font-weight:600;font-size:14px;padding-right:24px;">${head}</div><div data-no-translate style="font-size:11.5px;color:rgba(255,255,255,.8);margin-top:2px;">${body}</div>${btn}</div>`;
     return `<div id="nr-card-${r.id}" class="card" style="padding:12px 14px;margin-bottom:14px;border:1.5px solid #F59E0B;background:#FFFBEB;position:relative;"><button onclick="notrufHide(${r.id},'${r.status}')" title="Wegklicken" style="position:absolute;top:6px;right:8px;border:none;background:none;font-size:16px;color:#92400E;cursor:pointer;">✕</button><div style="font-size:13px;font-weight:800;color:#78350F;padding-right:22px;">${head}</div><div data-no-translate style="font-size:12px;color:#78350F;margin-top:3px;">${body}</div>${btn}</div>`;
   }).join('');
 }
