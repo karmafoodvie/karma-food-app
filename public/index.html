@@ -2028,7 +2028,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.454';
+const APP_VERSION='6.99.456';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -5743,6 +5743,7 @@ async function renderHome(){
     <div class="kf-todo">${messeBewertungHtml}</div>
     <div id="lieferung-track-widget"></div>
     <div id="broadcast-banner-widget"></div>
+    <div id="kf-gf-slide"></div>
     ${(()=>{ const n=new Date(); const mins=n.getHours()*60+n.getMinutes(); const inWindow=mins>=765&&mins<=795; /* 12:45–13:15 */
       return currentStore?.id!=='zentrale' && currentStore?.id!=='kitchen' && inWindow ? `
     <div style="background:#FFF4E5;border:1.5px solid #F59E0B;border-radius:14px;padding:14px 16px;margin-bottom:14px;">
@@ -5943,6 +5944,7 @@ async function renderHome(){
   translateEl(el);
   setTimeout(applyHomeGrid, 50);
   try{ kfHomeWide(); }catch(e){ console.error(e); }
+  try{ kfGastFbInit(); }catch(e){ console.error(e); }
   if(currentStore?.id==='zentrale'){ kfBrauchtInit(); loadOrgRolesRow(); loadOrgDashboard(); loadMenuKontrolleBadge(); renderNotrufZentrale(); renderNotstandZentrale(); loadZmOrg(); }
   else if(currentStore?.id==='kitchen'){ loadOrgRolesRow(); loadLieferTracking(); }
   else { loadActiveBroadcastBanner(); loadLieferTracking(); }
@@ -25159,6 +25161,40 @@ function kfBrauchtInit(){
   KF_BR.timer=setInterval(()=>{ if(document.getElementById('kf-braucht')) kfBrauchtLaden(); else clearInterval(KF_BR.timer); },20000);
 }
 Object.assign(window,{kfBrauchtInit,kfBrauchtRender,kfBrauchtLaden});
+
+// ==== Startseite: Gäste-Feedback-Slideshow (nur Bewertungen ab 4 Sternen mit Text, je Standort; Organisation sieht alle) ====
+const KF_GF_LOC={'1020':'Ausstellungsstraße','3400':'Stadtplatz','boerse':'Börse','lb':'Laurenzerberg','kitchen':'Kitchen'};
+var _kfGf={rows:null,t:0,i:0,timer:null};
+async function kfGastFbLaden(){
+  if(_kfGf.rows && Date.now()-_kfGf.t<600000 && _kfGf.store===currentStore?.id) return _kfGf.rows;
+  const id=currentStore?.id, von=dateMinusDays(todayISO(),30);
+  let q='gaeste_feedback?rating=gte.4&created_at=gte.'+von+'&select=id,dish_name,location,rating,comment,created_at&order=created_at.desc&limit=60';
+  if(id!=='zentrale'){ const loc=KF_GF_LOC[id]; if(!loc) return []; q+='&location=eq.'+encodeURIComponent(loc); }
+  const rows=(await api(q).catch(()=>[]))||[];
+  const ok=rows.filter(r=>String(r.comment||'').trim().length>=20 && String(r.comment).length<=260).slice(0,8);
+  _kfGf={rows:ok,t:Date.now(),i:0,timer:_kfGf.timer,store:id};
+  return ok;
+}
+function kfGastFbZeige(i){
+  const host=document.getElementById('kf-gf-slide'), rows=_kfGf.rows||[]; if(!host||!rows.length) return;
+  _kfGf.i=((i%rows.length)+rows.length)%rows.length; const r=rows[_kfGf.i];
+  const d=new Date(r.created_at), dt=d.toLocaleDateString('de-AT',{day:'2-digit',month:'2-digit',timeZone:'Europe/Vienna'});
+  const loc=(currentStore?.id==='zentrale'&&r.location)?escAttr(r.location)+' · ':'';
+  const dots=rows.length>1?'<div style="display:flex;gap:5px;justify-content:center;margin-top:5px;">'+rows.map((_,k)=>'<span style="width:'+(k===_kfGf.i?'12':'5')+'px;height:5px;border-radius:3px;background:'+(k===_kfGf.i?'#888':'#ddd')+';transition:all .3s;"></span>').join('')+'</div>':'';
+  host.innerHTML='<div data-no-translate onclick="kfGastFbZeige('+(_kfGf.i+1)+')" style="background:#fff;color:#444;border:1px solid var(--border,#e5e2da);border-radius:10px;padding:7px 11px;margin:0 0 8px;cursor:pointer;">'
+    +'<div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;font-weight:600;color:#888;"><span>❤️ Feedback von Gäst:innen</span><span style="font-weight:500;">'+loc+dt+'</span></div>'
+    +'<div style="margin-top:3px;font-size:12px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;">„'+escAttr(String(r.comment).trim())+'“</div>'
+    +'<div style="margin-top:3px;font-size:10.5px;color:#888;">'+'★'.repeat(Math.round(r.rating))+' '+escAttr(r.dish_name||'')+'</div>'+dots+'</div>';
+}
+async function kfGastFbInit(){
+  clearInterval(_kfGf.timer);
+  const rows=await kfGastFbLaden(); const host=document.getElementById('kf-gf-slide'); if(!host) return;
+  if(!rows.length){ host.innerHTML=''; return; }
+  kfGastFbZeige(_kfGf.i||0);
+  _kfGf.timer=setInterval(()=>{ if(!document.getElementById('kf-gf-slide')||!document.getElementById('kf-gf-slide').firstChild){ clearInterval(_kfGf.timer); return; } if(document.hidden) return; kfGastFbZeige(_kfGf.i+1); },8000);
+}
+Object.assign(window,{kfGastFbInit,kfGastFbZeige});
+
 
 // ==== Organisation: Navigation als Seitenleiste auf großen Bildschirmen (ab 1100 px) ====
 (function(){ const st=document.createElement('style'); st.id='kf-rail-css';
