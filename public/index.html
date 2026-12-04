@@ -2028,7 +2028,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.461';
+const APP_VERSION='6.99.462';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -5745,6 +5745,7 @@ async function renderHome(){
     <div id="broadcast-banner-widget"></div>
     <div id="kf-gf-slide"></div>
     <div id="kf-sk-new"></div>
+    <div id="kf-gfn-new"></div>
     ${(()=>{ const n=new Date(); const mins=n.getHours()*60+n.getMinutes(); const inWindow=mins>=765&&mins<=795; /* 12:45–13:15 */
       return currentStore?.id!=='zentrale' && currentStore?.id!=='kitchen' && inWindow ? `
     <div style="background:#FFF4E5;border:1.5px solid #F59E0B;border-radius:14px;padding:14px 16px;margin-bottom:14px;">
@@ -5947,6 +5948,7 @@ async function renderHome(){
   try{ kfHomeWide(); }catch(e){ console.error(e); }
   try{ kfGastFbInit(); }catch(e){ console.error(e); }
   try{ kfSkNewInit(); }catch(e){ console.error(e); }
+  try{ kfGfNewInit(); }catch(e){ console.error(e); }
   if(currentStore?.id==='zentrale'){ kfBrauchtInit(); loadOrgRolesRow(); loadOrgDashboard(); loadMenuKontrolleBadge(); renderNotrufZentrale(); renderNotstandZentrale(); loadZmOrg(); }
   else if(currentStore?.id==='kitchen'){ loadOrgRolesRow(); loadLieferTracking(); }
   else { loadActiveBroadcastBanner(); loadLieferTracking(); }
@@ -23517,7 +23519,7 @@ function parseSchrankerlReport(lines){
   // Plausibilitätsprüfung — Zahlen im Kopf gegen Summe der Gerichte
   if(r.von==null) r.warnungen.push('Zeitraum nicht erkannt');
   if(r.zustimmung==null||r.bewertungen==null) r.warnungen.push('Kennzahlen (Zustimmung/Gerichte/Bewertungen) nicht erkannt');
-  if(!r.stats.length) r.warnungen.push('Keine Gerichte erkannt');
+  if(!r.stats.length) r.warnungen.push('Keine Gerichte erkannt'+(lines.some(l=>/^(Supplier|Dish ratings|Customer comments)/i.test(l))?' — das ist offenbar die ENGLISCHE Version. Bitte die deutsche PDF „Report Karma Food …" nehmen.':''));
   else{
     const sp=r.stats.reduce((t,x)=>t+x.positiv,0), sn=r.stats.reduce((t,x)=>t+x.negativ,0);
     if(r.positiv!=null && (sp!==r.positiv||sn!==r.negativ)) r.warnungen.push(`Summe der Gerichte (${sp} positiv / ${sn} negativ) passt nicht zum Kopf (${r.positiv} / ${r.negativ})`);
@@ -25284,6 +25286,31 @@ async function kfSkNewInit(){
 function kfSkNewGelesen(id){ try{ localStorage.setItem('kf_sk_seen',String(id)); }catch(e){} const h=document.getElementById('kf-sk-new'); if(h) h.innerHTML=''; }
 function kfSkNewGo(){ kitchenTab='schrankerl'; window._skTab='feedback'; goTo('kitchen'); }
 Object.assign(window,{kfSkNewInit,kfSkNewGelesen,kfSkNewGo});
+
+// ==== Kitchen-Startseite: neues Gäste-Feedback (Homepage-Formular) zum Durchlesen und Wegklicken (04.12.26) ====
+async function kfGfNewInit(){
+  const host=document.getElementById('kf-gfn-new'); if(!host) return;
+  if(currentStore?.id!=='kitchen'){ host.innerHTML=''; return; }
+  let seen=0; try{ seen=parseInt(localStorage.getItem('kf_gfn_seen')||'0',10)||0; }catch(e){}
+  const von=dateMinusDays(todayISO(),seen?30:3);
+  const rows=((await api(`gaeste_feedback?created_at=gte.${von}&select=id,dish_name,location,rating,comment,created_at&order=id.desc&limit=60`).catch(()=>[]))||[]).filter(r=>r.id>seen);
+  if(!rows.length){ host.innerHTML=''; return; }
+  const maxId=Math.max(...rows.map(r=>r.id));
+  const mitText=rows.filter(r=>String(r.comment||'').trim());
+  const show=[...mitText.filter(r=>r.rating<=3),...mitText.filter(r=>r.rating>3)].slice(0,3);
+  const cl=show.map(r=>`<div style="margin-top:6px;font-size:12px;line-height:1.4;"><span style="color:var(--muted);">${'★'.repeat(Math.round(r.rating||0))} ${escAttr(String(r.dish_name||''))}${r.location?' · '+escAttr(r.location):''}:</span> „${escAttr(String(r.comment).trim().slice(0,220))}“</div>`).join('');
+  const sch=rows.filter(r=>r.rating<=3).length;
+  host.innerHTML=`<div data-no-translate style="background:#fff;border:1.5px solid #0F766E;border-radius:12px;padding:10px 12px;margin:0 0 10px;">
+    <div style="font-size:12.5px;font-weight:800;color:#0F766E;">💬 Neues Gäste-Feedback · ${rows.length}${sch?` · davon ${sch} unter 4 Sterne`:''}</div>${cl||'<div style="font-size:12px;color:var(--muted);margin-top:4px;">Nur Sterne, keine Kommentare.</div>'}
+    <div style="display:flex;gap:8px;margin-top:9px;">
+      <button onclick="kfGfNewGo()" style="flex:1;min-height:40px;border:1.5px solid #0F766E;border-radius:9px;background:#fff;color:#0F766E;font-weight:700;font-size:12.5px;cursor:pointer;">Alles ansehen</button>
+      <button onclick="kfGfNewGelesen(${maxId})" style="flex:1;min-height:40px;border:0;border-radius:9px;background:#0F766E;color:#fff;font-weight:700;font-size:12.5px;cursor:pointer;">Gelesen ✓</button>
+    </div></div>`;
+}
+function kfGfNewGelesen(id){ try{ localStorage.setItem('kf_gfn_seen',String(id)); }catch(e){} const h=document.getElementById('kf-gfn-new'); if(h) h.innerHTML=''; }
+function kfGfNewGo(){ window._tfTab='gaeste'; goTo('teamFeedback'); }
+Object.assign(window,{kfGfNewInit,kfGfNewGelesen,kfGfNewGo});
+
 
 
 
