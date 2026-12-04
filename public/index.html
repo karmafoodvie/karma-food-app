@@ -2028,7 +2028,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.460';
+const APP_VERSION='6.99.461';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -5744,6 +5744,7 @@ async function renderHome(){
     <div id="lieferung-track-widget"></div>
     <div id="broadcast-banner-widget"></div>
     <div id="kf-gf-slide"></div>
+    <div id="kf-sk-new"></div>
     ${(()=>{ const n=new Date(); const mins=n.getHours()*60+n.getMinutes(); const inWindow=mins>=765&&mins<=795; /* 12:45–13:15 */
       return currentStore?.id!=='zentrale' && currentStore?.id!=='kitchen' && inWindow ? `
     <div style="background:#FFF4E5;border:1.5px solid #F59E0B;border-radius:14px;padding:14px 16px;margin-bottom:14px;">
@@ -5945,6 +5946,7 @@ async function renderHome(){
   setTimeout(applyHomeGrid, 50);
   try{ kfHomeWide(); }catch(e){ console.error(e); }
   try{ kfGastFbInit(); }catch(e){ console.error(e); }
+  try{ kfSkNewInit(); }catch(e){ console.error(e); }
   if(currentStore?.id==='zentrale'){ kfBrauchtInit(); loadOrgRolesRow(); loadOrgDashboard(); loadMenuKontrolleBadge(); renderNotrufZentrale(); renderNotstandZentrale(); loadZmOrg(); }
   else if(currentStore?.id==='kitchen'){ loadOrgRolesRow(); loadLieferTracking(); }
   else { loadActiveBroadcastBanner(); loadLieferTracking(); }
@@ -10948,23 +10950,39 @@ async function renderSchrankerlTab(){
     <div style="font-size:11px;color:var(--muted);margin-top:1px;">Produktion: <b>${dateLabel}</b> · Lieferung ${ftFmt(_sun)} · im Verkauf ab ${ftFmt(_mon)} (Schrankerl-Bestellung KW ${_kw})</div>
   </div>`;
 
+  // 04.12.26 (Wunsch Gurl): zwei Tabs oben — "Bestellte Menge" und "Feedback Monat" (+ Upload-Symbol); Punkt = neuer Report noch nicht gelesen
+  const skTab=window._skTab||'menge';
+  let _skLatest=null; try{ const lr=await api('schrankerl_reports?select=id&order=zeitraum_von.desc&limit=1'); _skLatest=lr&&lr[0]?lr[0].id:null; }catch(e){}
+  const _skSeen=(()=>{ try{ return localStorage.getItem('kf_sk_seen'); }catch(e){ return null; } })();
+  const _skNeu=_skLatest!=null && String(_skLatest)!==_skSeen;
+  if(skTab==='feedback' && _skLatest!=null){ try{ localStorage.setItem('kf_sk_seen',String(_skLatest)); }catch(e){} }
+  const _tb=(k,l,act)=>`<button onclick="window._skTab='${k}';renderKitchen()" style="flex:1;padding:10px 6px;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;border:1.5px solid #C1542C;${act?'background:#C1542C;color:#fff;':'background:#fff;color:#C1542C;'}">${l}</button>`;
+  html+=`<div style="display:flex;gap:6px;margin-bottom:10px;align-items:stretch;">${_tb('menge','📦 Bestellte Menge',skTab==='menge')}${_tb('feedback','⭐ Feedback Monat'+((_skNeu&&skTab!=='feedback')?' <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#EF4444;vertical-align:middle;"></span>':''),skTab==='feedback')}<button onclick="window._skTab='feedback';window._skUp=1;renderKitchen()" aria-label="Report hochladen" title="Monatsreport hochladen" style="width:46px;border-radius:10px;border:1.5px dashed #C1542C;background:#fff;color:#C1542C;font-size:18px;cursor:pointer;">⬆️</button></div>
+  <style>@media(min-width:900px){.sk-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start}.sk-grid>.card{margin-bottom:0 !important}.sk-thumb{width:76px !important;height:96px !important}}</style>`;
+  if(skTab==='feedback'){
+    const _up=window._skUp; window._skUp=0;
+    html+=skRepUploadCardHtml()+(await renderSchrankerlFeedbackHtml((menu||[]).map(m=>m.name).filter(Boolean))||'<div class="card" style="padding:16px;text-align:center;color:var(--muted);font-size:12.5px;">Noch kein Report hochgeladen.</div>');
+    return html;
+  }
+
   // Kompakte Ansicht (28.10.26): pro Gericht EINE Karte — Foto (komplett, nicht beschnitten) + Name + Menge-Eingabe;
   // Zutaten & Bearbeiten klappen nur bei Bedarf auf. Bestellmenge kommt meist Di nachmittag von Schrankerl.
   const _gfIsOrgSk=currentStore?.id==='zentrale';
   const _gfMapSk=await gfLoad(_gfIsOrgSk).catch(()=>({})); window._gfSk=[];
   window._skItems={}; (menu||[]).forEach(m=>{ window._skItems[m.id]=m; });
   const _inp='padding:8px;border:1px solid var(--border);border-radius:8px;font-size:14px;width:64px;text-align:center;box-sizing:border-box;';
+  let _skCards='';
   ['curry','salat','dessert'].forEach(slot=>{
     const item=menu.find(m=>m.slot===slot);
     if(!item) return;
     const _gf=_gfMapSk[item.name]; let thumb='';
     if(_gf){ window._gfSk.push(_gf); const _k=window._gfSk.length-1;
-      thumb=`<div onclick="gfShowSk(${_k})" style="position:relative;flex-shrink:0;width:104px;height:130px;background:#F3F1EC;border-radius:10px;overflow:hidden;cursor:pointer;display:flex;align-items:center;justify-content:center;">
+      thumb=`<div class="sk-thumb" onclick="gfShowSk(${_k})" style="position:relative;flex-shrink:0;width:104px;height:130px;background:#F3F1EC;border-radius:10px;overflow:hidden;cursor:pointer;display:flex;align-items:center;justify-content:center;">
         <img loading="lazy" decoding="async" src="${escAttr(_gf.foto_url)}" alt="" onerror="this.parentNode.style.display='none'" style="max-width:100%;max-height:100%;object-fit:contain;display:block;">
         <span style="position:absolute;right:4px;bottom:4px;background:rgba(0,0,0,.6);color:#fff;border-radius:6px;padding:1px 6px;font-size:10px;">🔍</span>
         ${_gf.status==='test'?'<span style="position:absolute;left:4px;top:4px;background:#7C3AED;color:#fff;border-radius:5px;padding:1px 5px;font-size:8.5px;font-weight:700;">TEST</span>':''}</div>`; }
-    else { thumb=`<div style="flex-shrink:0;width:104px;height:130px;background:#F3F1EC;border-radius:10px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:10px;color:var(--muted);padding:6px;box-sizing:border-box;">${_gfIsOrgSk?'📸 Foto fehlt<br>(Orga → Soll-Fotos)':'kein Foto'}</div>`; }
-    html+=`<div class="card" style="padding:10px;margin-bottom:10px;">
+    else { thumb=`<div class="sk-thumb" style="flex-shrink:0;width:104px;height:130px;background:#F3F1EC;border-radius:10px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:10px;color:var(--muted);padding:6px;box-sizing:border-box;">${_gfIsOrgSk?'📸 Foto fehlt<br>(Orga → Soll-Fotos)':'kein Foto'}</div>`; }
+    _skCards+=`<div class="card" style="padding:10px;margin-bottom:10px;">
       <div style="display:flex;gap:10px;align-items:flex-start;">
         ${thumb}
         <div style="flex:1;min-width:0;">
@@ -10985,12 +11003,8 @@ async function renderSchrankerlTab(){
       </details>
     </div>`;
   });
+  html+='<div class="sk-grid">'+_skCards+'</div>';
   html+=`<div style="margin:4px 0 14px;"><button onclick="skNeuesMenue()" style="padding:8px 12px;border:1px dashed var(--border);border-radius:8px;background:transparent;font-size:12px;cursor:pointer;">➕ Neues Menü ${(window._skN||4)+1} anlegen</button></div>`;
-
-  // Kund:innen-Feedback von Schrankerl (25.08.26, Wunsch Tini) — monatlicher Verlaufs-Report, den
-  // Tini per PDF bekommt, wird von Claude manuell nachgetragen. Zeigt auf einen Blick, wie die
-  // aktuell laufenden Gerichte bei den Kund:innen ankommen — inkl. Original-Kommentaren.
-  html+=`<details class="card" style="padding:10px 12px;margin-bottom:10px;"><summary style="font-size:13px;font-weight:700;cursor:pointer;">⭐ Kund:innen-Feedback zu diesen Gerichten</summary><div style="margin-top:8px;">`+await renderSchrankerlFeedbackHtml(menu.map(m=>m.name).filter(Boolean))+`</div></details>`;
 
   return html;
 }
@@ -23550,7 +23564,7 @@ async function skRepSave(){
     await api('schrankerl_dish_stats',{method:'POST',body:JSON.stringify(r.stats.map(x=>({report_id:id,...x})))});
     if(r.kommentare.length) await api('schrankerl_kommentare',{method:'POST',body:JSON.stringify(r.kommentare)});
     showToast(`✔ Report gespeichert (${r.stats.length} Gerichte, ${r.kommentare.length} Kommentare)`);
-    window._skRep=null; renderTeamFeedback();
+    window._skRep=null; if(currentView==='kitchen') renderKitchen(); else renderTeamFeedback();
   }catch(e){ console.error(e); showToast('Fehler: '+(e?.message||'').slice(0,100),true); }
 }
 Object.assign(window,{skRepRead,skRepSave});
@@ -25243,6 +25257,34 @@ async function kfGastFbInit(){
   _kfGf.timer=setInterval(()=>{ if(!document.getElementById('kf-gf-slide')||!document.getElementById('kf-gf-slide').firstChild){ clearInterval(_kfGf.timer); return; } if(document.hidden) return; kfGastFbZeige(_kfGf.i+1); },8000);
 }
 Object.assign(window,{kfGastFbInit,kfGastFbZeige});
+
+// ==== Kitchen-Startseite: neuer Schrankerl-Monatsreport zum Durchlesen und Wegklicken (04.12.26) ====
+async function kfSkNewInit(){
+  const host=document.getElementById('kf-sk-new'); if(!host) return;
+  if(currentStore?.id!=='kitchen'){ host.innerHTML=''; return; }
+  const reps=(await api('schrankerl_reports?select=*&order=zeitraum_von.desc&limit=2').catch(()=>[]))||[];
+  const r=reps[0]; if(!r) return;
+  let seen=null; try{ seen=localStorage.getItem('kf_sk_seen'); }catch(e){}
+  if(String(r.id)===seen){ host.innerHTML=''; return; }
+  const prev=reps[1];
+  const kom=((await api(`schrankerl_kommentare?datum=gte.${r.zeitraum_von}&datum=lte.${r.zeitraum_bis}&select=gericht,kommentar,sentiment&order=datum.desc&limit=40`).catch(()=>[]))||[]);
+  const pick=[...kom.filter(k=>k.sentiment==='kritik').slice(0,2),...kom.filter(k=>k.sentiment!=='kritik').slice(0,2)].slice(0,3);
+  const monat=new Date(r.zeitraum_von+'T00:00:00').toLocaleDateString('de-AT',{month:'long',year:'numeric'});
+  const d=(prev&&prev.zustimmung_pct!=null&&r.zustimmung_pct!=null)?Math.round(r.zustimmung_pct-prev.zustimmung_pct):null;
+  const dl=d==null?'':(d===0?' · ±0 zum Vormonat':` · <b style="color:${d>0?'#16A34A':'#DC2626'};">${d>0?'▲ +':'▼ '}${d}</b> zum Vormonat`);
+  const cl=pick.map(k=>`<div style="margin-top:5px;font-size:12px;line-height:1.4;"><span style="color:var(--muted);">${k.sentiment==='kritik'?'👎':'👍'} ${escAttr(String(k.gericht||'').replace(/\s*\(vv?\)\s*/,''))}:</span> „${escAttr(String(k.kommentar||'').slice(0,200))}“</div>`).join('');
+  host.innerHTML=`<div data-no-translate style="background:#fff;border:1.5px solid #C1542C;border-radius:12px;padding:10px 12px;margin:0 0 10px;">
+    <div style="font-size:12.5px;font-weight:800;color:#C1542C;">⭐ Neues Schrankerl-Feedback · ${escAttr(monat)}</div>
+    <div style="font-size:12px;margin-top:3px;">Zustimmung <b>${r.zustimmung_pct??'?'}%</b>${dl} · ${r.bewertungen_anzahl??'?'} Bewertungen</div>${cl}
+    <div style="display:flex;gap:8px;margin-top:9px;">
+      <button onclick="kfSkNewGo()" style="flex:1;min-height:40px;border:1.5px solid #C1542C;border-radius:9px;background:#fff;color:#C1542C;font-weight:700;font-size:12.5px;cursor:pointer;">Alles ansehen</button>
+      <button onclick="kfSkNewGelesen(${r.id})" style="flex:1;min-height:40px;border:0;border-radius:9px;background:#C1542C;color:#fff;font-weight:700;font-size:12.5px;cursor:pointer;">Gelesen ✓</button>
+    </div></div>`;
+}
+function kfSkNewGelesen(id){ try{ localStorage.setItem('kf_sk_seen',String(id)); }catch(e){} const h=document.getElementById('kf-sk-new'); if(h) h.innerHTML=''; }
+function kfSkNewGo(){ kitchenTab='schrankerl'; window._skTab='feedback'; goTo('kitchen'); }
+Object.assign(window,{kfSkNewInit,kfSkNewGelesen,kfSkNewGo});
+
 
 
 // ==== Organisation: Navigation als Seitenleiste auf großen Bildschirmen (ab 1100 px) ====
