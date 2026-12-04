@@ -2028,7 +2028,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.462';
+const APP_VERSION='6.99.463';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -23479,40 +23479,57 @@ Object.assign(window,{showCateringDetail,toggleCateringPack,copyCateringText,sho
 // Speichern schreibt schrankerl_reports + schrankerl_dish_stats + schrankerl_kommentare. Gibt es den Monat schon, wird er ersetzt.
 // ── Schrankerl-Monatsreport (PDF von Schrankerl GmbH): Zeilen -> Report, Gericht-Statistik, Kommentare
 function parseSchrankerlReport(lines){
-  const MON={januar:1,jänner:1,februar:2,märz:3,april:4,mai:5,juni:6,juli:7,august:8,september:9,oktober:10,november:11,dezember:12};
+  const MON={januar:1,jänner:1,februar:2,märz:3,april:4,mai:5,juni:6,juli:7,august:8,september:9,oktober:10,november:11,dezember:12,january:1,february:2,march:3,may:5,june:6,july:7,october:10,december:12};
+  const MON3={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12}; // englische PDF (ab 11/2026)
   const r={von:null,bis:null,zustimmung:null,gerichte:null,bewertungen:null,positiv:null,negativ:null,stats:[],kommentare:[],warnungen:[]};
   const head=lines.join('\n').match(/Karma Food\s*\|\s*([A-Za-zäöüÄÖÜ]+)\s+(\d{4})/);
   if(head && MON[head[1].toLowerCase()]){
     const m=MON[head[1].toLowerCase()], y=+head[2], z=n=>String(n).padStart(2,'0');
     r.von=`${y}-${z(m)}-01`; r.bis=`${y}-${z(m)}-${z(new Date(y,m,0).getDate())}`;
   }
-  const top=lines.slice(0, Math.max(1,lines.findIndex(l=>/^Bewertungen je Gericht/i.test(l))));
+  const top=lines.slice(0, Math.max(1,lines.findIndex(l=>/^(Bewertungen je Gericht|Ratings per dish)/i.test(l))));
   const pz=top.map(l=>l.match(/(\d{1,3})\s*%(?:\s+(\d+))?/)).find(Boolean);
   if(pz){ r.zustimmung=+pz[1]; if(pz[2]) r.gerichte=+pz[2]; }
-  const pn=lines.join('\n').match(/(\d+)\s*positiv\s*[·•|\-]\s*(\d+)\s*negativ/i);
+  const pn=lines.join('\n').match(/(\d+)\s*positiv(?:e)?\s*[·•|\-]\s*(\d+)\s*negativ(?:e)?/i);
   if(pn){ r.positiv=+pn[1]; r.negativ=+pn[2]; r.bewertungen=r.positiv+r.negativ; }
-  const iDish=lines.findIndex(l=>/^Bewertungen je Gericht/i.test(l));
-  const iKom=lines.findIndex(l=>/^Kundenkommentare/i.test(l));
+  const iDish=lines.findIndex(l=>/^(Bewertungen je Gericht|Ratings per dish)/i.test(l));
+  const iKom=lines.findIndex(l=>/^(Kundenkommentare|Customer comments)/i.test(l));
   if(iDish>=0){
-    for(const l of lines.slice(iDish+1, iKom>iDish?iKom:undefined)){
-      const m=l.match(/^(.+?)\s+(\d{1,3})\s+(\d+)\s+(\d+)$/);
-      if(m && !/^Gericht\b/.test(m[1]) && !/Seite\s*\d+/.test(l)) r.stats.push({gericht:m[1].trim(),zustimmung_pct:+m[2],positiv:+m[3],negativ:+m[4]});
+    // Name + Zahlen stehen entweder in EINER Zeile oder (zweizeilige Namen, englische PDF) als Name-Anfang / "88 14 2" / Name-Ende
+    const rowLines=lines.slice(iDish+1, iKom>iDish?iKom:undefined).filter(l=>!/^(Gericht|Dish)\b.*(%|Pos)/.test(l) && !/Seite\s*\d+|\bPage\s*\d+|^Monthly Report|^Monatsreport|^Karma Food\s*\||^SCHRANKERL GmbH/.test(l));
+    let buf=[];
+    for(let k=0;k<rowLines.length;k++){
+      const l=rowLines[k];
+      const m1=l.match(/^(.+?)\s+(\d{1,3})\s+(\d+)\s+(\d+)$/), m2=l.match(/^(\d{1,3})\s+(\d+)\s+(\d+)$/);
+      if(m2 && buf.length){
+        const name=[...buf, rowLines[k+1]||''].join(' ').replace(/\s+/g,' ').trim(); k++; buf=[];
+        r.stats.push({gericht:name,zustimmung_pct:+m2[1],positiv:+m2[2],negativ:+m2[3]});
+      } else if(m1){
+        const name=[...buf, m1[1]].join(' ').replace(/\s+/g,' ').trim(); buf=[];
+        r.stats.push({gericht:name,zustimmung_pct:+m1[2],positiv:+m1[3],negativ:+m1[4]});
+      } else buf.push(l);
     }
   }
   if(iKom>=0){
     const META=/^(Positiv|Kritik)\s*(?:\(([^)]*)\))?\s*[·•|\-]?\s*(\d{2})\.(\d{2})\.(\d{4})$/;
-    const SKIP=/^(Monatsreport|SCHRANKERL GmbH.*|Karma Food\s*\|.*|.*\bSeite\s*\d+)$/;
-    let dish=null, buf=null;
+    const META_EN=/^(Positive|Criticism)\s*(?:\(([^)]*)\))?\s*[·•|\-]?\s*(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s+(\d{4})$/;
+    const GRUND_EN={'taste':'Geschmack','quality':'Qualität','other':'Sonstiges','portion size':'Portionsgröße','packaging':'Verpackung','not specified':null};
+    const SKIP=/^(Monatsreport|Monthly Report|SCHRANKERL GmbH.*|Karma Food\s*\|.*|.*\b(Seite|Page)\s*\d+)$/;
+    let dish=null, buf=null, orig=null;
+    const strip=t=>t.replace(/\s+/g,' ').trim().replace(/^[“"„]\s*/,'').replace(/\s*[”"“]$/,'').trim();
     for(const l of lines.slice(iKom+1)){
       if(SKIP.test(l)) continue;
-      const mm=l.match(META);
-      if(mm && buf!==null){
-        let t=buf.join(' ').replace(/\s+/g,' ').trim().replace(/^[“"„]\s*/,'').replace(/\s*[”"“]$/,'').trim();
-        r.kommentare.push({gericht:dish,kommentar:t,sentiment:mm[1]==='Positiv'?'positiv':'kritik',grund:mm[1]==='Positiv'?null:(mm[2]||null),datum:`${mm[5]}-${mm[4]}-${mm[3]}`});
-        buf=null; continue;
+      const mm=l.match(META), me=l.match(META_EN);
+      if((mm||me) && buf!==null){
+        const t=orig||strip(buf.join(' '));
+        if(mm) r.kommentare.push({gericht:dish,kommentar:t,sentiment:mm[1]==='Positiv'?'positiv':'kritik',grund:mm[1]==='Positiv'?null:(mm[2]||null),datum:`${mm[5]}-${mm[4]}-${mm[3]}`});
+        else { const mo=MON3[me[4].toLowerCase()], gk=(me[2]||'').toLowerCase().trim(); r.kommentare.push({gericht:dish,kommentar:t,sentiment:me[1]==='Positive'?'positiv':'kritik',grund:me[1]==='Positive'?null:(gk in GRUND_EN?GRUND_EN[gk]:(me[2]||null)),datum:`${me[5]}-${String(mo).padStart(2,'0')}-${String(me[3]).padStart(2,'0')}`}); }
+        buf=null; orig=null; continue;
       }
+      const og=l.match(/^Original\s*\(German\):\s*(.+)$/i);
+      if(og && buf!==null){ orig=strip(og[1]); continue; } // englische PDF: deutsches Original bevorzugen
       if(buf!==null){ buf.push(l); continue; }
-      if(/^[“"„]/.test(l)){ buf=[l]; continue; }
+      if(/^[“"„]/.test(l)){ buf=[l]; orig=null; continue; }
       dish=l.trim();
     }
   }
@@ -23529,6 +23546,44 @@ function parseSchrankerlReport(lines){
   return r;
 }
 
+
+// Englische Schrankerl-PDF (ab 11/2026): Gerichtsnamen auf die bekannten deutschen Namen zurückführen (Menü + frühere Reports),
+// damit Verlauf/Vormonatsvergleich weiter passt. Unsichere Treffer bleiben englisch und werden gewarnt.
+function skNameTokens(n, en){
+  let t=String(n||'').toLowerCase().replace(/\s*-\s*\d{4,}\s*$/,'').replace(/\((vv?)\)/g,' ');
+  if(en){ [['sweet potato','süßkartoffel'],['kidney beans','kidneybohnen'],['white beans','weißen bohnen'],['plum butter',' '],['chia pudding','chia pudding']].forEach(([a,b])=>{ t=t.split(a).join(b); }); }
+  t=t.replace(/ä/g,'a').replace(/ö/g,'o').replace(/ü/g,'u').replace(/ß/g,'ss').replace(/[^a-z0-9 ]/g,' ');
+  const STOP=['with','mit','und','the','a','and','of','von','mit','dem'];
+  const DICT={salad:'salat',lentil:'linsen',peanut:'erdnuss',blackberry:'brombeer',raspberry:'himbeer',strawberry:'erdbeer',apricot:'marillen',currant:'ribisel',chickpea:'kichererbsen',chickpeas:'kichererbsen',lemon:'zitronen',rice:'reis',turmeric:'kurkuma',ginger:'ingwer',herb:'krauter',cauliflower:'karfiol',broccoli:'brokkoli',green:'grunes',cashews:'cashews',beans:'bohnen',bean:'bohnen',white:'weissen',pumpkin:'kurbis',pea:'erbsen',peas:'erbsen',vegan:'veganer',basmati:'basmatireis',cream:'cremiges',creamy:'cremiges',muesli:'musli'};
+  return t.split(/\s+/).filter(w=>w&&!STOP.includes(w)).map(w=>(en||w==='rice'||w==='bean')&&DICT[w]?DICT[w]:w);
+}
+function skTokMatch(a,b){ return a===b || (a.length>=4 && b.length>=4 && a.slice(0,4)===b.slice(0,4)); }
+function skMapName(en, known){
+  const te=skNameTokens(en,true); if(!te.length) return null;
+  let best=null, bs=0;
+  for(const k of known){
+    const td=skNameTokens(k,false); if(!td.length) continue;
+    const used=new Set(); let m=0;
+    td.forEach(d=>{ const i=te.findIndex((e,ix)=>!used.has(ix)&&skTokMatch(e,d)); if(i>=0){ used.add(i); m++; } });
+    if(m<td.length) continue; // jedes deutsche Wort muss im englischen Namen vorkommen (sonst wird z.B. Mango auf Brombeer abgebildet)
+    let sc=2*m/(te.length+td.length);
+    const vE=(en.match(/\((vv?)\)\s*$/)||[])[1], vK=(k.match(/\((vv?)\)/)||[])[1];
+    if(vE&&vK===vE) sc+=0.02; if(/\s-\s*\d{4,}\s*$/.test(k)) sc-=0.03;
+    if(sc>bs){ bs=sc; best=k; }
+  }
+  return bs>=0.6?best.replace(/\s*-\s*\d{4,}\s*$/,'').trim():null;
+}
+async function skRepMapNames(r){
+  const isEn=r.stats.some(x=>/\b(with|Salad|Pudding|Curry)\b/.test(x.gericht)&&!/\b(mit|Salat)\b/.test(x.gericht));
+  if(!isEn) return [];
+  const rows=[...((await api('schrankerl_menu?select=name').catch(()=>[]))||[]),...((await api('schrankerl_dish_stats?select=gericht&order=id.desc&limit=400').catch(()=>[]))||[]).map(x=>({name:x.gericht}))];
+  const known=[...new Set(rows.map(x=>x.name).filter(Boolean))];
+  const cache={}, miss=[];
+  const mp=n=>{ if(!(n in cache)){ const v=skMapName(n,known); cache[n]=v; if(!v) miss.push(n); } return cache[n]||n; };
+  r.stats.forEach(x=>{ x.gericht_en=x.gericht; x.gericht=mp(x.gericht); });
+  r.kommentare.forEach(k=>{ if(k.gericht) k.gericht=mp(k.gericht); });
+  return miss;
+}
 function skRepUploadCardHtml(){
   if(currentStore?.id!=='zentrale' && currentStore?.id!=='kitchen') return ''; // 04.12.26: auch Küche (Ines lädt den Report hoch)
   return `<div class="card" style="padding:12px 14px;margin-bottom:12px;border:1.5px dashed #C1542C;">
@@ -23542,11 +23597,13 @@ async function skRepRead(inp){
   box.innerHTML='<div style="font-size:12px;color:var(--muted);">Wird gelesen …</div>';
   try{
     const lines=await pdfToLines(await f.arrayBuffer());
-    const r=parseSchrankerlReport(lines); window._skRep=r;
+    const r=parseSchrankerlReport(lines);
+    const _miss=await skRepMapNames(r).catch(()=>[]); _miss.forEach(n=>r.warnungen.push('Name nicht zugeordnet (bleibt englisch): '+n));
+    window._skRep=r;
     const monat=r.von?new Date(r.von+'T00:00:00').toLocaleDateString('de-AT',{month:'long',year:'numeric'}):'?';
     const warn=r.warnungen.length?`<div style="background:#FEF2F2;border:1px solid #FECACA;color:#991B1B;border-radius:8px;padding:8px 10px;font-size:11.5px;margin:8px 0;">⚠️ ${r.warnungen.map(escAttr).join('<br>⚠️ ')}</div>`:`<div style="background:#F0FDF4;border:1px solid #BBF7D0;color:#166534;border-radius:8px;padding:6px 10px;font-size:11.5px;margin:8px 0;">✅ Zahlen im Kopf stimmen mit den Gerichten überein</div>`;
     box.innerHTML=`<div style="font-size:12.5px;line-height:1.6;"><b>${monat}</b> · Zustimmung <b>${r.zustimmung??'?'}%</b> · ${r.bewertungen??'?'} Bewertungen (👍 ${r.positiv??'?'} · 👎 ${r.negativ??'?'})<br>${r.stats.length} Gerichte · ${r.kommentare.length} Kommentare (${r.kommentare.filter(k=>k.sentiment==='kritik').length} Kritik)</div>${warn}
-      <details style="font-size:11.5px;margin-bottom:8px;"><summary style="cursor:pointer;">Gerichte ansehen</summary>${r.stats.map(x=>`<div data-no-translate>${escAttr(x.gericht)} — ${x.zustimmung_pct}% (${x.positiv}/${x.negativ})</div>`).join('')}</details>
+      <details style="font-size:11.5px;margin-bottom:8px;"><summary style="cursor:pointer;">Gerichte ansehen</summary>${r.stats.map(x=>`<div data-no-translate>${escAttr(x.gericht)}${x.gericht_en&&x.gericht_en!==x.gericht?' <span style="color:var(--muted);">(← '+escAttr(x.gericht_en)+')</span>':''} — ${x.zustimmung_pct}% (${x.positiv}/${x.negativ})</div>`).join('')}</details>
       <div style="display:flex;gap:8px;"><button onclick="skRepSave()" ${(!r.von||!r.stats.length)?'disabled':''} style="flex:1;padding:10px;border:none;border-radius:10px;background:#C1542C;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">Speichern</button><button onclick="document.getElementById('sk-rep-prev').innerHTML='';document.getElementById('sk-rep-file').value=''" style="padding:10px 14px;border:1.5px solid var(--border);border-radius:10px;background:#fff;font-size:13px;cursor:pointer;">Verwerfen</button></div>`;
   }catch(e){ console.error(e); box.innerHTML=`<div style="color:#B91C1C;font-size:12px;">Konnte die PDF nicht lesen: ${escAttr((e?.message||'').slice(0,100))}</div>`; }
 }
