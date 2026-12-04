@@ -2028,7 +2028,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.456';
+const APP_VERSION='6.99.457';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -7361,7 +7361,7 @@ async function getCalendarEvents(){
   if(_calendarEventsCache) return _calendarEventsCache;
   const stored=cacheGet('cal_events_v2');
   if(stored){ _calendarEventsCache=stored; return stored; }
-  const events = await api('calendar_events?select=event_date,end_date,event_type,label,store_id').catch(()=>[]);
+  const events = await api('calendar_events?select=event_date,end_date,event_type,label,store_id,pct').catch(()=>[]);
   const thisYear=new Date().getFullYear();
   // Feiertage für letztes/aktuelles/nächste 2 Jahre berechnen — deckt Rückblick & Vorschau ab, ohne DB-Pflege
   const computedHolidays=[thisYear-1, thisYear, thisYear+1, thisYear+2].flatMap(getAustrianHolidays);
@@ -7443,6 +7443,13 @@ function getDayModifiers(dateStr, storeId, weatherMap, calendarEvents, settings)
     reasons.push(`🏖️ ${ferien.label}${fmtPct(fp)}${fa?.basis?` (${fa.basis})`:''}`);
     calText=`🏖️ ${ferien.label}${fmtPct(fp)}`;
     calBasis=fa?.basis||'';
+  }
+
+  // 04.12.26: Fenstertag/Brückentag — Prozent je Standort aus calendar_events.pct (Basis: Finance-2.0-Auswertung rund um Feiertage)
+  const fenster = calendarEvents.find(e=>e.event_type==='fenstertag' && e.event_date===dateStr && e.store_id===storeId && e.pct!=null);
+  if(fenster && !feiertag){
+    pct += Number(fenster.pct);
+    reasons.push(`🪟 ${fenster.label||'Fenstertag'}${Number(fenster.pct)?fmtPct(Number(fenster.pct)):' ±0%'}`);
   }
 
   const sondertag = calendarEvents.find(e=>e.event_type==='sondertag' && dateStr>=e.event_date && dateStr<=(e.end_date||e.event_date) && (!e.store_id||e.store_id===storeId));
