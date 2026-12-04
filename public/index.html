@@ -2028,7 +2028,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.465';
+const APP_VERSION='6.99.466';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -5154,6 +5154,25 @@ function renderNotrufStatus(rows){
 
 // Zentrale: Anfragen mit Zusage → Uber bestellen (Zwischenlösung: Link öffnet Uber mit Adressen).
 let _notrufZentraleSeen=new Set();
+// Organisation: Lieferungen der letzten 7 Tage — geschickt vs. erhalten (Empfänger trägt bei Schichtende ein)
+async function notrufLieferungenHtml(){
+  try{
+    const von=new Date(Date.now()-7*86400000).toISOString().slice(0,10)+'T00:00:00';
+    const rows=(await api('essen_notruf?zusage_von=not.is.null&status=in.(uber_bestellt,abgeholt,erledigt)&erstellt_am=gte.'+von+'&select=id,von_store,zusage_von,zusage_menge,erhalten_menge,erstellt_am&order=id.desc&limit=40').catch(()=>[]))||[];
+    if(!rows.length) return '';
+    const heute=todayISO();
+    let h='<div style="background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px 14px;margin:8px 0;"><div style="font-size:12px;font-weight:700;margin-bottom:6px;">🚗 Notruf-Lieferungen (7 Tage): geschickt ↔ erhalten</div>';
+    rows.forEach(function(r){
+      var d=new Date(r.erstellt_am), dl=d.toLocaleDateString('de-AT',{weekday:'short',day:'2-digit',month:'2-digit',timeZone:'Europe/Vienna'});
+      var ds=d.toLocaleDateString('sv-SE',{timeZone:'Europe/Vienna'});
+      var erh=r.erhalten_menge?escAttr(r.erhalten_menge):(ds===heute?'<span style="color:var(--muted);">noch offen</span>':'<span style="color:#DC2626;font-weight:600;">nicht eingetragen</span>');
+      var a=parseFloat(String(r.zusage_menge||'').replace(',','.')), b=parseFloat(String(r.erhalten_menge||'').replace(',','.'));
+      var abw=(!isNaN(a)&&!isNaN(b)&&Math.abs(a-b)>=0.25)?' <span style="color:#C2410C;font-weight:600;">⚠ Abweichung</span>':'';
+      h+='<div data-no-translate style="display:flex;gap:10px;font-size:12px;padding:4px 0;border-top:0.5px solid var(--border);"><span style="min-width:62px;color:var(--muted);">'+dl+'</span><span style="flex:1;">'+escAttr(NOTRUF_NAMEN[r.zusage_von]||r.zusage_von)+' → '+escAttr(NOTRUF_NAMEN[r.von_store]||r.von_store)+'</span><span>geschickt '+escAttr(r.zusage_menge||'–')+' · erhalten '+erh+abw+'</span></div>';
+    });
+    return h+'</div>';
+  }catch(e){ return ''; }
+}
 async function renderNotrufZentrale(){
   const el=document.getElementById('notruf-zentrale-widget'); if(!el) return;
   try{
@@ -5197,7 +5216,7 @@ async function renderNotrufZentrale(){
         <div style="font-size:13px;font-weight:800;color:#78350F;">🚗 ${head}</div>
         <div style="font-size:12px;color:#78350F;margin-top:3px;">${r.ankunft?'Ankunft '+r.ankunft+' Uhr':'Uber unterwegs'}${notrufEtaTxt(r)}${r.uber_link?` · <a href="${escAttr(r.uber_link)}" target="_blank" rel="noopener">Tracking im neuen Tab</a>`:''}</div>${notrufLiveHtml(r)}
         <button onclick="essenNotrufErledigt(${r.id})" style="margin-top:8px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:12px;cursor:pointer;">Erledigt</button></div>`;
-    }).join('');
+    }).join('')+await notrufLieferungenHtml();
   }catch(e){console.error(e);}
 }
 window.renderNotrufZentrale=renderNotrufZentrale;
