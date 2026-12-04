@@ -2028,7 +2028,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.453';
+const APP_VERSION='6.99.454';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -5093,7 +5093,7 @@ window.essenNotrufAbsage=essenNotrufAbsage;
 
 async function essenNotrufErledigt(id){
   await api(`essen_notruf?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({erledigt:true,erledigt_am:new Date().toISOString(),status:'erledigt'})}).catch(()=>{});
-  checkEssenNotruf();
+  checkEssenNotruf(); try{ kfBrauchtLaden(); }catch(e){}
 }
 window.essenNotrufErledigt=essenNotrufErledigt;
 
@@ -5357,6 +5357,7 @@ async function notrufZentraleWeg(id){
   try{ await api(`essen_notruf?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({erledigt:true,erledigt_am:new Date().toISOString(),status:'erledigt'})}); showToast('Weggeklickt'); }
   catch(e){ console.error(e); showToast('Fehler — bitte nochmal tippen',true); return; }
   document.title=document.title.replace('🆘 ',''); try{ navigator.clearAppBadge?.(); }catch(e){}
+  try{ kfBrauchtLaden(); }catch(e){}
   renderNotrufZentrale();
   try{ kfBrauchtLaden(); }catch(e){}
 }
@@ -7339,7 +7340,8 @@ function feiertagBannerHtml(){
     parts.push(`<div><b>⚠️ Gestern war Feiertag (${ftLabel(Hd)})</b> — heute Menü &amp; Beilagen prüfen.</div>`+ftNachFeiertagHtml(T,Hd,true));
   }
   if(!parts.length) return '';
-  return `<div style="font-size:12px;line-height:1.5;color:#7C2D12;background:#FFF7ED;border:1.5px solid #FB923C;border-radius:12px;padding:10px 13px;margin:0 0 10px;">${parts.join('')}</div>`;
+  const hk='kf_ft_hide_'+T; try{ if(localStorage.getItem(hk)) return ''; }catch(e){}
+  return `<div id="kf-ft-banner" style="position:relative;font-size:12px;line-height:1.5;color:#7C2D12;background:#FFF7ED;border:1.5px solid #FB923C;border-radius:12px;padding:10px 38px 10px 13px;margin:0 0 10px;"><button onclick="try{localStorage.setItem('${hk}','1')}catch(e){}this.parentNode.remove()" aria-label="Hinweis schließen" style="position:absolute;top:6px;right:6px;width:30px;height:30px;border:0;background:transparent;font-size:18px;color:#7C2D12;cursor:pointer;">✕</button>${parts.join('')}</div>`;
 }
 // Orga-Übersicht: nächste Feiertage inkl. Folgen (Menü-Kontrolle → Menü-Tausch)
 function ftListeHtml(){
@@ -25154,7 +25156,7 @@ async function kfBrauchtLaden(){
 function kfBrauchtInit(){
   kfBrauchtRender(); kfBrauchtLaden();
   clearInterval(KF_BR.timer);
-  KF_BR.timer=setInterval(()=>{ if(document.getElementById('kf-braucht')) kfBrauchtLaden(); else clearInterval(KF_BR.timer); },60000);
+  KF_BR.timer=setInterval(()=>{ if(document.getElementById('kf-braucht')) kfBrauchtLaden(); else clearInterval(KF_BR.timer); },20000);
 }
 Object.assign(window,{kfBrauchtInit,kfBrauchtRender,kfBrauchtLaden});
 
