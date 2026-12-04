@@ -2028,7 +2028,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.463';
+const APP_VERSION='6.99.464';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -12227,6 +12227,8 @@ async function renderOrgStoreForecast(){
     dispByDateCat[ck]=ex;
   });
 
+  const rfAll=kfReisFaktor(catIndex, dispByDateCat, todayStr);
+  window._reisFac=window._reisFac||{}; window._reisFac[orgPlanStore]=rfAll;
   let html=`<div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:10px;">`;
   storeList.forEach(s=>{
     const active=s.id===orgPlanStore;
@@ -12469,15 +12471,15 @@ async function renderOrgStoreForecast(){
       // weil der Reis-Vorschlag nur aus Rest/Ausverkauft der Vorwochen kam und nicht aus den Hauptgerichten).
       let reisWarn='';
       if(cat==='Reis' && !dayClosed){
-        const dc=['Dal','Curry','Tofu'].reduce((sum,c)=>sum+(catIndex[dateStr+'|'+c]||[]).reduce((a,x)=>a+(Number(x.qty)||0),0),0);
+        const dcCats=[...new Set(Object.keys(catIndex).map(k=>k.slice(k.indexOf('|')+1)))].filter(c=>!KF_REL_OHNE.includes(c));
+        const dc=dcCats.reduce((sum,c)=>sum+(catIndex[dateStr+'|'+c]||[]).reduce((a,x)=>a+(Number(x.qty)||0),0),0);
         if(dc>0){
-          const floorQ=Math.round(dc*0.5*4)/4;
+          const fac=rfAll.n>=4?rfAll.f:0.5; const rf=rfAll;
+          const floorQ=Math.max(0.25,Math.round(dc*fac*4)/4);
           if(cur!=null && cur>0 && cur<floorQ*0.8) reisWarn=`<div style="font-size:9px;color:#DC2626;font-weight:700;line-height:1.2;">⚠ wenig Reis<br>sonst ≈ ${formatQty(floorQ)}</div>`;
-          if(suggRegQty==null || suggRegQty<floorQ){
-            const old=suggRegQty;
+          { const old=suggRegQty;
             suggRegQty=floorQ;
-            suggRegReason=`Reis ≈ ½ × Dal+Curry (${formatQty(dc)})`+(old!=null?` statt Ø ${formatQty(old)}`:'');
-          }
+            suggRegReason=`Reis ≈ ${(Math.round(fac*100)/100).toString().replace('.',',')} × Hauptgerichte (${formatQty(dc)})`+(rf.n>=4?` · gelernt aus ${rf.n} Terminen`:' · Standard, zu wenig Daten')+(old!=null&&old!==floorQ?` (statt Ø ${formatQty(old)})`:''); }
         }
       }
       if(suggRegQty!=null && dateStr>todayStr) orgEstLogRows.push({store_id:orgPlanStore, forecast_date:dateStr, dish_name:dish, category:cat, suggested_qty:suggRegQty, suggestion_reason:suggRegReason.slice(0,500)});
@@ -12497,6 +12499,7 @@ async function renderOrgStoreForecast(){
     html+='</tr>';
   }
   html+='</tbody></table></div></div>';
+  html+=`<div style="font-size:11px;color:var(--muted);margin-top:8px;line-height:1.5;">🍚 <b>Reis-Relation</b> (gelernt): <b>${(Math.round(rfAll.f*100)/100).toString().replace('.',',')}×</b> Hauptgerichte`+(rfAll.n>=4?` · aus ${rfAll.n} Terminen (ausverkauft ⬆, viel entsorgt ⬇)`:' · Standard 0,5× (zu wenig Daten)')+`<br>Änderst du Dal, Curry, Biryani & Co., folgt der Reis automatisch. Hast du den Reis selbst gesetzt, bleibt er — nur der Vorschlag ändert sich.</div>`;
   html+=`<div id="orgfc-detail" style="display:none;margin-top:10px;"></div>`;
   html+=`<div style="font-size:10.5px;color:var(--muted);text-align:center;margin-top:8px;line-height:1.5;">
     <span style="color:#F97316;font-weight:600;">Orange = Filiale hat selbst eingetragen</span> · 🗑 Entsorgung dieses Tages<br>
@@ -12531,7 +12534,27 @@ window.toggleOrgDetail=toggleOrgDetail;
 // Wochentag) — beide nutzen dieselbe Zeilendarstellung, nur die Datenquelle unterscheidet sich.
 // Relation Reis ↔ Hauptgerichte (Wunsch 04.12.26): je früherem Termin am selben Wochentag — welche Gerichte wurden
 // geschickt (z.B. Curry 2 · Dal 2), wie viel Reis dazu, in welchem Verhältnis, und was vom Reis entsorgt wurde / ausverkauft war.
-const KF_REL_OHNE=['Reis','Salat','Lasagne','Samosas'];
+const KF_REL_OHNE=['Reis','Salat','Lasagne','Samosas','Meatballs','MixPortion']; // Meatballs = Stück, keine Behälter
+// Lernender Reis-Faktor (Wunsch 04.12.26): aus den Terminen DIESER Filiale wird fortlaufend gelernt, wie viel Reis je Behälter Hauptgericht passt.
+// Start 0,5; ausverkauft -> Faktor steigt, viel entsorgt (>2) -> sinkt, sonst Richtung beobachtete Relation. Nur Termine vor 'bisDatum'.
+function kfReisFaktor(catIndex, dispByDateCat, bisDatum){
+  const cats=[...new Set(Object.keys(catIndex).map(k=>k.slice(k.indexOf('|')+1)))].filter(c=>!KF_REL_OHNE.includes(c));
+  const dates=[...new Set(Object.keys(catIndex).map(k=>k.slice(0,10)))].filter(d=>d<bisDatum).sort();
+  let f=0.5, n=0;
+  dates.forEach(d=>{
+    const rl=catIndex[d+'|Reis']; if(!rl||!rl.length) return;
+    const reis=rl.reduce((a,x)=>a+qn(x.qty),0); if(!(reis>0)) return;
+    let m=0; cats.forEach(c=>{ (catIndex[d+'|'+c]||[]).forEach(x=>{ m+=qn(x.qty); }); });
+    if(!(m>0)) return;
+    const dp=dispByDateCat[d+'|Reis']; if(!dp) return; // ohne Ergebnis (Entsorgung/ausverkauft) nichts zu lernen
+    const ratio=reis/m; let target;
+    if(dp.soldOutTime) target=ratio*1.15;
+    else if((dp.leftover||0)>2) target=ratio*((dp.leftover||0)>6?0.85:0.92);
+    else target=ratio;
+    f=0.75*f+0.25*target; n++;
+  });
+  return {f:Math.min(0.75,Math.max(0.3,f)), n};
+}
 function kfRelHist(dateStr, catIndex, dispByDateCat, weeks){
   const cats=[...new Set(Object.keys(catIndex).map(k=>k.slice(k.indexOf('|')+1)))];
   const out=[];
@@ -13221,7 +13244,7 @@ async function renderOrgForecast(){
   }
 }
 
-async function updateForecastQtyOrg(inputEl, silent){
+async function updateForecastQtyOrg(inputEl, silent, auto){
   const storeId=inputEl.dataset.store;
   const dish=inputEl.dataset.dish;
   const dateStr=inputEl.dataset.date;
@@ -13244,10 +13267,10 @@ async function updateForecastQtyOrg(inputEl, silent){
   // Vorschlagswert, der beim Rendern im Feld stand — Grundlage für "bestätigt" vs. "angepasst".
   const suggested=inputEl.dataset.sugg!==undefined&&inputEl.dataset.sugg!==''?parseFloat(inputEl.dataset.sugg):null;
   const isConfirm=suggested!=null && qty!=null && Math.abs(qty-suggested)<0.01;
-  const status=qty==null?null:(isConfirm?'bestaetigt':'angepasst');
+  const status=qty==null?null:((isConfirm&&!auto)?'bestaetigt':'angepasst');
   // Bei deutlicher Abweichung vom Vorschlag (>25%) nach dem Grund fragen — optional, ein Klick.
   // Genau diese Gründe sind später die wertvollsten Daten für den Lernprozess.
-  let reason=null;
+  let reason=auto?'Reis folgt Hauptgerichten (automatisch)':null;
   // silent=true: Zwischenspeichern während des Tippens (Debounce) — dort NICHT nach dem Grund fragen,
   // sonst poppt die Abfrage mitten im Eintippen auf (z.B. bei "0" auf dem Weg zu "0,75"). Gefragt wird
   // erst beim Verlassen des Feldes (change-Ereignis).
@@ -13271,10 +13294,45 @@ async function updateForecastQtyOrg(inputEl, silent){
     inputEl.style.borderColor=isConfirm?'#16A34A':'#D97706';
     inputEl.style.background=isConfirm?'#F0FDF4':'#FFFBEB';
     inputEl.style.color=isConfirm?'#15803D':'#B45309';
-    showToast(isConfirm?'✓ Vorschlag bestätigt':'✓ Menge angepasst');
+    if(!auto) showToast(isConfirm?'✓ Vorschlag bestätigt':'✓ Menge angepasst');
+    if(!auto && !silent) kfReisFolgt(inputEl);
   }catch(e){console.error(e);showToast('Fehler beim Speichern: '+(e?.message||String(e)).slice(0,120),true);}
 }
 window.updateForecastQtyOrg=updateForecastQtyOrg;
+
+// Umrechnung Reis <-> Hauptgerichte: ändert sich eine Hauptgericht-Menge, zieht der Reis des Tages mit (Faktor aus kfReisFaktor).
+// Nur wenn der Reis leer ist oder noch dem letzten Vorschlag entspricht; manuell gesetzter Reis bleibt, nur Vorschlag/Hinweis ändern sich.
+function kfReisFolgt(srcEl){
+  try{
+    const store=srcEl.dataset.store, date=srcEl.dataset.date;
+    const sc=mapDishNameToCategory(srcEl.dataset.dish);
+    if(KF_REL_OHNE.includes(sc)) return;
+    const rf=(window._reisFac||{})[store]; const fac=rf&&rf.n>=4?rf.f:0.5;
+    const inputs=[...document.querySelectorAll('input[data-dish][data-date="'+date+'"][data-store="'+store+'"]')];
+    let reisEl=null, m=0;
+    inputs.forEach(el=>{
+      const c=mapDishNameToCategory(el.dataset.dish);
+      if(c==='Reis'){ reisEl=el; return; }
+      if(KF_REL_OHNE.includes(c)) return;
+      const v=el.value!==''?parseFloat(el.value.replace(',','.')):parseFloat(el.dataset.sugg);
+      if(!isNaN(v)) m+=v;
+    });
+    if(!reisEl||!(m>0)) return;
+    const neu=Math.max(0.25,Math.round(m*fac*4)/4);
+    const cur=reisEl.value!==''?parseFloat(reisEl.value.replace(',','.')):null;
+    const oldSugg=reisEl.dataset.sugg!==''?parseFloat(reisEl.dataset.sugg):null;
+    const folgt=cur==null || (oldSugg!=null && Math.abs(cur-oldSugg)<0.01);
+    const lbl='Reis ≈ '+(Math.round(fac*100)/100).toString().replace('.',',')+' × Hauptgerichte ('+formatQty(m)+')';
+    reisEl.dataset.sugg=neu; reisEl.placeholder=formatQty(neu); reisEl.title='KI-Schätzung: '+formatQty(neu)+' ('+lbl+')';
+    if(folgt){
+      reisEl.value=neu;
+      updateForecastQtyOrg(reisEl,true,true).then(()=>showToast('🍚 Reis angepasst: '+formatQty(neu)));
+    } else if(cur!=null && Math.abs(cur-neu)>=0.25){
+      showToast('🍚 Reis ist manuell gesetzt ('+formatQty(cur)+') — Vorschlag wäre '+formatQty(neu));
+    }
+  }catch(e){ console.error(e); }
+}
+window.kfReisFolgt=kfReisFolgt;
 
 // Änderungsgrund abfragen — bewusst als schnelle Auswahlliste (ein Klick), nicht als Freitextfeld.
 const FORECAST_CHANGE_REASONS=[
