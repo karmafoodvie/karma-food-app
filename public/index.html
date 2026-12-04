@@ -2028,7 +2028,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.458';
+const APP_VERSION='6.99.459';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -8238,7 +8238,7 @@ async function openStoreDishHistory(dish, dateStr){
     if(dp||q!=null) histWeekday.push({date:td, qty:q, sizes, leftover:dp?dp.leftover:null, soldOutTime:dp?dp.soldOutTime:null, weather:weatherHistMap[td]||null});
   }
   const weekdayLabel=new Date(dateStr+'T00:00:00').toLocaleDateString('de-AT',{weekday:'long'});
-  window._storeDishHistData={hist, histWeekday, weekdayLabel, cat};
+  window._storeDishHistData={hist, histWeekday, weekdayLabel, cat, histRel:kfRelHist(dateStr, catIndex, dispByDateCat, 12)};
   renderStoreDishHistoryBox(dish, 'dish');
 }
 window.openStoreDishHistory=openStoreDishHistory;
@@ -8256,10 +8256,11 @@ function renderStoreDishHistoryBox(dish, tab){
     <div style="display:flex;gap:6px;margin-bottom:10px;">
       ${tabBtn('dish','Dieses Gericht', tab==='dish')}
       ${tabBtn('weekday',`Alle ${d.weekdayLabel}e`, tab==='weekday')}
+      ${tabBtn('rel','Relation Reis', tab==='rel')}
     </div>
     <div style="font-size:10px;color:var(--muted);margin-bottom:8px;">FRÜHERE TERMINE</div>`;
   if(tab==='weekday') h+=`<div style="font-size:10.5px;color:var(--muted);margin-bottom:8px;">Menge = Summe aller Gerichte der Kategorie „${d.cat}" an dem Tag, unabhängig davon welches Gericht genau lief.</div>`;
-  h+=renderOrgDetailList(tab==='dish'?d.hist:d.histWeekday, `Noch keine früheren ${d.weekdayLabel}e erfasst.`);
+  h+=tab==='rel'?renderOrgRelationList(d.histRel, `Noch keine früheren ${d.weekdayLabel}e erfasst.`):renderOrgDetailList(tab==='dish'?d.hist:d.histWeekday, `Noch keine früheren ${d.weekdayLabel}e erfasst.`);
   h+=`<button onclick="closeStoreDishHistory()" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;background:none;font-size:13px;margin-top:12px;">Schließen</button>
   </div>`;
   modal.innerHTML=h;
@@ -12329,7 +12330,7 @@ async function renderOrgStoreForecast(){
       }
       const detailId=`ordet-${dateStr}-${ci}`;
       const weekdayLabel=new Date(dateStr+'T00:00:00').toLocaleDateString('de-AT',{weekday:'long'});
-      window._orgDetailData[detailId]={dish, hist:histShow, histWeekday, weekdayLabel, cat};
+      window._orgDetailData[detailId]={dish, hist:histShow, histWeekday, weekdayLabel, cat, histRel:kfRelHist(dateStr, catIndex, dispByDateCat, 12)};
       let dispLine='';
       if(disp?.soldOutTime) dispLine=`<div style="font-size:9px;color:#DC2626;">🔥 ${disp.soldOutTime}</div>`;
       else if(disp) dispLine=`<div style="font-size:9px;color:${disp.leftover>4?'#C2410C':'#16A34A'};">🗑 ${formatQty(disp.leftover)}</div>`;
@@ -12512,6 +12513,43 @@ window.toggleOrgDetail=toggleOrgDetail;
 
 // Baut eine der beiden Listen (Termine für DIESES Gericht, oder für ALLE Gerichte an diesem
 // Wochentag) — beide nutzen dieselbe Zeilendarstellung, nur die Datenquelle unterscheidet sich.
+// Relation Reis ↔ Hauptgerichte (Wunsch 04.12.26): je früherem Termin am selben Wochentag — welche Gerichte wurden
+// geschickt (z.B. Curry 2 · Dal 2), wie viel Reis dazu, in welchem Verhältnis, und was vom Reis entsorgt wurde / ausverkauft war.
+const KF_REL_OHNE=['Reis','Salat','Lasagne','Samosas'];
+function kfRelHist(dateStr, catIndex, dispByDateCat, weeks){
+  const cats=[...new Set(Object.keys(catIndex).map(k=>k.slice(k.indexOf('|')+1)))];
+  const out=[];
+  for(let w=1; w<=(weeks||12); w++){
+    const td=dateMinusDays(dateStr, w*7);
+    const mains=[]; let sumM=0;
+    cats.filter(c=>!KF_REL_OHNE.includes(c)).forEach(c=>{
+      const l=catIndex[td+'|'+c]; if(!l||!l.length) return;
+      const q=l.reduce((a,x)=>a+qn(x.qty),0); if(q>0){ mains.push({c, q}); sumM+=q; }
+    });
+    const rl=catIndex[td+'|Reis'];
+    const reis=rl&&rl.length?rl.reduce((a,x)=>a+qn(x.qty),0):null;
+    const dp=dispByDateCat[td+'|Reis'];
+    if(!mains.length && reis==null) continue;
+    out.push({date:td, mains, sumM, reis, ratio:(reis!=null&&sumM>0)?reis/sumM:null, leftover:dp?dp.leftover:null, soldOutTime:dp?dp.soldOutTime:null});
+  }
+  return out;
+}
+function renderOrgRelationList(rows, emptyLabel){
+  if(!rows||!rows.length) return `<div style="font-size:12px;color:var(--muted);">${emptyLabel}</div>`;
+  const cell='padding:7px 16px 7px 0;border-bottom:0.5px solid var(--border);display:flex;align-items:center;';
+  const hd='padding:0 16px 5px 0;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);';
+  let h='<div style="display:grid;grid-template-columns:max-content minmax(0,1fr) max-content max-content max-content;font-size:12px;">'
+    +`<div style="${hd}">Datum</div><div style="${hd}">Gerichte</div><div style="${hd}">Reis</div><div style="${hd}">Relation</div><div style="${hd}padding-right:0;text-align:right;justify-self:end;">Reis-Ergebnis</div>`;
+  rows.forEach(o=>{
+    const dl=new Date(o.date+'T00:00:00').toLocaleDateString('de-AT',{weekday:'short',day:'2-digit',month:'2-digit',year:'2-digit'});
+    const mtxt=o.mains.map(m=>m.c+' '+formatQty(m.q)).join(' · ')||'–';
+    const rtxt=o.reis!=null?formatQty(o.reis):'–';
+    const rel=o.ratio!=null?`${formatQty(o.reis)} : ${formatQty(o.sumM)} <span style="color:var(--muted);margin-left:4px;">(${(Math.round(o.ratio*100)/100).toString().replace('.',',')}×)</span>`:'–';
+    const res=o.soldOutTime?`<span style="color:#DC2626;font-weight:600;">🔥 ausverkauft ${o.soldOutTime}</span>`:(o.leftover!=null?`<span style="color:${o.leftover>2?'#C2410C':'#16A34A'};font-weight:600;">${formatQty(o.leftover)} entsorgt</span>`:'<span style="color:var(--muted);">keine Daten</span>');
+    h+=`<div style="${cell}white-space:nowrap;">${dl}</div><div style="${cell}">${mtxt}</div><div style="${cell}">${rtxt}</div><div style="${cell}white-space:nowrap;">${rel}</div><div style="${cell}padding-right:0;justify-content:flex-end;text-align:right;">${res}</div>`;
+  });
+  return h+'</div><div style="font-size:10.5px;color:var(--muted);margin-top:8px;">Relation = Reis : Summe der Hauptgerichte (ohne Salat/Lasagne), jeweils in Behältern. Beispiel 3 : 4 (0,75×) = 3 Reis zu 4 Gerichten.</div>';
+}
 function renderOrgDetailList(rows, emptyLabel){
   if(!rows.length) return `<div style="font-size:12px;color:var(--muted);">${emptyLabel}</div>`;
   // Spalten: Datum | Menge | Wetter | Ergebnis — alles linksbündig und je Spalte auf einer Linie, nur die letzte Spalte rechtsbündig
@@ -12544,9 +12582,12 @@ function renderOrgDetailBox(id){
     <div style="display:flex;gap:6px;margin-bottom:10px;">
       ${tabBtn('dish','Dieses Gericht',tab==='dish')}
       ${tabBtn('weekday','Alle '+d.weekdayLabel+'e',tab==='weekday')}
+      ${tabBtn('rel','Relation Reis',tab==='rel')}
     </div>
     <div style="font-size:10px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:var(--muted);margin-bottom:6px;">Frühere Termine</div>`;
-  if(tab==='dish'){
+  if(tab==='rel'){
+    h+=renderOrgRelationList(d.histRel, `Noch keine früheren ${d.weekdayLabel}e erfasst.`);
+  } else if(tab==='dish'){
     h+=renderOrgDetailList(d.hist, 'Noch keine früheren Termine mit diesem Gericht.');
   } else {
     h+=`<div style="font-size:10.5px;color:var(--muted);margin-bottom:8px;">Menge = Summe aller Gerichte der Kategorie „${d.cat}" an dem Tag, unabhängig davon welches Gericht genau lief.</div>`;
