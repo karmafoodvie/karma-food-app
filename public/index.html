@@ -2032,7 +2032,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.470';
+const APP_VERSION='6.99.471';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -5102,20 +5102,58 @@ async function essenNotrufErledigt(id){
   checkEssenNotruf(); try{ kfBrauchtLaden(); }catch(e){}
 }
 window.essenNotrufErledigt=essenNotrufErledigt;
-function nrErhaltenHtml(rows){
+
+// ═══ Info-Fenster „Heute wichtig“ für Locations (09.12.26, Wunsch Tini): Dinge, die erscheinen und wieder verschwinden, wenn sie erledigt sind ═══
+// 1) Schaden mit Rückfrage (letzte Nachricht kommt von Organisation/Adi/Asana, Store hat noch nicht geantwortet)
+// 2) Per Uber erhaltenes Essen: Menge eintragen
+function kfLiveInit(){
+  kfLiveLaden();
+  if(window._kfLiveTimer) clearInterval(window._kfLiveTimer);
+  window._kfLiveTimer=setInterval(function(){ if(document.getElementById('kf-live-todo')) kfLiveLaden(); else { clearInterval(window._kfLiveTimer); window._kfLiveTimer=null; } },60000);
+}
+async function kfLiveLaden(){
+  var el=document.getElementById('kf-live-todo'); if(!el||!currentStore||currentStore.id==='zentrale') return;
+  if(el.contains(document.activeElement) && document.activeElement.tagName==='INPUT') return; // nicht beim Tippen überschreiben
+  var sid=currentStore.id;
+  var von2=new Date(Date.now()-2*86400000).toISOString().slice(0,10)+'T00:00:00';
+  var res=await Promise.all([
+    api('maengel?store_id=eq.'+encodeURIComponent(sid)+'&status=neq.behoben&select=id,betreff,beschreibung,verlauf').catch(function(){return [];}),
+    api('essen_notruf?von_store=eq.'+encodeURIComponent(sid)+'&zusage_von=not.is.null&erhalten_menge=is.null&status=in.(uber_bestellt,abgeholt,erledigt)&erstellt_am=gte.'+von2+'&select=id,zusage_von,zusage_menge').catch(function(){return [];})
+  ]);
+  var h='';
+  (res[0]||[]).forEach(function(m){
+    var v=(m.verlauf||[]).slice().sort(function(a,b){ return new Date(a.zeit)-new Date(b.zeit); });
+    var last=v[v.length-1]; if(!last) return;
+    var vonOrg=(last.t==='asana_kommentar') || (last.t==='kommentar' && last.autor && last.autor!==currentStore.name);
+    if(!vonOrg) return;
+    var txt=String(last.text||'').replace(/^💬\s*/,'').slice(0,140);
+    h+='<div style="border-left:3px solid #E94E1B;padding:8px 10px;margin-bottom:8px;background:#fff;border-radius:8px;"><div style="font-size:12.5px;font-weight:700;">💬 Rückfrage zu eurer Schadenmeldung</div>'
+      +'<div data-no-translate style="font-size:12px;color:var(--sub);margin-top:2px;"><b>'+escAttr(m.betreff||m.beschreibung||'Schaden').slice(0,80)+'</b><br>'+escAttr(String(last.autor||'').replace(' (Asana)',''))+': '+escAttr(txt)+'</div>'
+      +'<button onclick="openMangelDetail('+m.id+')" style="margin-top:6px;padding:8px 12px;border:none;border-radius:8px;background:#E94E1B;color:#fff;font-size:12.5px;font-weight:700;cursor:pointer;">Ansehen &amp; antworten</button></div>';
+  });
+  (res[1]||[]).forEach(function(r){
+    h+='<div style="border-left:3px solid #E94E1B;padding:8px 10px;margin-bottom:8px;background:#fff;border-radius:8px;"><div style="font-size:12.5px;font-weight:700;">🚗 Essen per Uber erhalten?</div>'+nrErhaltenHtml([r],'nr-live-')+'</div>';
+  });
+  el.innerHTML=h;
+  try{ translateEl(el); }catch(e){}
+}
+window.kfLiveInit=kfLiveInit; window.kfLiveLaden=kfLiveLaden;
+
+function nrErhaltenHtml(rows,pre){
+  pre=pre||'nr-erh-';
   return (rows||[]).map(function(r){
     var von=NOTRUF_NAMEN[r.zusage_von]||r.zusage_von;
     return '<div style="margin-top:10px;border-top:0.5px solid var(--border);padding-top:8px;"><div data-no-translate style="font-size:12.5px;font-weight:600;margin-bottom:6px;">Von '+escAttr(von)+(r.zusage_menge?' — geschickt: '+escAttr(r.zusage_menge)+' Gebinde':'')+'</div>'
-      +'<div style="display:flex;gap:8px;"><input id="nr-erh-'+r.id+'" type="text" inputmode="decimal" placeholder="Wie viel habt ihr erhalten? (z.B. 2 Gebinde)" style="flex:1;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:13px;">'
-      +'<button onclick="notrufErhaltenSave('+r.id+')" style="background:var(--green);color:#fff;border:none;border-radius:10px;padding:8px 14px;font-size:12.5px;font-weight:600;cursor:pointer;">Speichern</button></div></div>';
+      +'<div style="display:flex;gap:8px;"><input id="'+pre+r.id+'" type="text" inputmode="decimal" placeholder="Wie viel habt ihr erhalten? (z.B. 2 Gebinde)" style="flex:1;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:13px;">'
+      +'<button onclick="notrufErhaltenSave('+r.id+',\''+pre+'\')" style="background:var(--green);color:#fff;border:none;border-radius:10px;padding:8px 14px;font-size:12.5px;font-weight:600;cursor:pointer;">Speichern</button></div></div>';
   }).join('');
 }
-async function notrufErhaltenSave(id){
-  const el=document.getElementById('nr-erh-'+id); const v=(el?.value||'').trim();
+async function notrufErhaltenSave(id,pre){
+  const el=document.getElementById((pre||'nr-erh-')+id); const v=(el?.value||'').trim();
   if(!v){ showToast('Bitte eintragen, wie viel angekommen ist (auch 0)',true); return; }
   try{
     await api(`essen_notruf?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({erhalten_menge:v,erhalten_am:new Date().toISOString()})});
-    showToast('✓ Danke, Menge gespeichert'); renderSchichtende();
+    showToast('✓ Danke, Menge gespeichert'); try{ kfLiveLaden(); }catch(e){} if(currentView==='schichtende') renderSchichtende();
   }catch(e){ showToast('Fehler beim Speichern',true); }
 }
 window.notrufErhaltenSave=notrufErhaltenSave;
@@ -5823,6 +5861,7 @@ async function renderHome(){
     <div class="kf-greeting" style="font-size:14px;font-weight:600;padding:2px 0;">Guten Tag 👋 <span style="font-size:11px;color:var(--muted);font-weight:400;">${today}</span></div>
     <div class="kf-info">${feiertagBannerHtml()}${messeInfoHtml}</div>
     <div class="kf-todo">${messeBewertungHtml}</div>
+    <div class="kf-todo" id="kf-live-todo"></div>
     <div id="lieferung-track-widget"></div>
     <div id="broadcast-banner-widget"></div>
     <div id="kf-gf-slide"></div>
@@ -6034,7 +6073,7 @@ async function renderHome(){
   if(currentStore?.id==='zentrale'){ kfBrauchtInit(); loadOrgRolesRow(); loadOrgDashboard(); loadMenuKontrolleBadge(); renderNotrufZentrale(); renderNotstandZentrale(); loadZmOrg(); }
   else if(currentStore?.id==='kitchen'){ loadOrgRolesRow(); loadLieferTracking(); }
   else { loadActiveBroadcastBanner(); loadLieferTracking(); }
-  if(currentStore?.id!=='zentrale') checkEssenNotruf();
+  if(currentStore?.id!=='zentrale'){ checkEssenNotruf(); kfLiveInit(); }
 }
 
 async function renderOeffnungHelp(){
@@ -17225,7 +17264,7 @@ async function sendMangelUpdate(id){
   try{
     await appendMangelVerlauf(id, {t:'kommentar', text, autor:currentStore?.name||'—', zeit:new Date().toISOString()});
     openMangelDetail(id); // Modal mit aktuellem Verlauf neu aufbauen
-    renderMaengel();
+    renderMaengel(); try{ kfLiveLaden(); }catch(e){}
   }catch(e){console.error(e);showToast('Fehler beim Speichern: '+(e?.message||String(e)).slice(0,120),true);}
 }
 window.sendMangelUpdate=sendMangelUpdate;
