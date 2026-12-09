@@ -2032,7 +2032,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.471';
+const APP_VERSION='6.99.472';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -5208,16 +5208,15 @@ async function notrufLieferungenHtml(){
     var h='';
     // Offene Uber-Rechnungen: bleiben hier, bis die Rechnung hochgeladen ist (geht dann als Asana-Aufgabe an Adi)
     var offen=all.filter(function(r){ return !r.rechnung_pfad; });
-    window._ubChecked=window._ubChecked||{};
     if(offen.length){
       h+='<div style="background:#FFF7ED;border:1.5px solid #F97316;border-radius:12px;padding:10px 14px;margin:8px 0;"><div style="font-size:13px;font-weight:700;color:#9A3412;margin-bottom:2px;">🧾 Uber-Rechnung fehlt noch ('+offen.length+' Fahrt'+(offen.length>1?'en':'')+')</div>'
-        +'<div style="font-size:11px;color:#9A3412;margin-bottom:6px;">Nur die Fahrten abhaken, die auf der Rechnung stehen — dann hochladen. Geht als Aufgabe mit Anhang an Adi (Asana).</div>';
+        +'<div style="font-size:11px;color:#9A3412;margin-bottom:6px;">Pro Fahrt einzeln hochladen — geht als Aufgabe mit Anhang an Adi (Asana).</div>';
       offen.forEach(function(r){
-        if(window._ubChecked[r.id]===undefined) window._ubChecked[r.id]=false; // bewusst nicht vorab abgehakt: nur die Fahrten, die auf der Rechnung stehen
         var dl=new Date(r.erstellt_am).toLocaleDateString('de-AT',{weekday:'short',day:'2-digit',month:'2-digit',timeZone:'Europe/Vienna'});
-        h+='<label data-no-translate style="display:flex;gap:8px;align-items:center;font-size:12px;padding:4px 0;border-top:0.5px solid #FED7AA;"><input type="checkbox" '+(window._ubChecked[r.id]?'checked ':'')+'onchange="window._ubChecked['+r.id+']=this.checked" style="width:18px;height:18px;"><span style="min-width:62px;">'+dl+'</span><span>'+escAttr(NOTRUF_NAMEN[r.zusage_von]||r.zusage_von)+' → '+escAttr(NOTRUF_NAMEN[r.von_store]||r.von_store)+'</span></label>';
+        h+='<div data-no-translate style="display:flex;gap:8px;align-items:center;font-size:12px;padding:6px 0;border-top:0.5px solid #FED7AA;"><span style="min-width:62px;">'+dl+'</span><span style="flex:1;">'+escAttr(NOTRUF_NAMEN[r.zusage_von]||r.zusage_von)+' → '+escAttr(NOTRUF_NAMEN[r.von_store]||r.von_store)+'</span>'
+          +'<label style="flex:none;"><span style="display:inline-block;background:#F97316;color:#fff;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:700;cursor:pointer;">📎 Rechnung</span><input type="file" accept="application/pdf,image/*" style="display:none;" onchange="uberRechnungHoch(this,'+r.id+')"></label></div>';
       });
-      h+='<label style="display:block;margin-top:8px;"><span style="display:block;text-align:center;background:#F97316;color:#fff;border-radius:10px;padding:11px;font-size:13.5px;font-weight:700;cursor:pointer;">📎 Uber-Rechnung hochladen (PDF/Foto)</span><input type="file" accept="application/pdf,image/*" style="display:none;" onchange="uberRechnungHoch(this)"></label></div>';
+      h+='</div>';
     }
     // Übersicht der letzten 7 Tage: geschickt ↔ erhalten
     var von7=new Date(Date.now()-7*86400000).toISOString().slice(0,10)+'T00:00:00';
@@ -5236,10 +5235,9 @@ async function notrufLieferungenHtml(){
     return h+'</div>';
   }catch(e){ return ''; }
 }
-async function uberRechnungHoch(inp){
+async function uberRechnungHoch(inp,fahrtId){
   var f=inp.files&&inp.files[0]; if(!f) return;
-  var ids=Object.keys(window._ubChecked||{}).filter(function(k){ return window._ubChecked[k]; }).map(Number);
-  if(!ids.length){ showToast('Erst die Fahrten abhaken, die auf der Rechnung stehen',true); inp.value=''; return; }
+  var ids=[Number(fahrtId)];
   if(f.size>10*1024*1024){ showToast('Datei zu groß (max. 10 MB)',true); inp.value=''; return; }
   showToast('⏳ Rechnung wird hochgeladen …');
   try{
@@ -5250,7 +5248,6 @@ async function uberRechnungHoch(inp){
     var res=await fetch(SUPABASE_URL+'/functions/v1/asana-uber-rechnung',{method:'POST',headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY,'Content-Type':'application/json'},body:JSON.stringify({notruf_ids:ids,pfad:pfad,dateiname:f.name,von:currentStore&&currentStore.name||'Organisation'})});
     var j=await res.json().catch(function(){return {};});
     if(!res.ok||!j.ok) throw new Error((j&&j.error)||('Asana '+res.status));
-    ids.forEach(function(id){ delete window._ubChecked[id]; });
     showToast('✓ Rechnung an Adi geschickt (Asana-Aufgabe'+(j.attached?' mit Anhang':'')+')');
     renderNotrufZentrale();
   }catch(e){ console.error(e); showToast('Fehler beim Senden: '+String(e.message||e).slice(0,100),true); }
