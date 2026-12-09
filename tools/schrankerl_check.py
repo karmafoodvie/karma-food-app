@@ -58,7 +58,8 @@ for key in sorted(set(sheet)|set(app)):
         if s['name'] and str(s['name']).strip():
             diffs.append({'woche':w,'slot':slot,'feld':'neu','app':None,'sheet':json.dumps({'name':str(s['name']).strip(),'spezial':s['spezial'],'zutaten':clean_zutaten(s['zutaten']) or None,'allergene_codes':codes(s['allergene'])},ensure_ascii=False)})
         continue
-    if norm(s['name'])!=norm(a['name']): diffs.append({'woche':w,'slot':slot,'feld':'name','app':a['name'],'sheet':s['name']})
+    if not s['name'] or not str(s['name']).strip(): info.append(f"Menü {w} {slot}: Name im Sheet leer (z.B. Pause über die Feiertage) - App bleibt unverändert")
+    elif norm(s['name'])!=norm(a['name']): diffs.append({'woche':w,'slot':slot,'feld':'name','app':a['name'],'sheet':s['name']})
     if s['spezial'] and norm(s['spezial'])!=norm(a.get('spezial')): diffs.append({'woche':w,'slot':slot,'feld':'spezial','app':a.get('spezial'),'sheet':s['spezial']})
     if not s['zutaten']: hint.append(f"Menü {w} {slot}: Zutatenliste im Sheet noch leer")
     elif normlist(s['zutaten'])!=normlist(a.get('zutaten')): diffs.append({'woche':w,'slot':slot,'feld':'zutaten','app':a.get('zutaten'),'sheet':s['zutaten']})
