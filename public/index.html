@@ -648,6 +648,7 @@ body.kf-wide .ka-side .ka-mn{max-height:none}body.kf-wide .ka-side .ka-obx{max-h
     <div id="v-transporterTasks" class="view"></div>
     <div id="v-msg" class="view"></div>
     <div id="v-sweets" class="view"></div>
+    <div id="v-sweetsOv" class="view"></div>
     <div id="v-kitchen" class="view"></div>
     <div id="v-disposal" class="view"></div>
     <div id="v-kitchenDaily" class="view"></div>
@@ -693,6 +694,9 @@ body.kf-wide .ka-side .ka-mn{max-height:none}body.kf-wide .ka-side .ka-obx{max-h
     </button>
     <button class="nav-btn" onclick="goTo('sweets')" id="nav-org-sweets" style="display:none;">
       <svg viewBox="0 0 24 24"><path d="M20 21v-8a2 2 0 00-2-2H6a2 2 0 00-2 2v8"/><path d="M4 10V8a2 2 0 012-2h12a2 2 0 012 2v2"/><line x1="12" y1="6" x2="12" y2="3"/></svg><span id="navlabel-sweets">Sweets</span>
+    </button>
+    <button class="nav-btn" onclick="goTo('sweetsOv')" id="nav-sweetsov" style="display:none;">
+      <svg viewBox="0 0 24 24"><path d="M3 11h18v3a4 4 0 01-4 4H7a4 4 0 01-4-4v-3z"/><path d="M5 11c0-3 3-5 7-5s7 2 7 5"/><path d="M8 20h8"/></svg>Sweets
     </button>
     <button class="nav-btn" onclick="goTo('kitchen')" id="nav-org-kueche" style="display:none;">
       <svg viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 002-2V2"/><path d="M7 2v20"/><path d="M17 2a5 5 0 00-5 5v6h5"/><path d="M17 13v9"/></svg><span id="navlabel-kueche">Küche</span>
@@ -2028,7 +2032,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.466';
+const APP_VERSION='6.99.467';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -2675,7 +2679,7 @@ async function loginAs(store){
   currentStore=store;
   document.getElementById('login-screen').style.display='none';
   // Organisations-Leiste (Küche, Transporter, Mehr) nur für die Organisation; sonst Reihenfolge und Sichtbarkeit zurücksetzen
-  try{ document.querySelectorAll('.nav-btn').forEach(b=>{ b.style.order=''; }); if(store.id!=='zentrale'){ document.getElementById('nav-org-mehr').style.display='none'; if(store.id!=='kitchen'){ document.getElementById('nav-org-kueche').style.display='none'; document.getElementById('nav-org-transporter').style.display='none'; } } }catch(e){}
+  try{ document.querySelectorAll('.nav-btn').forEach(b=>{ b.style.order=''; }); if(store.id!=='kitchen'){ const _so=document.getElementById('nav-sweetsov'); if(_so) _so.style.display='none'; } if(store.id!=='zentrale'){ document.getElementById('nav-org-mehr').style.display='none'; if(store.id!=='kitchen'){ document.getElementById('nav-org-kueche').style.display='none'; document.getElementById('nav-org-transporter').style.display='none'; } } }catch(e){}
   document.getElementById('app').style.display='flex';
   try{ kfsAppBanner(); }catch(e){}
   try{ kfWideApply(); kfDfbCheck(); }catch(e){}
@@ -2714,6 +2718,7 @@ async function loginAs(store){
     document.getElementById('nav-kontrolle').style.display='flex'; // Kitchen: Kontroll-Knopf unten in der Leiste, ganz rechts und rot (02.12.26, Wunsch Tini)
     document.getElementById('nav-kontrolle').classList.add('nav-red');
     document.getElementById('nav-org-sweets').style.display='flex';
+    document.getElementById('nav-sweetsov').style.display='flex'; // Sweets-Übersicht (Wunsch 09.12.26)
     document.getElementById('nav-org-kueche').style.display='flex';
     document.getElementById('nav-org-transporter').style.display='flex';
     document.getElementById('nav-org-kc').style.display='flex';
@@ -2898,6 +2903,7 @@ function goTo(v, noPush=false){
     if(v==='home') navId=window._homeHideRoles?'nav-org-sweets':'nav-home';
     else if(v==='kitchenDaily') navId='nav-org-sweets';
     else if(v==='sweets') navId='nav-org-sweets';
+    else if(v==='sweetsOv') navId='nav-sweetsov';
     else if(v==='kitchen') navId='nav-org-kueche';
     else if(v==='pack' && activePackTab==='transporter') navId='nav-org-transporter';
     else if(v==='pack' && activePackTab==='kc') navId='nav-org-kc';
@@ -2916,7 +2922,7 @@ function goTo(v, noPush=false){
   // (await api(...)), bevor sie den Bildschirm füllen. Ohne das hier fühlt sich ein Tap "tot" an,
   // weil bis zum fertigen Laden entweder die alte oder eine leere Seite stehen bleibt.
   if(targetEl) targetEl.innerHTML='<div style="padding:60px 20px;text-align:center;color:var(--muted);font-size:13px;">Lädt…</div>';
-  const renders={geburtstage:renderGeburtstage,gerichtFotos:renderGerichtFotos,kochkurse:renderKochkurse,produkte:renderProdukte,karmaverse:renderKarmaverse,home:renderHome,kitchenDaily:renderKitchenDaily,kuechenlager:renderKuechenlager,grundreinigung:renderGrundreinigung,stadtgemeinde:renderStadtgemeinde,essenFeedback:renderEssenFeedback,kundenfeedback:renderKundenfeedback,teamFeedback:renderTeamFeedback,feuerloescher:renderFeuerloescher,catering:renderCatering,teamRating:renderTeamRating,order:renderOrder,check:renderCheck,pack:renderPack,org:renderOrg,management:renderManagement,hygieneauswertung:renderHygieneAuswertung,zutatenkontrolle:renderZutatenKontrolle,freitagCheckliste:renderFreitagCheckliste,epochenCheck:renderEpochenCheck,menuKontrolle:renderMenuKontrolle,wochenFeedback:renderWochenFeedback,forecastAmpel:renderForecastAmpel,nutzungsstatistik:renderNutzungsstatistik,orgReport:renderOrgReport,msg:renderMsg,sweets:renderSweets,kitchen:renderKitchen,disposal:renderDisposal,allergene:renderAllergene,schulung:renderSchulung,dailycheck:renderDailyCheck,maengel:renderMaengel,verfuegbarkeit:renderVerfuegbarkeit,schichtende:renderSchichtende,waehrend:renderWaehrend,kontrolle:renderKontrolleView,guide:renderGuide,forecastReview:renderForecastReview,healthcheck:renderHealthCheck,zutatenDB:renderZutatenDB,oeffnungHilfe:renderOeffnungHelp,reinigungHilfe:renderReinigungHelp,hygieneSchulung:renderHygieneSchulung,orgForecast:renderOrgForecast,broadcast:renderBroadcast,hilfe:renderHilfe,rabattcodes:renderRabattcodes,onboarding:renderOnboarding,transporterTasks:renderTransporterTasks,messen:renderMessen,dienstplan:renderDienstplan,todos:renderTodos,umsatz:renderUmsatz,fcTrial:renderForecastTrial};
+  const renders={sweetsOv:renderSweetsOv,geburtstage:renderGeburtstage,gerichtFotos:renderGerichtFotos,kochkurse:renderKochkurse,produkte:renderProdukte,karmaverse:renderKarmaverse,home:renderHome,kitchenDaily:renderKitchenDaily,kuechenlager:renderKuechenlager,grundreinigung:renderGrundreinigung,stadtgemeinde:renderStadtgemeinde,essenFeedback:renderEssenFeedback,kundenfeedback:renderKundenfeedback,teamFeedback:renderTeamFeedback,feuerloescher:renderFeuerloescher,catering:renderCatering,teamRating:renderTeamRating,order:renderOrder,check:renderCheck,pack:renderPack,org:renderOrg,management:renderManagement,hygieneauswertung:renderHygieneAuswertung,zutatenkontrolle:renderZutatenKontrolle,freitagCheckliste:renderFreitagCheckliste,epochenCheck:renderEpochenCheck,menuKontrolle:renderMenuKontrolle,wochenFeedback:renderWochenFeedback,forecastAmpel:renderForecastAmpel,nutzungsstatistik:renderNutzungsstatistik,orgReport:renderOrgReport,msg:renderMsg,sweets:renderSweets,kitchen:renderKitchen,disposal:renderDisposal,allergene:renderAllergene,schulung:renderSchulung,dailycheck:renderDailyCheck,maengel:renderMaengel,verfuegbarkeit:renderVerfuegbarkeit,schichtende:renderSchichtende,waehrend:renderWaehrend,kontrolle:renderKontrolleView,guide:renderGuide,forecastReview:renderForecastReview,healthcheck:renderHealthCheck,zutatenDB:renderZutatenDB,oeffnungHilfe:renderOeffnungHelp,reinigungHilfe:renderReinigungHelp,hygieneSchulung:renderHygieneSchulung,orgForecast:renderOrgForecast,broadcast:renderBroadcast,hilfe:renderHilfe,rabattcodes:renderRabattcodes,onboarding:renderOnboarding,transporterTasks:renderTransporterTasks,messen:renderMessen,dienstplan:renderDienstplan,todos:renderTodos,umsatz:renderUmsatz,fcTrial:renderForecastTrial};
   // Sicherheitsnetz: bricht eine Render-Funktion mit einem Fehler ab (z.B. eine fehlgeschlagene
   // Abfrage), blieb die Seite bisher STUMM bei "Lädt…" hängen (Fall Stadtplatz, 13.08.26). Jetzt
   // wird der Fehler sichtbar gemacht, mit Knopf zum erneuten Versuch.
@@ -20969,6 +20975,7 @@ window.submitKitchenMonitoring=submitKitchenMonitoring;
 async function renderKitchen(){
   const el=document.getElementById('v-kitchen');
   let html=`<div style="font-size:11px;color:var(--muted);margin-bottom:8px;">👨‍🍳 Küchenteam</div>`;
+  html+='<div id="sw-kueche-card"></div>'; // Sweets heute: bestellt? (Wunsch 09.12.26)
   if(currentStore?.id==='zentrale') html+=await zmCardHtml().catch(()=>''); // 18.11.26: Küche sieht die Zutaten-Anfragen nicht mehr, nur Organisation
   // Für das Tab-Label: nächster Kochtermin = morgen, Sa/So übersprungen (an denen wird nicht gekocht)
   const nextCookDay=new Date();
@@ -21024,7 +21031,7 @@ async function renderKitchen(){
   if(kitchenTab==='daily'){
     // Daily Business — Store-Ansicht für Kassenbereich (Während der Schicht)
     html+=await renderKitchenDailyHtml();
-    el.innerHTML=html;
+    el.innerHTML=html; try{ swKarteInto('sw-kueche-card'); }catch(e){}
     translateEl(el);
     return;
   }
@@ -24399,6 +24406,60 @@ function kcBestellenHtml(){
 
   return html;
 }
+
+// ═══ Sweets-Übersicht (09.12.26, Wunsch Tini): wer hat wann Sweets bestellt, wann kommt die Lieferung — heute + Verlauf ═══
+function swNextWeekday(ds){ var d=new Date(ds+'T12:00:00'); do{ d.setDate(d.getDate()+1); }while([0,6].indexOf(d.getDay())>=0); return d.toLocaleDateString('sv-SE'); }
+async function swLoad(tage){
+  var heute=todayISO(), von=dateMinusDays(heute, tage||28);
+  var arts=(articles||[]).filter(function(a){ return a.category==='Sweets'; });
+  var ids=arts.map(function(a){ return a.id; });
+  var stores=((await api('stores?select=id,name&order=id').catch(function(){return [];}))||[]).filter(function(s){ return s.id!=='zentrale'&&s.id!=='1070'&&s.id!=='kitchen'; });
+  var ord=ids.length?((await api('orders?order_date=gte.'+von+'&article_id=in.('+ids.join(',')+')&select=store_id,article_id,order_date,quantity,eingepackt&limit=5000').catch(function(){return [];}))||[]):[];
+  var nts=(await api('sweets_nachtraege?order_date=gte.'+von+'&select=*&order=created_at.asc&limit=500').catch(function(){return [];}))||[];
+  var byDay={};
+  ord.forEach(function(o){ var q=Number(o.quantity)||0; if(q<=0) return; var d=byDay[o.order_date]=byDay[o.order_date]||{}; var c=d[o.store_id]=d[o.store_id]||{q:0,p:0,n:0,items:[]}; c.q+=q; c.n++; if(o.eingepackt) c.p++; var a=arts.find(function(x){return x.id===o.article_id;}); c.items.push((a?a.name:'?')+' '+q); });
+  return {heute:heute, stores:stores, byDay:byDay, nts:nts};
+}
+function swStatusHtml(d){
+  var c=d.byDay[d.heute]||{}; var h='<div style="background:#fff;border:1px solid var(--border);border-radius:14px;padding:12px 14px;margin-bottom:12px;">'
+    +'<div style="font-size:13px;font-weight:700;margin-bottom:8px;">🍰 Sweets heute ('+new Date().toLocaleDateString('de-AT',{weekday:'long',day:'2-digit',month:'2-digit'})+')</div><div style="display:flex;flex-wrap:wrap;gap:6px;">';
+  var wk=[0,6].indexOf(new Date().getDay())>=0;
+  var nOk=0;
+  d.stores.forEach(function(s){ var x=c[s.id]; var nm=escAttr(STORE_SHORT[s.id]||s.name);
+    if(x){ nOk++; h+='<span data-no-translate style="background:#F0FDF4;border:1px solid #86EFAC;color:#166534;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:600;">✓ '+nm+' · '+x.q+' Stk'+(x.n&&x.p===x.n?' · eingepackt':'')+'</span>'; }
+    else h+='<span data-no-translate style="background:#FEF2F2;border:1px solid #FECACA;color:#B91C1C;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:600;">✗ '+nm+' · nichts bestellt</span>';
+  });
+  h+='</div><div style="font-size:11.5px;color:var(--muted);margin-top:8px;">'+(wk?'Am Wochenende gibt es keine Sweets-Bestellung.':(nOk===0?'Heute wurde noch nichts bestellt — ohne Bestellung bis 14:00 gibt es morgen keine Sweets-Lieferung.':'Bestellungen bis 14:00 Uhr → Lieferung '+new Date(swNextWeekday(d.heute)+'T12:00:00').toLocaleDateString('de-AT',{weekday:'long',day:'2-digit',month:'2-digit'})))+'</div></div>';
+  return h;
+}
+function swVerlaufHtml(d){
+  var days=[]; var dt=d.heute; for(var i=0;i<28;i++){ var x=new Date(dt+'T12:00:00'); if([0,6].indexOf(x.getDay())<0) days.push(dt); dt=dateMinusDays(dt,1); }
+  days=days.slice(0,15);
+  var h='<div style="background:#fff;border:1px solid var(--border);border-radius:14px;padding:12px 14px;"><div style="font-size:13px;font-weight:700;margin-bottom:4px;">Verlauf — wer hat bestellt, wann kam geliefert</div><div style="font-size:11px;color:var(--muted);margin-bottom:8px;">Zahl = Stück Sweets · „–“ = nichts bestellt · Tag antippen für Details</div>';
+  h+='<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr><th style="text-align:left;padding:5px 8px 5px 0;font-size:10px;text-transform:uppercase;color:var(--muted);">Bestellt am</th><th style="text-align:left;padding:5px 8px 5px 0;font-size:10px;text-transform:uppercase;color:var(--muted);">Lieferung</th>'
+    +d.stores.map(function(s){ return '<th data-no-translate style="text-align:center;padding:5px 4px;font-size:10px;text-transform:uppercase;color:var(--muted);">'+escAttr(STORE_SHORT[s.id]||s.name)+'</th>'; }).join('')+'</tr></thead><tbody>';
+  days.forEach(function(ds){
+    var c=d.byDay[ds]||{}; var any=d.stores.some(function(s){ return c[s.id]; });
+    var dl=new Date(ds+'T12:00:00').toLocaleDateString('de-AT',{weekday:'short',day:'2-digit',month:'2-digit'});
+    var lf=new Date(swNextWeekday(ds)+'T12:00:00').toLocaleDateString('de-AT',{weekday:'short',day:'2-digit',month:'2-digit'});
+    var nt=d.nts.filter(function(n){ return n.order_date===ds; });
+    h+='<tr onclick="var e=document.getElementById(\'swd-'+ds+'\');if(e)e.style.display=e.style.display===\'none\'?\'table-row\':\'none\';" style="cursor:pointer;border-top:0.5px solid var(--border);'+(ds===d.heute?'background:#FAFFF0;':'')+'"><td style="padding:7px 8px 7px 0;white-space:nowrap;font-weight:'+(ds===d.heute?'700':'500')+';">'+dl+(ds===d.heute?' · heute':'')+'</td><td style="padding:7px 8px 7px 0;white-space:nowrap;color:'+(any?'var(--text)':'#B91C1C')+';">'+(any?lf:'keine Lieferung')+'</td>'
+      +d.stores.map(function(s){ var x=c[s.id]; return '<td style="text-align:center;padding:7px 4px;font-weight:'+(x?'700':'400')+';color:'+(x?'#166534':'#B91C1C')+';">'+(x?x.q:'–')+'</td>'; }).join('')+'</tr>';
+    var det=d.stores.map(function(s){ var x=c[s.id]; return x?'<div data-no-translate><b>'+escAttr(STORE_SHORT[s.id]||s.name)+'</b>: '+x.items.map(escAttr).join(', ')+(x.n&&x.p===x.n?' · eingepackt ✓':'')+'</div>':''; }).join('')
+      +nt.map(function(n){ return '<div data-no-translate style="color:#C2410C;">Nachtrag '+escAttr(STORE_SHORT[n.store_id]||n.store_id||'')+': '+escAttr(n.text||n.beschreibung||n.notiz||'')+' ('+escAttr(n.status||'offen')+')</div>'; }).join('');
+    h+='<tr id="swd-'+ds+'" style="display:none;"><td colspan="'+(2+d.stores.length)+'" style="padding:2px 0 8px;font-size:11.5px;color:var(--sub);">'+(det||'Keine Bestellung an diesem Tag.')+'</td></tr>';
+  });
+  return h+'</tbody></table></div></div>';
+}
+async function renderSweetsOv(){
+  var el=document.getElementById('v-sweetsOv'); if(!el) return;
+  var d=await swLoad(28);
+  el.innerHTML='<div style="font-size:11px;color:var(--muted);margin-bottom:8px;">🍰 Sweets-Übersicht</div>'+swStatusHtml(d)+swVerlaufHtml(d);
+  try{ translateEl(el); }catch(e){}
+}
+async function swKarteInto(elId){ try{ var el=document.getElementById(elId); if(!el) return; var d=await swLoad(3); el.innerHTML=swStatusHtml(d)+'<div style="text-align:right;margin:-6px 2px 10px;"><a onclick="goTo(\'sweetsOv\')" style="font-size:12px;color:var(--green);cursor:pointer;font-weight:600;">Gesamtübersicht →</a></div>'; }catch(e){} }
+Object.assign(window,{renderSweetsOv,swKarteInto});
+
 async function renderSweets(){
   const el=document.getElementById('v-sweets');
   await ladeNachschubOffen();
