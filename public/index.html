@@ -1025,7 +1025,7 @@ const FAQ_ITEMS=[
   {q:'Ich habe noch Samosas von gestern und heute neue dazubekommen — welche zuerst verkaufen?', a:'Immer die älteren zuerst verkaufen (FIFO) — am besten sichtbar vorne hinstellen, damit sie zuerst weggehen.'},
   {q:'Ein Artikel ist gerade nicht lieferbar — wie melde ich das?', a:'Das trägt aktuell die Organisation ein (Tini/Transporter) — meldet euch kurz, wenn euch etwas auffällt, dann wird es in der App für alle Filialen sichtbar gemacht.'},
   {q:'Ich möchte die vorgeschlagene Forecast-Menge ändern — wie geht das?', a:'Zahl im Feld einfach überschreiben (wird orange markiert) und danach unten auf "Änderungen speichern" tippen — erst dann wird’s an die Küche übermittelt.'},
-  {q:'Beim Wareneingang liegt die Temperatur unter 65° — was jetzt?', a:'Sobald ein Wert unter 65° eingetragen wird, erscheint automatisch ein Pflichtfeld für die Maßnahme (z.B. nacherhitzt, Lieferant informiert) — bitte kurz ausfüllen.'},
+  {q:'Beim Wareneingang liegt die Temperatur unter 65° — was jetzt?', a:'Du kannst den Wert trotzdem eintragen und abschicken. Sobald er unter 65° liegt, erscheint ein Feld für die Maßnahme (z.B. nacherhitzt, Lieferant informiert). Bitte kurz ausfüllen. Die Organisation sieht alle Abweichungen in der Hygiene-Auswertung.'},
 ];
 const CONTACT_PERSONS=[
   {name:'Tini', responsible:'Dienstplan, App-Fragen, Notfälle · zu viel oder zu wenig Essen? Bis 12:45 Uhr melden · während der Arbeitszeit erreichbar', phone:'+436769188012'},
@@ -2043,7 +2043,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.478';
+const APP_VERSION='6.99.479';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -6018,6 +6018,7 @@ async function renderHome(){
     ${currentStore?.id==='zentrale'?`
     <div id="kf-braucht"></div>
     <div onclick="goTo('orgReport')" style="display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin:0 0 12px;cursor:pointer;"><span style="font-size:20px;">📊</span><div style="flex:1;"><div style="font-size:13px;font-weight:700;">Report</div><div style="font-size:11px;color:var(--muted);">Mengen und Feedback (Crew, Gäste)</div></div><span style="color:var(--muted);">→</span></div>
+    <div onclick="goTo('hygieneauswertung')" style="display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin:0 0 12px;cursor:pointer;"><span style="font-size:20px;">🌡️</span><div style="flex:1;"><div style="font-size:13px;font-weight:700;">Hygiene-Auswertung</div><div style="font-size:11px;color:var(--muted);">Temperatur-Abweichungen und Auswertung</div></div><span style="color:var(--muted);">→</span></div>
     <div class="kf-org-cols"><div class="kf-org-l">
     <div id="zm-org-host"></div>
     <div id="kf-news" class="card" style="padding:10px 14px;margin-bottom:12px;border:1.5px solid var(--border);">
@@ -9480,11 +9481,73 @@ async function toggleCl(templateId){
 // tabellarisch den jeweils aktuellsten eingetragenen Wert je Filiale, rot markiert nur wenn
 // außerhalb des Richtwerts (Kühlschrank klein=Speisen 4–6°C, groß=Getränke 7–10°C; Wareneingang
 // ≥65°C) — sonst ganz normal in Schwarz stehen gelassen, wie gewünscht.
+// ---- Hygiene-Auswertung: Abweichungen im Zeitraum (Wareneingang unter 65°, Kühlung außerhalb Richtwert) ----
+window._haDays=window._haDays||30;
+function haSetDays(d){ window._haDays=d; haRender(); }
+async function haRender(){
+  var el=document.getElementById('ha-auswertung'); if(!el) return;
+  var days=window._haDays||30;
+  var von=dateMinusDays(todayISO(),days);
+  el.innerHTML='<div style="padding:12px;color:var(--muted);font-size:13px;">Lädt…</div>';
+  var res=await Promise.all([
+    api('stores?select=id,name&order=id').catch(function(){return [];}),
+    api('wareneingang?datum=gte.'+von+'&select=store_id,datum,temperatur,temperaturen,massnahme&order=datum.desc&limit=1000').catch(function(){return [];}),
+    api('kuehleinrichtungen?datum=gte.'+von+'&select=store_id,datum,temp_klein,temp_gross,temp_vitrine&order=datum.desc&limit=1000').catch(function(){return [];})
+  ]);
+  var sn={}; (res[0]||[]).forEach(function(x){ sn[x.id]=x.name; });
+  var st={}; function S(id){ return st[id]||(st[id]={n:0,abw:0,ohne:0,min:null,kk:0,kn:0}); }
+  var list=[];
+  (res[1]||[]).forEach(function(w){
+    var o=S(w.store_id); o.n++;
+    var bad=false;
+    var t=w.temperaturen&&typeof w.temperaturen==='object'?Object.keys(w.temperaturen):[];
+    if(t.length){
+      t.forEach(function(d){ var v=Number(w.temperaturen[d]); if(isNaN(v)) return;
+        var ex=getDishTempException(d); var b=ex?v>ex.max:v<65;
+        if(b){ bad=true; list.push({datum:w.datum,store:w.store_id,dish:d,v:v,m:w.massnahme,ex:ex}); }
+        if(!ex && (o.min===null||v<o.min)) o.min=v; });
+    } else if(w.temperatur!=null){ var v2=Number(w.temperatur); if(v2<65){ bad=true; list.push({datum:w.datum,store:w.store_id,dish:'–',v:v2,m:w.massnahme}); } if(o.min===null||v2<o.min) o.min=v2; }
+    if(bad){ o.abw++; if(!w.massnahme) o.ohne++; }
+  });
+  (res[2]||[]).forEach(function(k){
+    var o=S(k.store_id);
+    if((k.temp_klein!=null&&(k.temp_klein<4||k.temp_klein>6))||(k.temp_vitrine!=null&&k.temp_vitrine>6)) o.kk++;
+    if(k.temp_gross!=null&&(k.temp_gross<7||k.temp_gross>10)) o.kn++;
+  });
+  var fm=function(d){ return new Date(d+'T00:00:00').toLocaleDateString('de-AT',{day:'2-digit',month:'2-digit'}); };
+  var tot=0,totAbw=0,totOhne=0; Object.keys(st).forEach(function(k){ tot+=st[k].n; totAbw+=st[k].abw; totOhne+=st[k].ohne; });
+  var h='<div class="section-lbl">📊 Auswertung Wareneingang und Kühlung</div>'
+    +'<div style="display:flex;gap:6px;margin-bottom:10px;">'+[7,30,90].map(function(d){ return '<button onclick="haSetDays('+d+')" class="cl-tab'+(days===d?' active':'')+'" style="flex:1;">'+d+' Tage</button>'; }).join('')+'</div>'
+    +'<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px;">'
+    +'<div class="card" style="padding:10px;text-align:center;"><div style="font-size:22px;font-weight:800;">'+tot+'</div><div style="font-size:11px;color:var(--muted);">Wareneingänge</div></div>'
+    +'<div class="card" style="padding:10px;text-align:center;"><div style="font-size:22px;font-weight:800;color:'+(totAbw?'#DC2626':'var(--green)')+';">'+totAbw+'</div><div style="font-size:11px;color:var(--muted);">mit Abweichung</div></div>'
+    +'<div class="card" style="padding:10px;text-align:center;"><div style="font-size:22px;font-weight:800;color:'+(totOhne?'#DC2626':'var(--green)')+';">'+totOhne+'</div><div style="font-size:11px;color:var(--muted);">ohne Maßnahme</div></div></div>';
+  h+='<div class="card" style="overflow-x:auto;"><table class="pack-table" style="width:100%;"><thead><tr><th style="text-align:left;">Filiale</th><th>Einträge</th><th>Abweichung</th><th>ohne Maßn.</th><th>Tiefster Wert</th><th>Kühlung auffällig</th></tr></thead><tbody>';
+  Object.keys(st).sort().forEach(function(id){ var o=st[id];
+    h+='<tr><td data-no-translate style="padding:8px 6px;font-size:12.5px;font-weight:500;">'+escAttr(sn[id]||id)+'</td><td style="text-align:center;">'+o.n+'</td>'
+      +'<td style="text-align:center;'+(o.abw?'color:#DC2626;font-weight:700;':'')+'">'+o.abw+(o.n?' ('+Math.round(o.abw/o.n*100)+' %)':'')+'</td>'
+      +'<td style="text-align:center;'+(o.ohne?'color:#DC2626;font-weight:700;':'')+'">'+o.ohne+'</td>'
+      +'<td style="text-align:center;">'+(o.min!==null?o.min+'°C':'–')+'</td>'
+      +'<td style="text-align:center;'+((o.kk+o.kn)?'color:#DC2626;font-weight:700;':'')+'">'+(o.kk+o.kn)+'</td></tr>'; });
+  if(!Object.keys(st).length) h+='<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:12px;">Keine Einträge im Zeitraum</td></tr>';
+  h+='</tbody></table></div>';
+  h+='<div class="section-lbl" style="margin-top:14px;">⚠️ Abweichungen im Detail ('+list.length+')</div>';
+  if(!list.length) h+='<div class="card" style="padding:12px;font-size:13px;color:var(--muted);">Keine Abweichungen im Zeitraum. ✓</div>';
+  else { h+='<div class="card" style="overflow-x:auto;"><table class="pack-table" style="width:100%;"><thead><tr><th style="text-align:left;">Datum</th><th style="text-align:left;">Filiale</th><th style="text-align:left;">Gericht</th><th>Temp.</th><th style="text-align:left;">Maßnahme</th></tr></thead><tbody>';
+    list.slice(0,60).forEach(function(r){
+      h+='<tr><td style="padding:7px 6px;font-size:12px;">'+fm(r.datum)+'</td><td data-no-translate style="font-size:12px;">'+escAttr(sn[r.store]||r.store)+'</td><td data-no-translate style="font-size:12px;">'+escAttr(r.dish)+'</td>'
+        +'<td style="text-align:center;color:#DC2626;font-weight:700;">'+r.v+'°C</td>'
+        +'<td data-no-translate style="font-size:12px;'+(r.m?'':'color:#DC2626;')+'">'+(r.m?escAttr(r.m):'⚠️ fehlt')+'</td></tr>'; });
+    h+='</tbody></table></div>'+(list.length>60?'<div style="font-size:11px;color:var(--muted);margin-top:4px;">Es werden die letzten 60 gezeigt.</div>':''); }
+  el.innerHTML=h;
+}
+Object.assign(window,{haRender,haSetDays});
 async function renderHygieneAuswertung(){
   const el=document.getElementById('v-hygieneauswertung');
   el.innerHTML='<div style="padding:1rem;text-align:center;color:var(--muted);">Wird geladen…</div>';
   let html=backToHomeHtml();
-  html+=pageHeaderHtml('🌡️','Hygiene-Auswertung','Aktuellste Werte je Filiale','#DC2626');
+  html+=pageHeaderHtml('🌡️','Hygiene-Auswertung','Abweichungen, Auswertung und aktuellste Werte','#DC2626');
+  html+='<div id="ha-auswertung" style="margin-bottom:16px;"></div>';
 
   const [stores, kuehlRows, weRows]=await Promise.all([
     api('stores?select=id,name&order=id').catch(()=>[]),
@@ -9539,6 +9602,7 @@ async function renderHygieneAuswertung(){
 
   el.innerHTML=html;
   translateEl(el);
+  haRender();
 }
 window.renderHygieneAuswertung=renderHygieneAuswertung;
 
@@ -16192,7 +16256,7 @@ async function renderDailyCheck(){
         }).join('');
       })()}
       <div id="wek-massnahme-wrap" style="display:${(tempDefault!=='' && tempDefault<65)?'block':'none'};margin-top:6px;">
-        <input id="wek-massnahme" type="text" placeholder="Maßnahme bei Abweichung (Pflicht)" value="${wek?.massnahme||''}" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;box-sizing:border-box;">
+        <input id="wek-massnahme" type="text" placeholder="Maßnahme bei Abweichung (empfohlen, z.B. nacherhitzt)" value="${wek?.massnahme||''}" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;box-sizing:border-box;">
       </div>
     </div>
 
@@ -16440,8 +16504,10 @@ async function saveDailyCheckAll(){
   if(anyInvalid || minTemp===null){ showToast('Bitte bei jedem Gericht eine Temperatur eintragen'); return; }
   const massnahmeEl=document.getElementById('wek-massnahme');
   const massnahme=massnahmeEl?massnahmeEl.value.trim():'';
-  if(minTemp<65 && !massnahme){ showToast('Bitte Maßnahme bei Temperatur unter 65° eintragen'); return; }
-  if(exceptionBreaches.length && !massnahme){ showToast('Zu warm für: '+exceptionBreaches.join(', ')+' — bitte Maßnahme eintragen'); return; }
+  // 10.12.26 (Wunsch Gurl): Abweichungen (unter 65°, bzw. zu warm bei kalten Gerichten) blockieren das Speichern NICHT mehr.
+  // Die Maßnahme ist empfohlen; Abweichungen ohne Maßnahme erscheinen in der Hygiene-Auswertung der Organisation.
+  const _abw=(minTemp!==null&&minTemp<65)||exceptionBreaches.length>0;
+  if(_abw && !massnahme) showToast('⚠️ Abweichung gespeichert. Maßnahme fehlt noch, bitte bei Gelegenheit ergänzen.');
   const klein=parseFloat(String(document.getElementById('kuehl-klein')?.value).replace(',','.'));
   const gross=parseFloat(String(document.getElementById('kuehl-gross')?.value).replace(',','.'));
   if(isNaN(klein)||isNaN(gross)){ showToast('Bitte beide Kühltemperaturen eintragen'); return; }
