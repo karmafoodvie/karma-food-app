@@ -2043,7 +2043,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.481';
+const APP_VERSION='6.99.482';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -11063,22 +11063,36 @@ window._skN=window._skN||4;
 async function loadSkMenuCount(){ try{ const r=await api('schrankerl_menu?select=woche'); const m=Math.max(0,...(r||[]).map(x=>x.woche||0)); if(m>=1) window._skN=m; }catch(e){} 
   // Wochenplan aus dem Sheet (Tab Schrankerl: MENÜ n = Datum): hat Vorrang vor der Rotation
   try{ const pl=await api('schrankerl_wochenplan?select=montag,menue'); window._skPlan={}; (pl||[]).forEach(x=>{ window._skPlan[x.montag]=x.menue; }); }catch(e){} }
+function skMontagIso(dateStr){
+  const d=new Date((dateStr||todayISO())+'T00:00:00'); d.setDate(d.getDate()+(d.getDay()===0?-6:1-d.getDay()));
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+async function skPlanSetzen(dateStr,n){
+  const m=skMontagIso(dateStr);
+  if(!await kfConfirm('Menü '+n+' für die Woche ab '+m.split('-').reverse().join('.')+' festlegen?\nSonst gilt die Schrankerl-Bestellung als Quelle.')) return;
+  try{
+    await api('schrankerl_wochenplan?montag=eq.'+m,{method:'DELETE'});
+    await api('schrankerl_wochenplan',{method:'POST',body:JSON.stringify([{montag:m,menue:n}])});
+    window._skPlan=window._skPlan||{}; window._skPlan[m]=n; showToast('✔ Menü '+n+' gesetzt'); renderKitchen();
+  }catch(e){ showToast('Speichern fehlgeschlagen',true); }
+}
+function skKeinMenueHtml(lieferdatum){
+  var h='<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:#FEF3C7;color:#92400E;font-size:11.5px;line-height:1.45;">';
+  h+='Für diese Woche liegt noch keine Schrankerl-Bestellung vor. Sobald sie da ist, wird das Menü von ihr abgeleitet. Bei Bedarf hier von Hand festlegen:';
+  h+='<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">';
+  for(var n=1;n<=(window._skN||4);n++){
+    h+='<button onclick="skPlanSetzen(&quot;'+lieferdatum+'&quot;,'+n+')" style="padding:6px 12px;border-radius:8px;border:1.5px solid #C1542C;background:#fff;color:#C1542C;font-weight:600;font-size:12px;cursor:pointer;">Menü '+n+'</button>';
+  }
+  return h+'</div></div>';
+}
 function getSchrankerlWoche(dateStr){
-  const ref=new Date('2026-10-05T00:00:00');
   const d=new Date((dateStr||todayISO())+'T00:00:00');
   const day=d.getDay(); // 0=So,1=Mo,...
   const mondayOffset=(day===0?-6:1-day);
   d.setDate(d.getDate()+mondayOffset);
   const mIso=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
   if(window._skPlan && window._skPlan[mIso]) return window._skPlan[mIso];
-  const diffDays=Math.round((d-ref)/86400000);
-  const weeksSince=Math.floor(diffDays/7);
-  const N=window._skN||4;
-  if(N===5){ // Reihenfolge laut Sheet (29.10.26): 26.10 Menü 5, 02.11 Menü 1, 09.11 Menü 2, 16.11 Menü 3, 23.11 Menü 4, dann wieder von vorn
-    const w5=Math.round((d-new Date('2026-10-26T00:00:00'))/86400000/7);
-    return [5,1,2,3,4][((w5%5)+5)%5];
-  }
-  return ((weeksSince%N)+N)%N + 1;
+  return 0; // kein Eintrag im Wochenplan = noch keine Bestellung (keine Rotation mehr, 11.12.26)
 }
 function getNextFriday(){
   const d=new Date();
@@ -11146,8 +11160,8 @@ async function renderSchrankerlTab(){
       <div style="text-align:center;font-size:11px;color:var(--muted);">${_off===0?'Diese Produktion':'Vorschau +'+_off+' Woche'+(_off>1?'n':'')}${_off>0?' · <a href="#" onclick="window._skOff=0;renderKitchen();return false;" style="color:#C1542C;">zurück zu aktuell</a>':''}</div>
       <button onclick="window._skOff=(window._skOff||0)+1;renderKitchen()" ${_off>=12?'disabled':''} style="padding:6px 12px;border:1px solid var(--border);border-radius:8px;background:transparent;font-size:13px;cursor:pointer;">›</button>
     </div>
-    <div style="font-size:12px;font-weight:700;color:#C1542C;">🥡 Schrankerl-Produktion — Menü ${woche}</div>
-    <div style="font-size:11px;color:var(--muted);margin-top:1px;">Produktion: <b>${dateLabel}</b> · Lieferung ${ftFmt(_sun)} · im Verkauf ab ${ftFmt(_mon)} (Schrankerl-Bestellung KW ${_kw})</div>
+    <div style="font-size:12px;font-weight:700;color:#C1542C;">🥡 Schrankerl-Produktion — ${woche?'Menü '+woche:'noch keine Bestellung'}</div>
+    <div style="font-size:11px;color:var(--muted);margin-top:1px;">Produktion: <b>${dateLabel}</b> · Lieferung ${ftFmt(_sun)} · im Verkauf ab ${ftFmt(_mon)} (Schrankerl-Bestellung KW ${_kw})</div>${woche?'':skKeinMenueHtml(lieferdatum)}
   </div>`;
 
   // 04.12.26 (Wunsch Gurl): zwei Tabs oben — "Bestellte Menge" und "Feedback Monat" (+ Upload-Symbol); Punkt = neuer Report noch nicht gelesen
