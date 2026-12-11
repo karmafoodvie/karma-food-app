@@ -2043,7 +2043,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.480';
+const APP_VERSION='6.99.481';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -11060,13 +11060,17 @@ window.deleteZutatenMaster=deleteZutatenMaster;
 // Referenz (korrigiert 06.10.26, Tini): Montag 05.10.26 = Schrankerl-Woche 1 (Massaman) — durchgehender 4-Wochen-Zyklus danach.
 // Anzahl laufender Schrankerl-Menüs: aus schrankerl_menu (höchste Menü-Nr.), bisher 4. Weitere Menüs kommen laufend dazu.
 window._skN=window._skN||4;
-async function loadSkMenuCount(){ try{ const r=await api('schrankerl_menu?select=woche'); const m=Math.max(0,...(r||[]).map(x=>x.woche||0)); if(m>=1) window._skN=m; }catch(e){} }
+async function loadSkMenuCount(){ try{ const r=await api('schrankerl_menu?select=woche'); const m=Math.max(0,...(r||[]).map(x=>x.woche||0)); if(m>=1) window._skN=m; }catch(e){} 
+  // Wochenplan aus dem Sheet (Tab Schrankerl: MENÜ n = Datum): hat Vorrang vor der Rotation
+  try{ const pl=await api('schrankerl_wochenplan?select=montag,menue'); window._skPlan={}; (pl||[]).forEach(x=>{ window._skPlan[x.montag]=x.menue; }); }catch(e){} }
 function getSchrankerlWoche(dateStr){
   const ref=new Date('2026-10-05T00:00:00');
   const d=new Date((dateStr||todayISO())+'T00:00:00');
   const day=d.getDay(); // 0=So,1=Mo,...
   const mondayOffset=(day===0?-6:1-day);
   d.setDate(d.getDate()+mondayOffset);
+  const mIso=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  if(window._skPlan && window._skPlan[mIso]) return window._skPlan[mIso];
   const diffDays=Math.round((d-ref)/86400000);
   const weeksSince=Math.floor(diffDays/7);
   const N=window._skN||4;
