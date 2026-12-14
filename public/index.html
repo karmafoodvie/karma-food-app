@@ -108,6 +108,14 @@ summary::marker{content:'';}
 .item-name{flex:1;font-size:14px;}
 .item-unit{font-size:11px;color:var(--muted);}
 .ist-step{display:inline-flex;align-items:center;gap:4px;}
+/* Shop Produkte: 2-Spalten-Kacheln */
+.kc-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;}
+.kc-card{background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:0;}
+.kc-card-head{display:flex;align-items:center;gap:8px;min-width:0;}
+.kc-card-head img{width:34px;height:34px;border-radius:6px;object-fit:cover;flex-shrink:0;}
+.kc-card-name{font-size:12px;font-weight:600;line-height:1.25;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;}
+.kc-ist{width:100% !important;box-sizing:border-box;text-align:center;font-size:18px !important;font-weight:700;padding:9px 4px !important;border:1.5px solid var(--border);border-radius:8px;}
+.kc-card-foot{display:flex;justify-content:space-between;gap:4px;font-size:11px;}
 .ist-step button{width:30px;height:34px;border-radius:8px;border:1px solid var(--border);background:#fff;font-size:18px;line-height:1;cursor:pointer;padding:0;flex-shrink:0;}
 .ist-step button:active{background:var(--green-light);}
 .ist-step input{width:64px !important;font-size:17px !important;padding:9px 4px !important;}
@@ -2043,7 +2051,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.489';
+const APP_VERSION='6.99.490';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -6637,8 +6645,8 @@ async function renderKCOrderTab(el, tabHtml){
   (istData||[]).forEach(d=>istMap[d.article_id]=d);
   const isOrg=currentStore?.id==='zentrale';
 
-  html+=`<div class="card"><div style="overflow-x:auto;"><table class="pack-table">
-    <thead><tr><th style="text-align:left;">Artikel</th><th>IST</th><th>SOLL</th><th>Bestellung</th><th>Lieferbar</th></tr></thead><tbody>`;
+  // 2-Spalten-Kacheln statt Tabelle (Wunsch Tini 14.12.26): kompakter und übersichtlicher am Handy
+  html+='<div class="kc-grid">';
   kcItems.forEach(a=>{
     const rec=istMap[a.id];
     const ist=rec?.ist_bestand ?? '';
@@ -6647,19 +6655,17 @@ async function renderKCOrderTab(el, tabHtml){
     const updatedToday=rec?.updated_date===today;
     const updatedLabel=rec?.updated_date ? new Date(rec.updated_date).toLocaleDateString('de-AT',{day:'2-digit',month:'2-digit'}) : '';
     const verfuegbar=a.verfuegbar!==false;
-    html+=`<tr${(!isOrg && !verfuegbar)?' style="opacity:0.4;"':''}>
-      <td style="font-size:12px;"><div style="display:flex;align-items:center;gap:8px;">${a.image_url?`<img loading="lazy" decoding="async" src="${a.image_url}" alt="" onerror="this.remove()" style="width:32px;height:32px;border-radius:6px;object-fit:cover;flex-shrink:0;">`:''}<span>${a.name}</span></div></td>
-      <td>
-        <div class="ist-step"><input type="number" inputmode="numeric" min="0" value="${ist}" onfocus="this.select()" oninput="debounceFieldSave(this,()=>updateIstBestandStore(${a.id}, this.value, this),1200)" onchange="updateIstBestandStore(${a.id}, this.value, this)" style="text-align:center;border:1.5px solid ${updatedToday?'#22C55E':'var(--border)'};border-radius:8px;background:${updatedToday?'#F0FDF4':'#fff'};"></div>
-        ${updatedLabel?`<div style="font-size:9px;color:${updatedToday?'#22C55E':'var(--muted)'};margin-top:2px;">${updatedLabel}</div>`:''}
-      </td>
-      <td style="color:var(--muted);">${soll}</td>
-      <td style="font-weight:600;color:${bestellung===null?'var(--muted)':bestellung<0?'#A32D2D':bestellung>0?'#3B6D11':'var(--muted)'};">${bestellung===null?'·':bestellung}</td>
-      <td>${isOrg?`<button onclick="toggleArticleVerfuegbar(${a.id},${verfuegbar})" style="background:${verfuegbar?'var(--green-light)':'#FEE2E2'};color:${verfuegbar?'var(--green)':'#DC2626'};border:none;border-radius:6px;padding:5px 8px;font-size:11px;cursor:pointer;white-space:nowrap;">${verfuegbar?'✅':'❌'}</button>`:(verfuegbar?'<span class="badge badge-ok">ja</span>':`<span class="badge badge-warn" title="${a.verfuegbar_hinweis||'aktuell nicht verfügbar'}">nein</span>`)}</td>
-    </tr>
-    ${!isOrg && !verfuegbar?`<tr><td colspan="5" style="font-size:10px;color:#DC2626;padding-top:0;">↳ ${verfuegbarLabel(a)}</td></tr>`:''}`;
+    const bestColor=bestellung===null?'var(--muted)':bestellung<0?'#A32D2D':bestellung>0?'#3B6D11':'var(--muted)';
+    html+=`<div class="kc-card" data-soll="${soll}"${(!isOrg && !verfuegbar)?' style="opacity:0.45;"':''}>
+      <div class="kc-card-head">${a.image_url?`<img loading="lazy" decoding="async" src="${a.image_url}" alt="" onerror="this.remove()">`:''}<span class="kc-card-name">${a.name}</span></div>
+      <input class="kc-ist" type="number" inputmode="numeric" min="0" placeholder="IST" value="${ist}" onfocus="this.select()" oninput="debounceFieldSave(this,()=>updateIstBestandStore(${a.id}, this.value, this),1200)" onchange="updateIstBestandStore(${a.id}, this.value, this)" style="border-color:${updatedToday?'#22C55E':'var(--border)'};background:${updatedToday?'#F0FDF4':'#fff'};">
+      <div class="kc-card-foot"><span style="color:var(--muted);">SOLL ${soll}</span><span class="kc-best" style="font-weight:700;color:${bestColor};">Bestellung: ${bestellung===null?'·':bestellung}</span></div>
+      ${updatedLabel?`<div style="font-size:9px;color:${updatedToday?'#22C55E':'var(--muted)'};">zuletzt ${updatedLabel}</div>`:''}
+      ${isOrg?`<button onclick="toggleArticleVerfuegbar(${a.id},${verfuegbar})" style="margin-top:6px;background:${verfuegbar?'var(--green-light)':'#FEE2E2'};color:${verfuegbar?'var(--green)':'#DC2626'};border:none;border-radius:6px;padding:5px 8px;font-size:11px;cursor:pointer;white-space:nowrap;">${verfuegbar?'✅ lieferbar':'❌ nicht lieferbar'}</button>`:''}
+      ${!isOrg && !verfuegbar?`<div style="font-size:10px;color:#DC2626;margin-top:4px;">↳ ${verfuegbarLabel(a)}</div>`:''}
+    </div>`;
   });
-  html+='</tbody></table></div></div>';
+  html+='</div>';
   html+=`<div style="font-size:11px;color:var(--muted);padding:4px 2px;">Negative Bestellung = Überbestand. Grün hinterlegtes Feld = heute aktualisiert (Datum darunter = letzte Eingabe).</div>`;
 
   const todaySpec=await api(`special_orders?store_id=eq.${currentStore.id}&order_date=eq.${today}&select=antwort&limit=1`).catch(()=>[]);
@@ -6701,6 +6707,15 @@ window.submitKCNote=submitKCNote;
 function istInPlace(el,v){
   try{
     if(!el) return false;
+    const kcard=el.closest('.kc-card');
+    if(kcard){
+      const soll=parseFloat(kcard.dataset.soll)||0;
+      const best=(v===null||isNaN(v))?null:soll-v;
+      const b=kcard.querySelector('.kc-best');
+      if(b){ b.textContent='Bestellung: '+(best===null?'·':(Math.round(best*100)/100)); b.style.color=best===null?'var(--muted)':best<0?'#A32D2D':best>0?'#3B6D11':'var(--muted)'; }
+      el.style.borderColor='#22C55E'; el.style.background='#F0FDF4';
+      return true;
+    }
     const tr=el.closest('tr'); if(!tr) return false;
     const tds=tr.querySelectorAll('td'); const soll=parseFloat(tds[2]?.textContent)||0;
     const b=tds[3]; if(b){ const best=(v===null||isNaN(v))?null:soll-v;
