@@ -2043,7 +2043,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.484';
+const APP_VERSION='6.99.489';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -6675,16 +6675,22 @@ async function renderKCOrderTab(el, tabHtml){
   el.innerHTML=html;
   translateEl(el);
 }
-async function submitKCNote(){
+// Schreibt die Shop-Produkte-Abgabe (kc_submissions + optionale Anmerkung) — ohne Navigation.
+// Wird vom Button "Shop Produkte abschicken" und vom "Weiter" im geführten Schicht-Abschluss genutzt.
+async function kcSubmitCore(){
   const today=todayISO();
   const note=document.getElementById('special-note-kc')?.value?.trim()||'';
+  await api(`kc_submissions?store_id=eq.${currentStore.id}&order_date=eq.${today}`,{method:'DELETE'});
+  await api('kc_submissions',{method:'POST',body:JSON.stringify([{store_id:currentStore.id,order_date:today}])});
+  if(note){
+    await api(`special_orders?store_id=eq.${currentStore.id}&order_date=eq.${today}`,{method:'DELETE'});
+    await api('special_orders',{method:'POST',body:JSON.stringify([{store_id:currentStore.id,note,order_date:today}])});
+  }
+}
+window.kcSubmitCore=kcSubmitCore;
+async function submitKCNote(){
   try{
-    await api(`kc_submissions?store_id=eq.${currentStore.id}&order_date=eq.${today}`,{method:'DELETE'});
-    await api('kc_submissions',{method:'POST',body:JSON.stringify([{store_id:currentStore.id,order_date:today}])});
-    if(note){
-      await api(`special_orders?store_id=eq.${currentStore.id}&order_date=eq.${today}`,{method:'DELETE'});
-      await api('special_orders',{method:'POST',body:JSON.stringify([{store_id:currentStore.id,note,order_date:today}])});
-    }
+    await kcSubmitCore();
     showToast('✓ Shop Produkte gespeichert!');
     if(schichtendeReturnFlag){ schichtendeContinue(); } else { goTo('home'); }
   }catch(e){console.error(e);showToast('Fehler — bitte nochmal versuchen');}
@@ -16142,6 +16148,11 @@ async function schichtendeNextClick(){
     const dirty=[...document.querySelectorAll('#forecast-table-wrap input[data-dish]')].some(i=>i.value!==i.dataset.original);
     if(dirty && !(await kfConfirm('Du hast Änderungen noch nicht gespeichert. Trotzdem weiter?'))) return;
   }
+  // Shop Produkte: "Weiter" schickt die Abgabe auch wirklich ab (vorher nur als erledigt gemerkt, ohne Eintrag in kc_submissions)
+  if(schichtendeWizard && schichtendeWizard.ids[schichtendeWizard.i]==='kc' && currentView==='order' && activeOrderTab==='kc'){
+    try{ await kcSubmitCore(); showToast('✓ Shop Produkte abgeschickt'); }
+    catch(e){ console.error(e); showToast('Shop Produkte konnten nicht abgeschickt werden — bitte nochmal versuchen',true); return; }
+  }
   if(schichtendeWizard){ const sid=schichtendeWizard.ids[schichtendeWizard.i]; if(sid) seMarkieren(sid); }
   schichtendeContinue();
 }
@@ -17879,7 +17890,7 @@ async function renderSchichtende(){
     ...(tiefenDue?[{id:'tiefenreinigung', label:'Monatliche Tiefenreinigung', sub:'Alle Punkte abhaken', done:false, soft:true, link:null, group:'kueche'}]:[]),
     {id:'sweets', label:'Sweets bestellt', sub:'Lieferung am '+sweetsLieferDatum().kurz, done:sweetsDone||_man.has('sweets'), link:'order', orderTab:'sweets', group:'bestellungen'},
     {id:'transporter', label:'Transporter bestellt', sub:'Verpackungen, Reinigung, Food & Drinks', done:transporterDone||_man.has('transporter'), link:'order', orderTab:'transporter', group:'bestellungen'},
-    ...(isKCDaySchichtende?[{id:'kc', label:'Shop Produkte ausgefüllt', sub:'IST-Bestände der Shop-Produkte', done:kcDone||_man.has('kc'), link:'order', orderTab:'kc', group:'bestellungen'}]:[]),
+    ...(currentStore?.id!=='kitchen'?[{id:'kc', label:'Shop Produkte ausgefüllt', sub:isKCDaySchichtende?'IST-Bestände der Shop-Produkte':'Nur bei Bedarf — Bestellung ist Di & Do', done:kcDone||_man.has('kc'), link:'order', orderTab:'kc', group:'bestellungen', optional:!isKCDaySchichtende}]:[]),
     {id:'uebergabe', label:'Übergabe-Notiz', sub:'Hinweise für die nächste Schicht', done:(uebergabeToday||[]).length>0 && (uebergabeToday[0]?.notiz?.trim()?.length>0), link:null, group:'sonstiges', optional:true},
     {id:'abschluss', label:'Abschluss-Checkliste', sub:`${clDoneCount} von ${clTotal} Punkten — optionale Hilfe`, done:clDoneCount===clTotal && clTotal>0, link:'check', group:'sonstiges', optional:true}
   ];
@@ -18042,7 +18053,7 @@ async function renderSchichtende(){
         </div>`;
         return;
       }
-      const linkFn=m.link?`goTo('${m.link}')`:null;
+      const linkFn=m.orderTab?`goToReminder('order','${m.orderTab}')`:m.link?`goTo('${m.link}')`:null;
       html+=`<div onclick="${linkFn}" style="display:flex;align-items:center;gap:10px;padding:10px 12px;border:0.5px dashed var(--border);border-radius:10px;cursor:pointer;opacity:0.75;">
         <span style="font-size:16px;">${m.emoji}</span>
         <div style="flex:1;">
