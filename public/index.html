@@ -2043,7 +2043,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.481';
+const APP_VERSION='6.99.483';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -10636,6 +10636,7 @@ async function renderManagement(){
   const [_kzOpen,_kzPark]=await Promise.all([kzOpenItemsHtml().catch(()=>''),kzParkplatzHtml().catch(()=>'')]);
   el.innerHTML=`
     ${pageHeaderHtml('🗂️','Kontrollzentrale','Nichts vergessen: offen · Routine · Parkplatz','#2B3A67')}
+    <button type="button" onclick="orgQuickMsgOpen()" style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;margin:0 0 12px;border:none;border-radius:12px;background:#E94E1B;color:#fff;font:800 15px inherit;font-family:inherit;cursor:pointer;">✉️ Nachricht an Stores</button>
     ${_kzOpen}
     <div id="kz-routine">${kzRoutineHtml()}</div>
     <div id="kz-park">${_kzPark}</div>
@@ -13873,6 +13874,43 @@ async function sendBroadcast(){
   }catch(e){console.error(e);showToast('Fehler beim Senden');}
 }
 window.sendBroadcast=sendBroadcast;
+
+// 14.12.26 (Wunsch Tini): Schnell-Nachricht direkt in der Kontrollzentrale. Nutzt dieselbe Tabelle wie
+// "Nachricht an Stores" (org_broadcasts), antwort_typ 'nachricht' = reine Info; die Stores können sie mit "✓ Erledigt" wegklicken.
+function orgQuickMsgOpen(){
+  var old=document.getElementById('oqm-ov'); if(old) old.remove();
+  var ov=document.createElement('div'); ov.id='oqm-ov';
+  ov.style.cssText='position:fixed;inset:0;z-index:99998;background:rgba(3,39,43,.45);display:flex;align-items:flex-end;justify-content:center;';
+  var opts='<option value="">📢 Alle Filialen</option><option value="team">👥 Team (Küche)</option><option value="transporter">🚚 Transporter</option>'
+    +'<option value="1020">Ausstellungsstraße</option><option value="3400">Stadtplatz</option><option value="boerse">Börse</option><option value="lb">Laurenzerberg</option>';
+  ov.innerHTML='<div style="background:#fff;border-radius:16px 16px 0 0;width:100%;max-width:520px;padding:16px 16px 20px;box-sizing:border-box;font-family:inherit;">'
+    +'<div style="display:flex;align-items:center;margin-bottom:10px;"><div style="flex:1;font-weight:800;font-size:16px;">✉️ Nachricht an Stores</div><button type="button" onclick="orgQuickMsgClose()" aria-label="Schließen" style="border:none;background:none;font-size:20px;cursor:pointer;min-width:44px;min-height:44px;">✕</button></div>'
+    +'<select id="oqm-target" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;margin-bottom:10px;box-sizing:border-box;font-size:14px;">'+opts+'</select>'
+    +'<textarea id="oqm-text" placeholder="Nachricht …" style="width:100%;min-height:90px;padding:10px;border:1px solid var(--border);border-radius:8px;font-family:inherit;font-size:14px;box-sizing:border-box;resize:vertical;"></textarea>'
+    +'<div style="font-size:11.5px;color:var(--muted);margin:8px 0 4px;">Auf der Startseite zeigen bis (leer = 14 Tage):</div>'
+    +'<input type="date" id="oqm-until" min="'+todayISO()+'" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;box-sizing:border-box;margin-bottom:10px;">'
+    +'<div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;">Die Stores sehen die Nachricht beim Öffnen und können sie mit „✓ Erledigt“ wegklicken. Mit Foto oder Antwort-Optionen: „Alle Bereiche → Nachricht an Stores“.</div>'
+    +'<button type="button" id="oqm-send" onclick="orgQuickMsgSend()" style="width:100%;min-height:48px;border:none;border-radius:10px;background:#03272B;color:#fff;font:700 15px inherit;font-family:inherit;cursor:pointer;">Senden</button>'
+    +'</div>';
+  ov.addEventListener('click',function(e){ if(e.target===ov) orgQuickMsgClose(); });
+  document.body.appendChild(ov);
+  try{ document.getElementById('oqm-text').focus(); }catch(e){}
+}
+function orgQuickMsgClose(){ var o=document.getElementById('oqm-ov'); if(o) o.remove(); }
+async function orgQuickMsgSend(){
+  var msg=(document.getElementById('oqm-text').value||'').trim();
+  if(!msg){ showToast('Bitte Nachricht eingeben',true); return; }
+  var raw=document.getElementById('oqm-target').value||null;
+  var target=raw==='team'?'kitchen':raw;
+  var until=document.getElementById('oqm-until').value||null;
+  var btn=document.getElementById('oqm-send'); if(btn){ btn.disabled=true; btn.textContent='Sende …'; }
+  try{
+    await api('org_broadcasts',{method:'POST',body:JSON.stringify([{message:msg,target_store_id:target,created_by:(currentStore&&currentStore.name)||'Organisation',show_until:until,antwort_typ:'nachricht',photo_url:null}])});
+    showToast('✔ Nachricht gesendet');
+    orgQuickMsgClose();
+  }catch(e){ console.error(e); showToast('Fehler beim Senden',true); if(btn){ btn.disabled=false; btn.textContent='Senden'; } }
+}
+window.orgQuickMsgOpen=orgQuickMsgOpen; window.orgQuickMsgClose=orgQuickMsgClose; window.orgQuickMsgSend=orgQuickMsgSend;
 
 async function loadBroadcastHistory(storeList){
   const wrap=document.getElementById('bc-history');
