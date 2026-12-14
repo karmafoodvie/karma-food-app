@@ -454,8 +454,9 @@ button:disabled{cursor:not-allowed;}
 .ka-tabs button{min-height:48px;border-radius:10px;border:1px solid var(--border);background:var(--surface-1,#f5f5f3);font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;font-family:inherit;color:#1a1a18}
 .ka-tabs button.on{background:var(--green);border-color:var(--green);color:#fff}
 .ka-side .ka-mn{max-height:60vh}.ka-side .ka-obx{max-height:60vh}
-body.kf-wide .ka-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"left menu" "left orders";grid-template-rows:auto 1fr;gap:12px;align-items:stretch}
+body.kf-wide .ka-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"left menu" "orders menu";grid-template-rows:auto 1fr;gap:12px;align-items:start}
 body.kf-wide .ka-left{padding-bottom:0}
+.nav-btn.kf-neworder{box-shadow:0 0 0 2px #fff,0 0 0 5px #16A34A;border-radius:12px}
 body.kf-wide .ka-tabs{display:none}
 body.kf-wide .ka-pane{display:block;border-radius:12px;box-shadow:none}
 body.kf-wide .ka-side{display:contents}
@@ -2043,7 +2044,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.484';
+const APP_VERSION='6.99.486';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -20852,6 +20853,7 @@ async function kdSgGlobal(){
     const gep=await api(`stadtgemeinde_gepackt?datum=eq.${heute}&select=bestellung_id`).catch(()=>[]);
     const done=new Set((gep||[]).map(g=>Number(g.bestellung_id)));
     const offen=rows.filter(r=>!done.has(Number(r.id)));
+    if(!document.getElementById('ka-root')) kaNavFlag(offen.length>0 && !kaNachLieferschluss());
     const sum=rows.reduce((a,r)=>a+Number(r.summe),0), min=Number(d.min_heute||0), ok=sum>=min, final=!!d.final;
     if(!offen.length || (!ok && final)){
       el.innerHTML = (!ok && final && rows.length && offen.length)
@@ -24444,8 +24446,21 @@ function kaViewAbschluss(){
     +'<div class="ka-next"><button class="ka-btn" onclick="kaGo(3)">← Zurück</button><button class="ka-btn pri" '+(ok?'':'disabled')+' onclick="showToast(\'Schicht beendet. Danke! 🙌\')">Schicht beenden ✓</button></div>'
     +(n===KA_ENDE.length&&!kaZahlenOk()?'<div class="ka-note">Bitte zuerst bei „Zahlen“ alles eintragen.</div>':'')+'</div>';
 }
+// 14.12.26 (Wunsch Tini): Bestellungen stehen unter den Schritten und verschwinden, sobald alles versandt ist.
+// Heutige Bestellungen spätestens ab 12:30 (Lieferschluss) ausblenden, falls "Versandt" vergessen wurde.
+function kaNachLieferschluss(){
+  try{ var t=new Date().toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Europe/Vienna'}).split(':'); return (parseInt(t[0],10)*60+parseInt(t[1],10))>=750; }catch(e){ return false; }
+}
+function kaVisibleOrders(){
+  var d=KA.d; if(!d) return [];
+  var late=kaNachLieferschluss();
+  return (d.orders||[]).filter(function(o){ return !(late && o.datum===d.heute); });
+}
+// Kassa-Knopf unten grün umrahmen, solange eine Bestellung noch nicht gepackt ist
+function kaNavFlag(on){ try{ var b=document.getElementById('nav-org-sweets'); if(b) b.classList.toggle('kf-neworder',!!on); }catch(e){} }
 function kaOrdersHtml(){
-  const d=KA.d, rows=d.orders||[];
+  const d=KA.d, rows=kaVisibleOrders();
+  if(!rows.length) return '';
   const body=rows.length?rows.map(o=>{
     const r=o.r, items=(r.items||[]).filter(i=>i.anzahl>0);
     const tag=o.datum===d.heute?'':' · für morgen';
@@ -24470,8 +24485,11 @@ function kaRender(){
 function kaTabs(){
   const sd=document.getElementById('ka-side'), t=document.getElementById('ka-tabs'); if(!sd||!t) return;
   if(KA.sheet) sd.setAttribute('data-sheet',KA.sheet); else sd.removeAttribute('data-sheet');
-  const n=(KA.d.orders||[]).length;
-  t.innerHTML='<button class="'+(KA.sheet==='menu'?'on':'')+'" onclick="kaSheet(\'menu\')">🍽️ Menü heute</button><button class="'+(KA.sheet==='orders'?'on':'')+'" onclick="kaSheet(\'orders\')">📥 Bestellungen <span class="ka-badge'+(n?'':' zero')+'">'+n+'</span></button>';
+  const n=kaVisibleOrders().length; if(!n&&KA.sheet==='orders'){ KA.sheet=null; sd.removeAttribute('data-sheet'); }
+  t.style.gridTemplateColumns=n?'':'1fr';
+  t.innerHTML='<button class="'+(KA.sheet==='menu'?'on':'')+'" onclick="kaSheet(\'menu\')">🍽️ Menü heute</button>'+(n?'<button class="'+(KA.sheet==='orders'?'on':'')+'" onclick="kaSheet(\'orders\')">📥 Bestellungen <span class="ka-badge">'+n+'</span></button>':'');
+  const po=document.getElementById('ka-orders'); if(po) po.style.display=n?'':'none';
+  kaNavFlag(kaVisibleOrders().some(function(o){ return !o.gepackt; }));
   const nav=document.getElementById('bottomnav'); if(nav&&nav.offsetHeight) document.documentElement.style.setProperty('--ka-nav',nav.offsetHeight+'px');
 }
 function kaSheet(k){ KA.sheet=(KA.sheet===k)?null:k; kaTabs(); }
