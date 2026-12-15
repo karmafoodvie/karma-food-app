@@ -6500,6 +6500,7 @@ function renderOrder(){
 
   const tab=ORDER_TABS[activeOrderTab];
   html+=notstandButtonHtml();
+  if(activeOrderTab==='transporter') html+=`<div style="background:#FFF7ED;border:1.5px solid #FDBA74;border-radius:12px;padding:8px 12px;margin-bottom:10px;font-size:11.5px;color:#9A3412;line-height:1.4;">🛒 <b>Fast leer? Gleich melden.</b> Bei Verpackungen, Alltag und Reinigung auf 🛒 tippen, sobald es knapp wird — nicht erst, wenn nichts mehr da ist. Die Meldung geht gesammelt täglich um 15:00 an Simone.</div>`;
   // 17.11.26 (Wunsch Gurl): Filialen können zurückschauen, ob/was sie an früheren Tagen bestellt haben — weniger Rückfragen.
   if(tab?.cats?.length && currentStore?.id!=='zentrale'){
     html+=`<button onclick="showOrderHistory('${activeOrderTab}')" style="width:100%;margin:0 0 10px;padding:10px 12px;border:1.5px solid ${tab.color};border-radius:12px;background:${tab.color}12;color:${tab.color};font-size:13px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">📋 Meine letzten Bestellungen ansehen</button>`;
@@ -11435,7 +11436,7 @@ window.tgSchrankerlWoche = window.tgSchrankerlWoche || null;
 // 27.10.26 (Wunsch Gurl): Wochenbestellung hat zwei Listen — 📦 Trockenlager (Transgourmet) und 🥬 Gemüse/Obst (bisher als Excel verschickt)
 // 27.10.26: Gemüse/Obst-Reiter archiviert (Küchenchef bleibt bei der Excel). Zum Reaktivieren TG_GEMUESE_AKTIV=true — Artikel (liste='gemuese') liegen unverändert in tg_artikel.
 const TG_GEMUESE_AKTIV=false;
-window.tgListe = TG_GEMUESE_AKTIV ? (window.tgListe || 'trocken') : 'trocken';
+window.tgListe = TG_GEMUESE_AKTIV ? (window.tgListe || 'trocken') : (window.tgListe==='sticker' ? 'sticker' : 'trocken');
 
 const TG_KATEGORIE_ORDER=['Gemüse/Obst','Milchprodukte/Käse','Tiefkühlprodukte','Hülsenfrüchte','Dosen','Nüsse/Trockenfrüchte','Öle/Essig/Salz','Lasagne','Getränke','Kuchen','Sonstiges'];
 
@@ -11514,7 +11515,27 @@ async function renderTgBestellungHtml(){
     const _m=new Date(); _m.setHours(0,0,0,0); _m.setDate(_m.getDate()+(_m.getDay()===0?-6:1-_m.getDay()));
     await api(`tg_artikel?aktualisiert_am=lt.${encodeURIComponent(_m.toISOString())}&or=(genug.eq.true,bestellen.eq.true,bestellt.eq.true,bestand_text.not.is.null,bestand.not.is.null)`,{method:'PATCH',body:JSON.stringify({bestand:null,bestand_text:null,genug:false,bestellen:false,bestellt:false})});
   }catch(e){ console.error('Wochen-Reset Wochenbestellung',e); }
-  const allItems=await api('tg_artikel?select=*&order=kategorie,sort_order').catch(()=>[]);
+  let allItems=await api('tg_artikel?select=*&order=kategorie,sort_order').catch(()=>[]);
+  const _tgTabs=`<div style="display:flex;gap:8px;margin-bottom:10px;">`+[['trocken','🚛 Wochenbestellung'],['sticker','🏷️ Stickers']].map(([k,l])=>{ const on=(window.tgListe==='sticker')===(k==='sticker'); return `<button onclick="window.tgListe='${k}';renderKitchen()" style="flex:1;padding:9px 6px;border-radius:10px;border:2px solid ${on?'#F97316':'var(--border)'};background:${on?'#FFF7ED':'#fff'};color:${on?'#C2410C':'var(--sub)'};font-size:12.5px;font-weight:700;cursor:pointer;">${l}</button>`; }).join('')+`</div>`;
+  if(window.tgListe==='sticker'){
+    // Stickers (Banderolen) für Kashmiri Chili Crisp, Masala Chai, Mango Lassi (15.12.26, Wunsch Tini): eigene Liste in tg_artikel (liste='sticker'),
+    // wird beim ersten Öffnen automatisch angelegt. Gleiche Felder wie die Wochenbestellung (Bestand / genug / bestellen).
+    const STK=[['Kashmiri Chili Crisp','/images/products/kashmiri-chili-crisp.jpg'],['Masala Chai','/images/products/masala-chai.jpg'],['Mango Lassi','/images/products/mango-lassi.jpg']];
+    let stk=allItems.filter(a=>a.liste==='sticker');
+    if(!stk.length){
+      try{ await api('tg_artikel',{method:'POST',body:JSON.stringify(STK.map(([n],i)=>({kategorie:'Sticker',name:'Sticker '+n,sort_order:i+1,liste:'sticker'})))}); allItems=await api('tg_artikel?select=*&order=kategorie,sort_order').catch(()=>[]); stk=allItems.filter(a=>a.liste==='sticker'); }
+      catch(e){ console.error(e); }
+    }
+    const imgFor=a=>{ const m=STK.find(x=>a.name.includes(x[0])); return m?m[1]:''; };
+    const nS=stk.filter(a=>tgHas(a)).length;
+    let h=`<style>.tg-stk [data-name]{display:none}</style>`+_tgTabs+`<div class="card" style="padding:12px 14px;margin-bottom:10px;">
+      <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;"><div style="font-size:13px;font-weight:800;color:#F97316;">🏷️ Stickers (Banderolen)</div><div id="tg-progress" style="font-size:11.5px;font-weight:700;color:var(--sub);">${nS} / ${stk.length} gezählt</div></div>
+      <div style="font-size:11px;color:var(--muted);margin-top:4px;">Bestand zählen, „✓“ = genug, „🛒“ = bestellen. Bitte schon bei fast leer auf 🛒 tippen — nicht erst, wenn nichts mehr da ist.</div>
+    </div>`;
+    if(!stk.length) h+=`<div class="card" style="padding:14px;font-size:12.5px;color:var(--muted);">Die Sticker-Liste konnte nicht angelegt werden — bitte neu laden.</div>`;
+    stk.forEach(a=>{ const im=imgFor(a); h+=`<div class="card" style="padding:6px 8px;margin-bottom:8px;display:flex;align-items:center;gap:8px;">${im?`<img loading="lazy" decoding="async" src="${im}" alt="" style="width:64px;height:64px;border-radius:10px;object-fit:cover;flex-shrink:0;">`:''}<div class="tg-stk" style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:800;padding:2px 0 0 4px;">${a.name.replace(/^Sticker /,'')}</div><div style="font-size:10.5px;color:var(--muted);padding-left:4px;">Banderole / Sticker</div>${tgArtikelRowHtml(a)}</div></div>`; });
+    return h;
+  }
   const _gem=TG_GEMUESE_AKTIV && window.tgListe==='gemuese';
   const items=allItems.filter(a=>(a.liste||'trocken')===(_gem?'gemuese':'trocken'));
   const _cnt=l=>{ const x=allItems.filter(a=>(a.liste||'trocken')===l); return x.filter(a=>tgHas(a)).length+'/'+x.length; };
@@ -11523,7 +11544,7 @@ async function renderTgBestellungHtml(){
   // 07.10.26 (Wunsch Tini: "viel Text, wenig Inhalt"): kompakter — ein Block statt 10 Karten mit
   // wiederholten Tabellenköpfen, Fortschritt oben, Kategorien einklappbar, Referenz-Menüs eingeklappt.
   const _tab=(k,lbl)=>`<button onclick="window.tgListe='${k}';renderKitchen()" style="flex:1;padding:9px 6px;border-radius:10px;border:2px solid ${window.tgListe===k||(!_gem&&k==='trocken')?'#F97316':'var(--border)'};background:${(_gem?'gemuese':'trocken')===k?'#FFF7ED':'#fff'};color:${(_gem?'gemuese':'trocken')===k?'#C2410C':'var(--sub)'};font-size:12.5px;font-weight:800;cursor:pointer;">${lbl}<div style="font-size:10px;font-weight:600;opacity:.8;margin-top:1px;">${_cnt(k)} gezählt</div></button>`;
-  let html=`${TG_GEMUESE_AKTIV?`<div style="display:flex;gap:8px;margin-bottom:10px;">${_tab('trocken','📦 Trockenlager')}${_tab('gemuese','🥬 Gemüse/Obst')}</div>`:''}
+  let html=`${TG_GEMUESE_AKTIV?`<div style="display:flex;gap:8px;margin-bottom:10px;">${_tab('trocken','📦 Trockenlager')}${_tab('gemuese','🥬 Gemüse/Obst')}</div>`:_tgTabs}
   <div class="card" style="padding:12px 14px;margin-bottom:10px;">
     <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;">
       <div style="font-size:13px;font-weight:800;color:#F97316;">${_gem?'🥬 Wochenbestellung · Gemüse/Obst':'🚛 Wochenbestellung · Transgourmet'}</div>
