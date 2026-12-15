@@ -828,6 +828,16 @@ const NACHSCHUB_CATS = ['Verpackungen','Alltag','Reinigung'];
 // 12.11.26: selbst produzierte Artikel (Masala Chai, Mango Lassi, Chili Mango Sauce + Kashmiri Chili Crisp Großglas):
 // "Aus" geht NICHT an Simone/Involo, sondern als Nachproduktions-Hinweis an die Küche (Leiste, bis "in Produktion" getippt).
 const PRODUKTION_IDS = [27,114,180,181];
+// 15.12.26 (Wunsch Tini): Mango Chutney / Mango Chili (Großglas) wird für Catering ODER Webshop gebraucht — wer "aus" meldet,
+// wählt den Zweck; die Küche (Dinesh) sieht ihn farbig: Catering = grün, Webshop = blau. Gespeichert wird der Zweck als
+// Suffix in nachschub_meldungen.gemeldet_von ("Börse · Catering"), damit keine DB-Änderung nötig ist.
+const PRODUKTION_ZWECK_IDS = [180];
+const NP_ZWECK = {
+  Catering:{icon:'🍽️', c:'#16A34A', bg:'#F0FDF4', bd:'#86EFAC', label:'Catering'},
+  Webshop:{icon:'🛍️', c:'#2563EB', bg:'#EFF6FF', bd:'#93C5FD', label:'Webshop'}
+};
+function npZweck(r){ const m=/ · (Catering|Webshop)$/.exec((r&&r.gemeldet_von)||''); return m?m[1]:''; }
+function npVon(r){ return String((r&&r.gemeldet_von)||'').replace(/ · (Catering|Webshop)$/,''); }
 const KC_CATS = ['Webshop-Produkte'];
 const SWEETS_CATS = ['Sweets'];
 const CATS = [...TRANSPORTER_CATS, ...KC_CATS, ...SWEETS_CATS];
@@ -2043,7 +2053,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.491';
+const APP_VERSION='6.99.492';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -18192,8 +18202,13 @@ function showNachschubModal(articleId){
     </div>
     <div style="display:flex;gap:8px;">
       <button onclick="closeNachschubModal()" style="flex:1;background:var(--surface-1);border:1px solid var(--border);border-radius:10px;padding:11px;font-size:13px;font-weight:500;cursor:pointer;">Abbrechen</button>
-      <button onclick="meldeNachschub(${articleId})" style="flex:2;background:#F97316;color:#fff;border:none;border-radius:10px;padding:11px;font-size:13px;font-weight:700;cursor:pointer;">🛒 Nachbestellen</button>
+      ${PRODUKTION_ZWECK_IDS.includes(articleId)?'':`<button onclick="meldeNachschub(${articleId})" style="flex:2;background:#F97316;color:#fff;border:none;border-radius:10px;padding:11px;font-size:13px;font-weight:700;cursor:pointer;">🛒 Nachbestellen</button>`}
     </div>
+    ${PRODUKTION_ZWECK_IDS.includes(articleId)?`<div style="font-size:12px;color:var(--muted);margin:12px 0 6px;">Wofür wird die Produktion gebraucht?</div>
+    <div style="display:flex;gap:8px;">
+      <button onclick="meldeNachschub(${articleId},'Catering')" style="flex:1;background:${NP_ZWECK.Catering.c};color:#fff;border:none;border-radius:10px;padding:12px 6px;font-size:13px;font-weight:700;cursor:pointer;">${NP_ZWECK.Catering.icon} Catering</button>
+      <button onclick="meldeNachschub(${articleId},'Webshop')" style="flex:1;background:${NP_ZWECK.Webshop.c};color:#fff;border:none;border-radius:10px;padding:12px 6px;font-size:13px;font-weight:700;cursor:pointer;">${NP_ZWECK.Webshop.icon} Webshop</button>
+    </div>`:''}
   </div>`;
   ov.addEventListener('click',e=>{ if(e.target===ov) closeNachschubModal(); });
   document.body.appendChild(ov);
@@ -18203,12 +18218,12 @@ function closeNachschubModal(){ const m=document.getElementById('nachschub-modal
 window.closeNachschubModal=closeNachschubModal;
 window.showNachschubModal=showNachschubModal;
 
-async function meldeNachschub(articleId){
+async function meldeNachschub(articleId, zweck){
   const inp=document.getElementById('nachschub-menge');
   const raw=inp?inp.value.trim():'';
   const restmenge = raw==='' ? null : Number(raw.replace(',','.'));
   if(restmenge!=null && (isNaN(restmenge)||restmenge<0)){ showToast('Bitte eine gültige Menge eingeben',true); return; }
-  const gemeldetVon = (currentStore?.name || currentStore?.id || 'Transporter');
+  const gemeldetVon = (currentStore?.name || currentStore?.id || 'Transporter') + (zweck&&NP_ZWECK[zweck]?' · '+zweck:'');
   try{
     // Erst evtl. vorhandene offene Meldung löschen, dann neu anlegen (DELETE-then-POST-Muster) —
     // so bleibt es bei genau EINER offenen Meldung pro Artikel, Restmenge wird aktualisiert.
@@ -18219,7 +18234,7 @@ async function meldeNachschub(articleId){
     closeNachschubModal();
     await ladeNachschubOffen();
     if(currentView==='sweets') renderSweets(); else renderPack();
-    showToast(PRODUKTION_IDS.includes(articleId)?'🏭 Küche sieht: Nachproduktion nötig':'🛒 Für Nachbestellung vermerkt'); try{ kdNachprodGlobal(); }catch(e){}
+    showToast(PRODUKTION_IDS.includes(articleId)?'🏭 Küche sieht: Nachproduktion nötig'+(zweck?' ('+zweck+')':''):'🛒 Für Nachbestellung vermerkt'); try{ kdNachprodGlobal(); }catch(e){}
   }catch(e){ console.error(e); showToast('Fehler beim Melden: '+(e?.message||String(e)).slice(0,120),true); }
 }
 window.meldeNachschub=meldeNachschub;
@@ -20912,7 +20927,12 @@ async function kdNachprodGlobal(){
     window._npRows=rows||[];
     if(!rows||!rows.length){ el.innerHTML=''; return; }
     const nm=r=>{ const a=(articles||[]).find(x=>x.id===r.article_id); return a?a.name.replace(/ \(.*?\)/,'').replace(' – Großglas',' Großglas'):'Artikel '+r.article_id; };
-    el.innerHTML=`<div onclick="kdNachprodOpen()" style="cursor:pointer;background:#7C3AED;color:#fff;padding:9px 14px;font-size:13.5px;font-weight:800;text-align:center;">🏭 Nachproduktion nötig: ${rows.map(nm).join(', ')} · antippen</div>`;
+    // Eine Leiste je Zweck: Catering grün, Webshop blau, ohne Zweck (Chai, Lassi …) wie bisher violett
+    const grp={}; rows.forEach(r=>{ const z=npZweck(r); (grp[z]=grp[z]||[]).push(r); });
+    el.innerHTML=['Catering','Webshop',''].filter(z=>grp[z]).map(z=>{
+      const zc=NP_ZWECK[z]; const bg=zc?zc.c:'#7C3AED';
+      return `<div onclick="kdNachprodOpen()" style="cursor:pointer;background:${bg};color:#fff;padding:9px 14px;font-size:13.5px;font-weight:800;text-align:center;">${zc?zc.icon+' '+zc.label+' — Produktion nötig':'🏭 Nachproduktion nötig'}: ${grp[z].map(nm).join(', ')} · antippen</div>`;
+    }).join('');
   }catch(e){ /* nächster Versuch in 1 Minute */ }
 }
 function kdNachprodOpen(){
@@ -20923,10 +20943,11 @@ function kdNachprodOpen(){
     <div style="font-size:16px;font-weight:800;margin-bottom:10px;">🏭 Nachproduktion nötig</div>
     ${rows.map(r=>{ const a=(articles||[]).find(x=>x.id===r.article_id)||{name:'Artikel '+r.article_id,unit:''};
       const t=new Date(r.created_at).toLocaleString('de-AT',{weekday:'short',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Vienna'});
-      return `<div data-no-translate style="display:flex;align-items:center;gap:8px;padding:10px;margin-bottom:8px;border:1.5px solid #C4B5FD;border-radius:12px;background:#F5F3FF;">
-        <div style="flex:1;min-width:0;"><div style="font-size:14px;font-weight:700;">${escAttr(a.name)}</div>
-        <div style="font-size:11.5px;color:var(--muted);">${r.restmenge!=null?'noch '+formatQty(r.restmenge)+' '+escAttr(a.unit||'')+' · ':''}gemeldet von ${escAttr(r.gemeldet_von||'?')} · ${t}</div></div>
-        <button onclick="kdNachprodErledigt(${r.id})" style="padding:8px 12px;border:none;border-radius:9px;background:#7C3AED;color:#fff;font-size:12px;font-weight:700;cursor:pointer;">✓ in Produktion</button></div>`; }).join('')}
+      const zc=NP_ZWECK[npZweck(r)];
+      return `<div data-no-translate style="display:flex;align-items:center;gap:8px;padding:10px;margin-bottom:8px;border:1.5px solid ${zc?zc.bd:'#C4B5FD'};border-radius:12px;background:${zc?zc.bg:'#F5F3FF'};">
+        <div style="flex:1;min-width:0;">${zc?`<div style="display:inline-block;background:${zc.c};color:#fff;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:800;margin-bottom:4px;">${zc.icon} ${zc.label.toUpperCase()}</div>`:''}<div style="font-size:14px;font-weight:700;">${escAttr(a.name)}</div>
+        <div style="font-size:11.5px;color:var(--muted);">${r.restmenge!=null?'noch '+formatQty(r.restmenge)+' '+escAttr(a.unit||'')+' · ':''}gemeldet von ${escAttr(npVon(r)||'?')} · ${t}</div></div>
+        <button onclick="kdNachprodErledigt(${r.id})" style="padding:8px 12px;border:none;border-radius:9px;background:${zc?zc.c:'#7C3AED'};color:#fff;font-size:12px;font-weight:700;cursor:pointer;">✓ in Produktion</button></div>`; }).join('')}
     <button onclick="document.getElementById('np-pop').remove()" style="width:100%;margin-top:4px;padding:10px;border:1px solid var(--border);border-radius:10px;background:#fff;font-size:13px;cursor:pointer;">Schließen</button></div>`;
 }
 async function kdNachprodErledigt(id){
