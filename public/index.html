@@ -213,8 +213,8 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .dsp-btn{height:48px;min-width:48px;padding:0 10px;border-radius:8px;border:1.5px solid var(--border);background:#fff;font-size:14px;font-weight:600;cursor:pointer;color:var(--sub);}
 .dsp-btn.dsp-now{border-color:var(--green);color:var(--green);background:var(--green-light);}
 @media (max-width:560px){.dsp-fields{grid-template-columns:auto minmax(0,1fr);}.dsp-f-note{grid-column:1 / -1;}.dsp-rest{width:100%;}}
-#sam-time,#sam-rest,#sam-note{height:48px !important;box-sizing:border-box;font-size:16px !important;border-radius:8px !important;}
-#sam-time,#sam-rest{width:84px !important;}
+#sam-time,#sam-rest,#sam-note{box-sizing:border-box;}
+@media (max-width:560px){#sam-time,#sam-rest,#sam-note{height:44px !important;font-size:16px !important;border-radius:8px !important;}#sam-time,#sam-rest{width:72px !important;}#sam-note{width:100% !important;}}
 /* Operations — Mengen: je Tag eine Karte, je Gericht eine Zeile (Umbau 19.11.26; Zellen und Speicher-Logik unverändert, nur Darstellung) */
 /* Handy: Tageskarten als Aufklapper, nur der heutige Tag ist offen */
 @media(max-width:640px){
@@ -2058,7 +2058,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.494';
+const APP_VERSION='6.99.495';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -4501,36 +4501,34 @@ async function loadGamificationWidget(storeId){
     });
     const myRank=wasteSorted.findIndex(s=>s.id===storeId)+1;
 
-    let html=`<div style="background:var(--color-background-secondary);border:0.5px solid var(--color-border-tertiary);border-radius:12px;padding:12px;margin-top:10px;">`;
-    html+=`<div style="font-size:12px;font-weight:500;color:var(--color-text-secondary);margin-bottom:10px;">🏆 Diese Woche</div>`;
-    html+=`<div style="display:flex;gap:8px;margin-bottom:10px;">`;
-    // Streak
-    const streakColor=streak>=5?'#0F6E56':streak>=3?'#BA7517':'var(--color-text-secondary)';
-    html+=`<div style="flex:1;background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:8px;padding:10px;text-align:center;">
-      <div style="font-size:22px;font-weight:500;color:${streakColor};">${streak>0?'🔥':''} ${streak}</div>
-      <div style="font-size:11px;color:var(--color-text-secondary);margin-top:2px;">Check-up Streak</div>
-    </div>`;
-    // Waste Rang
+    const maxPct=Math.max(1,...wasteSorted.map(x=>x.pct||0));
+    const anzahl=wasteSorted.length;
     const rankEmoji=myRank===1?'🥇':myRank===2?'🥈':myRank===3?'🥉':'';
-    html+=`<div style="flex:1;background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:8px;padding:10px;text-align:center;">
-      <div style="font-size:22px;font-weight:500;color:var(--color-text-primary);">${rankEmoji} ${myRank || '–'}</div>
-      <div style="font-size:11px;color:var(--color-text-secondary);margin-top:2px;">Waste-Rang</div>
+    const streakShow=Math.min(streak,5);
+    let html=`<div style="background:#fff;border:1px solid var(--border);border-radius:14px;padding:14px;margin-top:10px;">`;
+    html+=`<div style="font-size:13px;font-weight:800;margin-bottom:10px;">🏆 Diese Woche</div>`;
+    html+=`<div style="display:flex;gap:10px;margin-bottom:14px;">
+      <div style="flex:1;border-radius:12px;padding:10px 12px;background:${myRank===1?'#ECFCCB':'#F5F5F3'};">
+        <div style="font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);">Waste-Rang</div>
+        <div style="font-size:28px;font-weight:800;line-height:1.1;margin-top:2px;">${rankEmoji} ${myRank||'–'}<span style="font-size:13px;font-weight:600;color:var(--muted);"> / ${anzahl}</span></div>
+      </div>
+      <div style="flex:1;border-radius:12px;padding:10px 12px;background:#F5F5F3;">
+        <div style="font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);">Check-up Streak</div>
+        <div style="display:flex;gap:5px;margin-top:8px;">${[1,2,3,4,5].map(n=>`<span style="width:20px;height:20px;border-radius:50%;background:${n<=streakShow?'#D4FF3F':'#E4E4DF'};border:1.5px solid ${n<=streakShow?'#1a1a18':'transparent'};display:inline-block;"></span>`).join('')}</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:5px;">${streak>0?'🔥 '+streak+' '+(streak===1?'Tag':'Tage')+' in Folge':'noch keine Serie'}</div>
+      </div>
     </div>`;
-    html+=`</div>`;
-
-    // Mini-Rangliste
-    html+=`<div style="font-size:11px;color:var(--color-text-secondary);margin-bottom:6px;">♻️ Wenigste Reste (Woche)</div>`;
-    wasteSorted.slice(0,4).forEach((s,i)=>{
+    html+=`<div style="font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:6px;">♻️ Reste der Woche · kürzer = besser</div>`;
+    wasteSorted.forEach((s,i)=>{
       const isMe=s.id===storeId;
       const col=STORE_COLORS[s.id]||'#888';
-      // Absolute Portionen als Hauptwert (das versteht jede Filiale sofort), % nur als
-      // kleiner Zusatz, damit der Vergleich zwischen groß/klein trotzdem fair bleibt.
-      const pctLabel = s.pct!=null ? `${s.pct.toFixed(1)}%` : '';
-      html+=`<div style="display:flex;align-items:center;gap:6px;padding:4px 0;${i<wasteSorted.length-1?'border-bottom:0.5px solid var(--color-border-tertiary);':''}">
-        <span style="font-size:12px;font-weight:500;color:var(--color-text-secondary);min-width:16px;">${i+1}</span>
-        <span style="width:8px;height:8px;border-radius:50%;background:${col};flex-shrink:0;"></span>
-        <span style="font-size:12px;flex:1;font-weight:${isMe?'500':'400'};color:${isMe?'var(--color-text-primary)':'var(--color-text-secondary)'};" data-no-translate>${s.name.split(' ')[0]}</span>
-        <span style="font-size:12px;color:var(--color-text-primary);font-weight:500;white-space:nowrap;">${s.waste} Port.${pctLabel?`<span style="font-size:10.5px;color:var(--color-text-secondary);font-weight:400;margin-left:4px;">${pctLabel}</span>`:''}</span>
+      const w=s.pct!=null?Math.max(4,Math.round(s.pct/maxPct*100)):0;
+      const medal=i===0?'🥇':i===1?'🥈':i===2?'🥉':String(i+1);
+      html+=`<div style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:10px;${isMe?'background:#F5F5F3;box-shadow:inset 0 0 0 1.5px '+col+';':''}">
+        <span style="width:22px;text-align:center;font-size:${i<3?'16':'12'}px;font-weight:700;color:var(--muted);">${medal}</span>
+        <span style="width:92px;font-size:12px;font-weight:${isMe?'800':'500'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" data-no-translate>${s.name.split(' ')[0]}</span>
+        <span style="flex:1;height:10px;border-radius:6px;background:#ECECE8;overflow:hidden;"><span style="display:block;height:100%;width:${w}%;background:${col};border-radius:6px;"></span></span>
+        <span style="min-width:84px;text-align:right;font-size:12px;font-weight:700;white-space:nowrap;">${s.waste} Port.${s.pct!=null?`<span style="font-size:10.5px;color:var(--muted);font-weight:500;margin-left:4px;">${s.pct.toFixed(1)}%</span>`:''}</span>
       </div>`;
     });
     html+=`</div>`;
@@ -19537,24 +19535,20 @@ async function renderDisposal(dateStr){
       </td>
     </tr>`;
   });
-  html+='</tbody></table></div>';
   {
+    // Samosas als letzte Zeile in derselben Tabelle (15.12.26, Wunsch Tini) — IDs/Speichern unverändert (saveSamosaEntsorgung)
     const soT=samHeute?.sold_out_time?String(samHeute.sold_out_time).slice(0,5):'';
     const verf=(samBestellt!=null?Number(samBestellt):0)+(samRestVortag!=null?Number(samRestVortag):0);
-    html+=`<div class="card" style="padding:10px 12px;margin-top:10px;">
-      <div style="display:flex;align-items:center;gap:8px;"><img loading="lazy" decoding="async" src="/images/dishes/samosa.jpg" alt="" style="width:34px;height:34px;border-radius:8px;object-fit:cover;"><div style="flex:1;"><div style="font-size:13px;font-weight:700;">Samosas 🥟</div>
-        <div style="font-size:11px;color:var(--muted);line-height:1.35;">${samBestellt!=null?`bestellt: <b>${formatQty(samBestellt)} Stk</b>`:'keine Bestellmenge hinterlegt'}${samRestVortag?` · Rest vom Vortag: <b>${formatQty(samRestVortag)} Stk</b> → verfügbar ca. <b>${formatQty(verf)} Stk</b>`:''}</div></div></div>
-      <div style="display:flex;gap:10px;margin-top:8px;align-items:flex-end;">
-        <div><div style="font-size:10px;color:var(--muted);margin-bottom:2px;">Ausverkauft um</div>
-          <input id="sam-time" type="text" inputmode="numeric" value="${soT}" placeholder="hh:mm" maxlength="5" oninput="formatTimeTextInput(this)" onchange="saveSamosaEntsorgung()" style="width:64px;padding:7px;border:1.5px solid ${soT?'#DC2626':'var(--border)'};border-radius:8px;font-size:13px;text-align:center;background:${soT?'#FEF2F2':'#fff'};"></div>
-        <div><div style="font-size:10px;color:var(--muted);margin-bottom:2px;">Rest (Stk)</div>
-          <input id="sam-rest" type="number" inputmode="numeric" min="0" step="1" value="${samHeute?.rest_qty??''}" placeholder="0" onchange="saveSamosaEntsorgung()" style="width:64px;padding:7px;border:1.5px solid var(--border);border-radius:8px;font-size:13px;text-align:center;"></div>
-        <div style="flex:1;min-width:0;"><div style="font-size:10px;color:var(--muted);margin-bottom:2px;">Notiz</div>
-          <input id="sam-note" type="text" value="${samHeute?.note?escAttr(samHeute.note):''}" placeholder="optional" onchange="saveSamosaEntsorgung()" style="width:100%;box-sizing:border-box;padding:7px;border:1.5px solid var(--border);border-radius:8px;font-size:12px;"></div>
-      </div>
-      <div style="font-size:10.5px;color:var(--muted);margin-top:6px;">Ein Rest wird am nächsten Tag verkauft (Donnerstag-Rest am Freitag). War es vor Ladenschluss ausverkauft, trag die Uhrzeit ein — so sehen wir, ob die Menge erhöht werden kann.</div>
-    </div>`;
+    const samDone=samHeute?.rest_qty!=null;
+    html+=`<tr style="${samDone?'background:#F0FDF4;':''}">
+      <td style="font-size:12px;"><div style="display:flex;align-items:center;gap:7px;"><img loading="lazy" decoding="async" src="/images/dishes/samosa.jpg" alt="" style="width:38px;height:38px;border-radius:8px;object-fit:cover;"><div>${samDone?'<span style="color:var(--green);margin-right:2px;">✓</span>':''}<span style="font-weight:600;">Samosas 🥟</span><div style="font-size:10px;color:var(--muted);line-height:1.3;">${samBestellt!=null?`bestellt ${formatQty(samBestellt)} Stk`:'keine Bestellmenge'}${samRestVortag?` · Rest Vortag ${formatQty(samRestVortag)} → ca. ${formatQty(verf)} Stk`:''}</div></div></div></td>
+      <td><input id="sam-time" type="text" inputmode="numeric" value="${soT}" placeholder="hh:mm" maxlength="5" oninput="formatTimeTextInput(this)" onchange="saveSamosaEntsorgung()" style="width:56px;padding:5px;border:1.5px solid ${soT?'#DC2626':'var(--border)'};border-radius:6px;font-size:12px;text-align:center;background:${soT?'#FEF2F2':'#fff'};color:${soT?'#991B1B':'#1a1a18'};"></td>
+      <td><input id="sam-rest" type="number" inputmode="numeric" min="0" step="1" value="${samHeute?.rest_qty??''}" placeholder="Stk" onchange="saveSamosaEntsorgung()" style="width:60px;padding:5px;border:1.5px solid ${samDone?'var(--green)':'var(--border)'};border-radius:6px;font-size:12px;text-align:center;">
+        <input id="sam-note" type="text" value="${samHeute?.note?escAttr(samHeute.note):''}" placeholder="Notiz…" onchange="saveSamosaEntsorgung()" style="display:block;width:80px;margin-top:4px;padding:4px;border:1px solid var(--border);border-radius:6px;font-size:10px;box-sizing:border-box;"></td>
+    </tr>`;
   }
+  html+='</tbody></table></div>';
+  html+=`<div style="font-size:10.5px;color:var(--muted);margin:6px 2px 0;">🥟 Samosas in Stück. Ein Rest wird am nächsten Tag verkauft (Donnerstag-Rest am Freitag). War es vor Ladenschluss ausverkauft, trag die Uhrzeit ein — so sehen wir, ob die Menge erhöht werden kann.</div>`;
   // Optional (02.11.26, Wunsch Tini): wie viele Kund:innen wurden ca. ohne Essen weggeschickt?
   html+=`<div class="card" style="padding:10px 12px;margin-top:10px;">
     <div style="font-size:12.5px;font-weight:700;">😔 Kund:innen ohne Essen weggeschickt <span style="font-weight:500;color:var(--muted);">(optional, ca.)</span></div>
