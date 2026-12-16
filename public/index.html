@@ -753,10 +753,12 @@ body.kf-wide .ka-side .ka-mn{max-height:none}body.kf-wide .ka-side .ka-obx{max-h
     <button class="nav-btn" onclick="goTo('feuerloescher')" id="nav-org-feuer" style="display:none;">
       <svg viewBox="0 0 24 24"><path d="M12 2c1 3 4 4 4 8a4 4 0 01-8 0c0-2 1-3 2-4-.5 2 1 2.5 1 1 0-2-1-3 1-5z"/><path d="M8 20h8"/></svg>Feuer
     </button>
-    <button class="nav-btn" onclick="goTo('teamFeedback')" id="nav-org-feedback" style="display:none;">
+    <button class="nav-btn" onclick="goTo('teamFeedback')" id="nav-org-feedback" style="display:none;position:relative;">
+      <span id="nav-fb-badge" style="display:none;position:absolute;top:2px;left:calc(50% + 4px);min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#E94E1B;color:#fff;font-size:10px;font-weight:800;align-items:center;justify-content:center;box-sizing:border-box;"></span>
       <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="13" y2="13"/></svg>Feedback
     </button>
-    <button class="nav-btn" onclick="kfMehrOpen()" id="nav-org-mehr" style="display:none;">
+    <button class="nav-btn" onclick="kfMehrOpen()" id="nav-org-mehr" style="display:none;position:relative;">
+      <span id="nav-mehr-badge" style="display:none;position:absolute;top:2px;left:calc(50% + 4px);min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#E94E1B;color:#fff;font-size:10px;font-weight:800;align-items:center;justify-content:center;box-sizing:border-box;"></span>
       <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>Mehr
     </button>
 
@@ -2067,7 +2069,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.513';
+const APP_VERSION='6.99.514';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -2758,6 +2760,7 @@ async function loginAs(store){
     document.getElementById('nav-org-transporter').style.display='flex';
     document.getElementById('nav-org-kc').style.display='flex';
     document.getElementById('nav-org-feedback').style.display='flex';
+    setTimeout(tfUpdateBadges,1500);
     document.getElementById('nav-kitchen-daily').style.display='none'; // Daily steckt jetzt in Kassa
     loadOrgRolesRow();
   }
@@ -5704,6 +5707,7 @@ window.notstandArtikelChanged=notstandArtikelChanged; window.showNotstandModal=s
 
 // Alle 20 Sekunden prüfen — bewusst häufig, weil's im Ernstfall wirklich schnell gehen muss.
 setInterval(checkEssenNotruf, 10000);
+setInterval(()=>{ if(currentStore?.id==='zentrale' && !document.hidden) tfUpdateBadges(); }, 120000);
 
 // 24.11.26 (Wunsch Tini): Schichtverlauf als schmale Leiste über dem Start-Button, im bestehenden Look.
 // Reine Anzeige aus vorhandenen Daten (Check-up, Abschluss-Punkte), keine neuen Eingaben für das Team.
@@ -10972,7 +10976,7 @@ async function renderManagement(){
     <button class="org-btn" onclick="goTo('teamFeedback')" style="border-color:#EC4899;">
       <span class="org-btn-icon">😋</span>
       <div class="org-btn-text">
-        <span class="org-btn-title" style="color:#EC4899;">Crew Food-Feedback</span>
+        <span class="org-btn-title" style="color:#EC4899;">Crew Food-Feedback <span id="mgmt-fb-badge" style="display:none;background:#E94E1B;color:#fff;border-radius:9px;font-size:11px;font-weight:800;padding:0 7px;line-height:18px;"></span></span>
         <span class="org-btn-sub">Standort-Crew + Adi/Tini/Ines gesammelt — für Externe folgt was Eigenes</span>
       </div>
     </button>
@@ -24297,19 +24301,74 @@ async function renderGaesteTab(el,head){
 }
 Object.assign(window,{gfbReload,gfbSync});
 
+// ── Neues Feedback (Wunsch Tini 16.12.26): Zähler am Feedback-Button + "Neu"-Liste pro Reiter ──
+// "Gesehen" wird je Gerät und Quelle in localStorage gemerkt (Zeitstempel des letzten Öffnens des Reiters).
+const TF_SRC={
+  essen:{t:'essen_feedback',c:'submitted_at',sel:'id,store_id,datum,submitted_at,ratings,feedback_frei,kommentar'},
+  gaeste:{t:'gaeste_feedback',c:'created_at',sel:'id,location,dish_name,rating,comment,created_at'},
+  app:{t:'app_feedback',c:'created_at',sel:'id,store_id,text,created_at'}
+};
+function tfSeenGet(src){ const d=new Date(Date.now()-3*86400000).toISOString(); try{ return localStorage.getItem('kf_fbseen_'+src)||d; }catch(e){ return d; } }
+function tfSeenSet(src){ try{ localStorage.setItem('kf_fbseen_'+src,new Date().toISOString()); }catch(e){} }
+async function tfNewRows(src){
+  const d=TF_SRC[src];
+  const r=await api(d.t+'?'+d.c+'=gt.'+encodeURIComponent(tfSeenGet(src))+'&select='+d.sel+'&order='+d.c+'.desc&limit=30').catch(()=>[]);
+  return r||[];
+}
+async function tfUpdateBadges(){
+  try{
+    if(currentStore?.id!=='zentrale') return;
+    const res=await Promise.all(Object.keys(TF_SRC).map(k=>tfNewRows(k)));
+    const counts={}; Object.keys(TF_SRC).forEach((k,i)=>counts[k]=res[i].length);
+    window._tfCounts=counts;
+    const n=counts.essen+counts.gaeste+counts.app;
+    const txt=n>99?'99+':String(n);
+    ['nav-fb-badge','nav-mehr-badge','kf-mehr-fb-badge','mgmt-fb-badge'].forEach(id=>{ const x=document.getElementById(id); if(x){ x.textContent=txt; x.style.display=n?'inline-flex':'none'; } });
+  }catch(e){}
+}
+function tfNewBoxHtml(src,rows){
+  if(!rows||!rows.length) return '';
+  const e=x=>String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  const SN=id=>STORE_SHORT[id]||id||'';
+  const tm=iso=>{ try{ return new Date(iso).toLocaleString('de-AT',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }catch(x){ return ''; } };
+  const lines=rows.map(r=>{
+    let who='',txt='',when='';
+    if(src==='essen'){
+      who=SN(r.store_id); when=tm(r.submitted_at);
+      const rt=r.ratings&&typeof r.ratings==='object'?r.ratings:{};
+      const parts=Object.keys(rt).map(k=>{ const v=(rt[k]&&typeof rt[k]==='object')?rt[k].v:rt[k]; return k+(v?' '+v+'/5':''); });
+      txt=parts.join(' · ')+(r.feedback_frei?' — "'+r.feedback_frei+'"':'')+(r.kommentar?' — "'+r.kommentar+'"':'');
+    } else if(src==='gaeste'){
+      who=r.location||'Gast'; when=tm(r.created_at);
+      txt=(r.dish_name||'')+(r.rating?' '+r.rating+'/5':'')+(r.comment?' — "'+r.comment+'"':'');
+    } else {
+      who=SN(r.store_id)||'App'; when=tm(r.created_at); txt=r.text||'';
+    }
+    return '<div style="padding:7px 0;border-top:1px solid #FBCFE8;font-size:12px;line-height:1.35;"><b data-no-translate>'+e(who)+'</b> <span style="color:var(--muted);font-size:10.5px;">'+e(when)+'</span><div data-no-translate>'+e(txt)+'</div></div>';
+  }).join('');
+  return '<div style="background:#FFF1F7;border:1.5px solid #EC4899;border-radius:12px;padding:10px 12px;margin-bottom:14px;"><div style="font-size:12.5px;font-weight:800;color:#BE185D;margin-bottom:2px;">🆕 '+rows.length+' neu seit deinem letzten Besuch</div>'+lines+'</div>';
+}
 async function renderTeamFeedback(){
   const el=document.getElementById('v-teamFeedback');
   el.innerHTML='<div style="padding:1rem;text-align:center;color:var(--muted);">Wird geladen…</div>';
   let html=backToHomeHtml();
   html+=pageHeaderHtml('💬','Feedback','Getrennt: Essen (Koch) · App (Tini)','#EC4899');
   const _tab=window._tfTab||'essen';
+  await tfUpdateBadges();
+  const _tfC=window._tfCounts||{};
+  const _tfB=k=>_tfC[k]?` <span style="display:inline-block;background:#E94E1B;color:#fff;border-radius:9px;font-size:10px;font-weight:800;padding:0 6px;line-height:16px;">${_tfC[k]}</span>`:'';
   html+=`<div style="display:flex;gap:4px;margin-bottom:14px;overflow-x:auto;">
-    <button onclick="window._tfTab='essen';renderTeamFeedback()" style="flex:1;padding:10px 6px;border-radius:10px;font-size:12.5px;font-weight:700;cursor:pointer;border:1.5px solid #EC4899;${_tab==='essen'?'background:#EC4899;color:#fff;':'background:#fff;color:#BE185D;'}">🍽️ An den Koch<div style="font-size:9.5px;font-weight:500;">Essen</div></button>
+    <button onclick="window._tfTab='essen';renderTeamFeedback()" style="flex:1;padding:10px 6px;border-radius:10px;font-size:12.5px;font-weight:700;cursor:pointer;border:1.5px solid #EC4899;${_tab==='essen'?'background:#EC4899;color:#fff;':'background:#fff;color:#BE185D;'}">🍽️ An den Koch${_tfB('essen')}<div style="font-size:9.5px;font-weight:500;">Essen</div></button>
     <button onclick="window._tfTab='trend';renderTeamFeedback()" style="flex:1;padding:10px 6px;border-radius:10px;font-size:12.5px;font-weight:700;cursor:pointer;border:1.5px solid #DB2777;${_tab==='trend'?'background:#DB2777;color:#fff;':'background:#fff;color:#DB2777;'}">📈 Trend<div style="font-size:9.5px;font-weight:500;">Entwicklung</div></button>
     <button onclick="window._tfTab='schrankerl';renderTeamFeedback()" style="flex:1;padding:10px 6px;border-radius:10px;font-size:12.5px;font-weight:700;cursor:pointer;border:1.5px solid #C1542C;${_tab==='schrankerl'?'background:#C1542C;color:#fff;':'background:#fff;color:#C1542C;'}">🥡 Schrankerl<div style="font-size:9.5px;font-weight:500;">Bewertung</div></button>
-    <button onclick="window._tfTab='gaeste';renderTeamFeedback()" style="flex:1;padding:10px 6px;border-radius:10px;font-size:12.5px;font-weight:700;cursor:pointer;border:1.5px solid #0F766E;${_tab==='gaeste'?'background:#0F766E;color:#fff;':'background:#fff;color:#0F766E;'}">🌐 Gäste<div style="font-size:9.5px;font-weight:500;">Homepage</div></button>
-    <button onclick="window._tfTab='app';renderTeamFeedback()" style="flex:1;padding:10px 6px;border-radius:10px;font-size:12.5px;font-weight:700;cursor:pointer;border:1.5px solid #2563EB;${_tab==='app'?'background:#2563EB;color:#fff;':'background:#fff;color:#1D4ED8;'}">📱 An Tini<div style="font-size:9.5px;font-weight:500;">App</div></button>
+    <button onclick="window._tfTab='gaeste';renderTeamFeedback()" style="flex:1;padding:10px 6px;border-radius:10px;font-size:12.5px;font-weight:700;cursor:pointer;border:1.5px solid #0F766E;${_tab==='gaeste'?'background:#0F766E;color:#fff;':'background:#fff;color:#0F766E;'}">🌐 Gäste${_tfB('gaeste')}<div style="font-size:9.5px;font-weight:500;">Homepage</div></button>
+    <button onclick="window._tfTab='app';renderTeamFeedback()" style="flex:1;padding:10px 6px;border-radius:10px;font-size:12.5px;font-weight:700;cursor:pointer;border:1.5px solid #2563EB;${_tab==='app'?'background:#2563EB;color:#fff;':'background:#fff;color:#1D4ED8;'}">📱 An Tini${_tfB('app')}<div style="font-size:9.5px;font-weight:500;">App</div></button>
   </div>`;
+  if(TF_SRC[_tab]){
+    window._tfNewCache=window._tfNewCache||{};
+    if(!window._tfNewCache[_tab]){ window._tfNewCache[_tab]=await tfNewRows(_tab); tfSeenSet(_tab); tfUpdateBadges(); }
+    html+=tfNewBoxHtml(_tab,window._tfNewCache[_tab]);
+  }
   if(_tab==='gaeste'){ await renderGaesteTab(el,html); return; }
   if(_tab==='app'){ await renderTeamFeedbackApp(el,html); return; }
   if(_tab==='schrankerl'){ el.innerHTML=html+skRepUploadCardHtml()+(await renderSchrankerlFeedbackHtml([])||'<div class="card" style="padding:16px;text-align:center;color:var(--muted);font-size:12.5px;">Noch kein Report hochgeladen.</div>'); translateEl(el); return; }
@@ -25935,10 +25994,11 @@ function kfMehrOpen(){
   const m=document.createElement('div'); m.id='kf-mehr'; m.setAttribute('role','dialog'); m.setAttribute('aria-label','Mehr');
   m.style.cssText='position:fixed;inset:0;z-index:99980;background:rgba(3,39,43,.45);display:flex;align-items:flex-end;justify-content:center;';
   m.innerHTML='<div style="background:#fff;border-radius:18px 18px 0 0;width:100%;max-width:640px;max-height:80vh;overflow:auto;padding:14px 14px 18px;box-shadow:0 -12px 40px rgba(0,0,0,.3);"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;"><b style="font-size:17px;">Mehr</b><button type="button" onclick="kfMehrClose()" style="min-height:44px;padding:0 14px;border:1px solid #ccc;border-radius:10px;background:#fff;font-weight:600;font-family:inherit;">Schließen</button></div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;">'
-    +KF_MEHR.map(x=>'<button type="button" onclick="kfMehrGo(\''+x[0]+'\')" style="display:flex;align-items:center;gap:10px;min-height:52px;padding:0 12px;border:1px solid #E5E5E2;border-radius:12px;background:#F5F5F3;font-size:15px;font-weight:600;font-family:inherit;text-align:left;cursor:pointer;"><span aria-hidden="true" style="font-size:20px;">'+x[2]+'</span>'+x[1]+'</button>').join('')
+    +KF_MEHR.map(x=>'<button type="button" onclick="kfMehrGo(\''+x[0]+'\')" style="display:flex;align-items:center;gap:10px;min-height:52px;padding:0 12px;border:1px solid #E5E5E2;border-radius:12px;background:#F5F5F3;font-size:15px;font-weight:600;font-family:inherit;text-align:left;cursor:pointer;"><span aria-hidden="true" style="font-size:20px;">'+x[2]+'</span>'+x[1]+(x[0]==='teamFeedback'?' <span id="kf-mehr-fb-badge" style="display:none;background:#E94E1B;color:#fff;border-radius:9px;font-size:11px;font-weight:800;padding:0 7px;line-height:18px;margin-left:auto;"></span>':'')+'</button>').join('')
     +'</div></div>';
   m.addEventListener('click',e=>{ if(e.target===m) kfMehrClose(); });
   document.body.appendChild(m);
+  try{ tfUpdateBadges(); }catch(e){}
 }
 function kfMehrClose(){ document.getElementById('kf-mehr')?.remove(); }
 function kfMehrGo(v){ kfMehrClose(); goTo(v); }
