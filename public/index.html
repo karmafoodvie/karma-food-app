@@ -214,7 +214,6 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .dsp-btn.dsp-now{border-color:var(--green);color:var(--green);background:var(--green-light);}
 @media (max-width:560px){.dsp-fields{grid-template-columns:auto minmax(0,1fr);}.dsp-f-note{grid-column:1 / -1;}.dsp-rest{width:100%;}}
 #sam-time,#sam-rest,#sam-note{box-sizing:border-box;}
-@media (max-width:560px){#sam-time,#sam-rest,#sam-note{height:44px !important;font-size:16px !important;border-radius:8px !important;}#sam-time,#sam-rest{width:72px !important;}#sam-note{width:100% !important;}}
 /* Operations — Mengen: je Tag eine Karte, je Gericht eine Zeile (Umbau 19.11.26; Zellen und Speicher-Logik unverändert, nur Darstellung) */
 /* Handy: Tageskarten als Aufklapper, nur der heutige Tag ist offen */
 @media(max-width:640px){
@@ -651,6 +650,7 @@ body.kf-wide .ka-side .ka-mn{max-height:none}body.kf-wide .ka-side .ka-obx{max-h
     <div id="v-waehrend" class="view"></div>
     <div id="v-kontrolle" class="view"></div>
     <div id="v-guide" class="view"></div>
+    <div id="v-weihnachten" class="view"></div>
     <div id="v-forecastReview" class="view"></div>
     <div id="v-umsatz" class="view"></div>
     <div id="v-fcTrial" class="view"></div>
@@ -1907,6 +1907,13 @@ async function renderGuide(){
 
   let html='';
   if(isOrg){
+    // Nachweis Tiefenreinigung (16.12.26, Wunsch Tini): wer hat wann was abgehakt
+    try{
+      const nw=await api('monthly_cleaning_done?select=store_id,month_key,done_at,erledigt_von,items&order=done_at.desc&limit=24').catch(()=>[]);
+      const SN={lb:'Laurenzerberg',boerse:'Börse','1020':'Ausstellungsstr. 1020','3400':'Stadtplatz 3400',kitchen:'Küche'};
+      if((nw||[]).length) html+='<details class="card" style="padding:10px 12px;margin-bottom:10px;"><summary style="cursor:pointer;font-size:13px;font-weight:600;">🧽 Nachweis Monatsreinigung (letzte Einträge)</summary><div style="margin-top:8px;font-size:12px;">'
+        +nw.map(r=>'<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:0.5px solid var(--border);"><span><b>'+escHtml(SN[r.store_id]||r.store_id)+'</b> · '+escHtml(r.month_key)+'</span><span style="text-align:right;">'+(r.erledigt_von?escHtml(r.erledigt_von):'<i style="color:var(--muted);">ohne Name</i>')+' · '+new Date(r.done_at).toLocaleDateString('de-AT')+'</span></div>').join('')+'</div></details>';
+    }catch(e){ console.error(e); }
     // Organisation: full management view
     html+=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
       <div style="font-size:12px;color:var(--muted);">Einträge für alle Stores oder für einen bestimmten Store</div>
@@ -1940,8 +1947,8 @@ async function renderGuide(){
     const storeEntries=(entries||[]).filter(e=>e.store_id===currentStore.id);
     if(storeEntries.length){
       html+=`<div style="background:#E6F1FB;border:0.5px solid #B5D4F4;border-radius:10px;padding:8px 12px;margin-bottom:10px;">
-        <div style="font-size:10px;font-weight:700;color:#185FA5;margin-bottom:4px;">📍 NUR FÜR DIESEN STORE</div>
-        ${storeEntries.map(e=>`<details style="border-bottom:0.5px solid #B5D4F4;"><summary style="padding:8px 0;cursor:pointer;font-size:13px;font-weight:500;">${escHtml(e.titel)}</summary><div style="padding:6px 0 10px;font-size:12px;color:var(--sub);white-space:pre-wrap;">${e.inhalt||''}</div></details>`).join('')}
+        <div style="font-size:10px;font-weight:700;color:#185FA5;margin-bottom:4px;">📍 BESONDERHEITEN DIESES STORES</div>
+        ${storeEntries.map(e=>`<details ${String(e.titel).indexOf("⚠️")===0?"open ":""}style="border-bottom:0.5px solid #B5D4F4;"><summary style="padding:8px 0;cursor:pointer;font-size:13px;font-weight:500;">${escHtml(e.titel)}</summary><div style="padding:6px 0 10px;font-size:12px;color:var(--sub);white-space:pre-wrap;">${e.inhalt||''}</div></details>`).join('')}
       </div>`;
     }
     GUIDE_KATEGORIEN.forEach(kat=>{
@@ -2059,7 +2066,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.504';
+const APP_VERSION='6.99.508';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -2940,7 +2947,7 @@ function goTo(v, noPush=false){
   else if(currentStore?.id==='zentrale' && v==='orgReport') navId='nav-org-mehr';
   const nb=document.getElementById(navId);
   if(nb) nb.classList.add('active');
-  const subs={notrufMeld:'Notruf & Meldungen',orgReport:'Report',gerichtFotos:'Soll-Fotos Gerichte',kochkurse:'Kochkurse',produkte:'Produkte',feuerloescher:'Feuerlöscher',catering:'Catering',home:'Startseite',kitchenDaily:'Daily Business',kuechenlager:'Küchenlager',grundreinigung:'Grundreinigung',order:'Bestellung aufgeben',check:'Checklisten',pack:'Packliste',org:'Organisation',karmaverse:'Karmaverse',management:'Management',msg:'Nachricht',sweets:'Sweets',kitchen:'Küche',disposal:'Entsorgung',allergene:'Zutaten & Allergene',schulung:'Schulungen',dailycheck:'Daily Check-up',maengel:'Schaden melden',verfuegbarkeit:'Verfügbarkeit verwalten',schichtende:'Schicht abschließen',waehrend:'Während der Schicht',kontrolle:'Marktamtkontrolle',guide:'Store Guide',forecastReview:'Prognose-Rückblick',healthcheck:'System-Check',zutatenDB:'Zutaten-Datenbank',oeffnungHilfe:'Öffnungshilfe (optional)',reinigungHilfe:'Reinigungshilfe (optional)',hygieneSchulung:'Hygiene-Schulung',orgForecast:'Operations — Mengen',broadcast:'Nachricht an Stores',hilfe:'Hilfe & Ansprechpartner',rabattcodes:'Rabattcodes',onboarding:'Onboarding',transporterTasks:'Aufgaben für Transporter',messen:'Messe-Termine',umsatz:'Umsatz',fcTrial:'Forecast-Testphase',menuKontrolle:'Menü-Kontrolle',dienstplan:'Dienstplan',todos:'To-dos',geburtstage:'Geburtstage'};
+  const subs={notrufMeld:'Notruf & Meldungen',orgReport:'Report',gerichtFotos:'Soll-Fotos Gerichte',kochkurse:'Kochkurse',produkte:'Produkte',feuerloescher:'Feuerlöscher',catering:'Catering',home:'Startseite',kitchenDaily:'Daily Business',kuechenlager:'Küchenlager',grundreinigung:'Grundreinigung',order:'Bestellung aufgeben',check:'Checklisten',pack:'Packliste',org:'Organisation',karmaverse:'Karmaverse',management:'Management',msg:'Nachricht',sweets:'Sweets',kitchen:'Küche',disposal:'Entsorgung',allergene:'Zutaten & Allergene',schulung:'Schulungen',dailycheck:'Daily Check-up',maengel:'Schaden melden',verfuegbarkeit:'Verfügbarkeit verwalten',schichtende:'Schicht abschließen',waehrend:'Während der Schicht',kontrolle:'Marktamtkontrolle',guide:'Store Guide',weihnachten:'Weihnachts-Checkliste',forecastReview:'Prognose-Rückblick',healthcheck:'System-Check',zutatenDB:'Zutaten-Datenbank',oeffnungHilfe:'Öffnungshilfe (optional)',reinigungHilfe:'Reinigungshilfe (optional)',hygieneSchulung:'Hygiene-Schulung',orgForecast:'Operations — Mengen',broadcast:'Nachricht an Stores',hilfe:'Hilfe & Ansprechpartner',rabattcodes:'Rabattcodes',onboarding:'Onboarding',transporterTasks:'Aufgaben für Transporter',messen:'Messe-Termine',umsatz:'Umsatz',fcTrial:'Forecast-Testphase',menuKontrolle:'Menü-Kontrolle',dienstplan:'Dienstplan',todos:'To-dos',geburtstage:'Geburtstage'};
   const subEl=document.getElementById('tb-sub');
   subEl.textContent=subs[v]||'';
   if(v==='home') subEl.setAttribute('data-no-translate',''); else subEl.removeAttribute('data-no-translate');
@@ -2949,7 +2956,7 @@ function goTo(v, noPush=false){
   // (await api(...)), bevor sie den Bildschirm füllen. Ohne das hier fühlt sich ein Tap "tot" an,
   // weil bis zum fertigen Laden entweder die alte oder eine leere Seite stehen bleibt.
   if(targetEl) targetEl.innerHTML='<div style="padding:60px 20px;text-align:center;color:var(--muted);font-size:13px;">Lädt…</div>';
-  const renders={notrufMeld:renderNotrufMeld,sweetsOv:renderSweetsOv,geburtstage:renderGeburtstage,gerichtFotos:renderGerichtFotos,kochkurse:renderKochkurse,produkte:renderProdukte,karmaverse:renderKarmaverse,home:renderHome,kitchenDaily:renderKitchenDaily,kuechenlager:renderKuechenlager,grundreinigung:renderGrundreinigung,stadtgemeinde:renderStadtgemeinde,essenFeedback:renderEssenFeedback,kundenfeedback:renderKundenfeedback,teamFeedback:renderTeamFeedback,feuerloescher:renderFeuerloescher,catering:renderCatering,teamRating:renderTeamRating,order:renderOrder,check:renderCheck,pack:renderPack,org:renderOrg,management:renderManagement,hygieneauswertung:renderHygieneAuswertung,zutatenkontrolle:renderZutatenKontrolle,freitagCheckliste:renderFreitagCheckliste,epochenCheck:renderEpochenCheck,menuKontrolle:renderMenuKontrolle,wochenFeedback:renderWochenFeedback,forecastAmpel:renderForecastAmpel,nutzungsstatistik:renderNutzungsstatistik,orgReport:renderOrgReport,msg:renderMsg,sweets:renderSweets,kitchen:renderKitchen,disposal:renderDisposal,allergene:renderAllergene,schulung:renderSchulung,dailycheck:renderDailyCheck,maengel:renderMaengel,verfuegbarkeit:renderVerfuegbarkeit,schichtende:renderSchichtende,waehrend:renderWaehrend,kontrolle:renderKontrolleView,guide:renderGuide,forecastReview:renderForecastReview,healthcheck:renderHealthCheck,zutatenDB:renderZutatenDB,oeffnungHilfe:renderOeffnungHelp,reinigungHilfe:renderReinigungHelp,hygieneSchulung:renderHygieneSchulung,orgForecast:renderOrgForecast,broadcast:renderBroadcast,hilfe:renderHilfe,rabattcodes:renderRabattcodes,onboarding:renderOnboarding,transporterTasks:renderTransporterTasks,messen:renderMessen,dienstplan:renderDienstplan,todos:renderTodos,umsatz:renderUmsatz,fcTrial:renderForecastTrial};
+  const renders={notrufMeld:renderNotrufMeld,sweetsOv:renderSweetsOv,geburtstage:renderGeburtstage,gerichtFotos:renderGerichtFotos,kochkurse:renderKochkurse,produkte:renderProdukte,karmaverse:renderKarmaverse,home:renderHome,kitchenDaily:renderKitchenDaily,kuechenlager:renderKuechenlager,grundreinigung:renderGrundreinigung,stadtgemeinde:renderStadtgemeinde,essenFeedback:renderEssenFeedback,kundenfeedback:renderKundenfeedback,teamFeedback:renderTeamFeedback,feuerloescher:renderFeuerloescher,catering:renderCatering,teamRating:renderTeamRating,order:renderOrder,check:renderCheck,pack:renderPack,org:renderOrg,management:renderManagement,hygieneauswertung:renderHygieneAuswertung,zutatenkontrolle:renderZutatenKontrolle,freitagCheckliste:renderFreitagCheckliste,epochenCheck:renderEpochenCheck,menuKontrolle:renderMenuKontrolle,wochenFeedback:renderWochenFeedback,forecastAmpel:renderForecastAmpel,nutzungsstatistik:renderNutzungsstatistik,orgReport:renderOrgReport,msg:renderMsg,sweets:renderSweets,kitchen:renderKitchen,disposal:renderDisposal,allergene:renderAllergene,schulung:renderSchulung,dailycheck:renderDailyCheck,maengel:renderMaengel,verfuegbarkeit:renderVerfuegbarkeit,schichtende:renderSchichtende,waehrend:renderWaehrend,kontrolle:renderKontrolleView,guide:renderGuide,weihnachten:renderWeihnachten,forecastReview:renderForecastReview,healthcheck:renderHealthCheck,zutatenDB:renderZutatenDB,oeffnungHilfe:renderOeffnungHelp,reinigungHilfe:renderReinigungHelp,hygieneSchulung:renderHygieneSchulung,orgForecast:renderOrgForecast,broadcast:renderBroadcast,hilfe:renderHilfe,rabattcodes:renderRabattcodes,onboarding:renderOnboarding,transporterTasks:renderTransporterTasks,messen:renderMessen,dienstplan:renderDienstplan,todos:renderTodos,umsatz:renderUmsatz,fcTrial:renderForecastTrial};
   // Sicherheitsnetz: bricht eine Render-Funktion mit einem Fehler ab (z.B. eine fehlgeschlagene
   // Abfrage), blieb die Seite bisher STUMM bei "Lädt…" hängen (Fall Stadtplatz, 13.08.26). Jetzt
   // wird der Fehler sichtbar gemacht, mit Knopf zum erneuten Versuch.
@@ -5712,6 +5719,7 @@ async function renderHome(){
 
   let remindersHtml='';
   let monthlyCleaningHtml='';
+  let storeTipsHtml=''; let xmasHtml='';
   let dcStatus={wek:false,reinCount:0,kuehl:false,wolt:false,rein:false,desinf:false};
   let gamificationHtml='';
   let disposalDone=false;
@@ -5817,6 +5825,24 @@ async function renderHome(){
       }
     }catch(e){console.error(e);}
 
+    // Store-Besonderheiten auf der Startseite (16.12.26, Wunsch Tini): ⚠️-Einträge des Stores aus dem Store Guide direkt sichtbar
+    try{
+      storeTipsHtml='';
+      if(currentStore && currentStore.id!=='zentrale' && currentStore.id!=='kitchen'){
+        const ge=await api('guide_eintraege?store_id=eq.'+encodeURIComponent(currentStore.id)+'&select=id,titel,inhalt,sort_order&order=sort_order,erstellt_am').catch(()=>[]);
+        const warn=(ge||[]).filter(e=>String(e.titel||'').indexOf('⚠️')===0);
+        const sn=escHtml(String(currentStore.name||'deinem Store').replace(/^Karma Food\s*/i,''));
+        storeTipsHtml='<div class="kf-storetips" style="background:#EFF6FF;border:1px solid #B5D4F4;border-radius:12px;padding:10px 12px;margin-bottom:8px;">'
+          +'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;"><div style="font-size:12px;font-weight:800;color:#185FA5;">📍 Gut zu wissen in '+sn+'</div>'
+          +'<span onclick="goTo(\'guide\')" style="font-size:11.5px;color:#185FA5;text-decoration:underline;cursor:pointer;white-space:nowrap;">📖 Store Guide →</span></div>'
+          +(warn.length?warn.map(e=>'<details open style="margin-top:6px;border-top:0.5px solid #B5D4F4;padding-top:6px;"><summary style="cursor:pointer;font-size:13px;font-weight:700;color:#1a1a18;">'+escHtml(e.titel)+'</summary><div style="font-size:12.5px;color:var(--sub);white-space:pre-wrap;margin-top:4px;">'+escHtml(e.inhalt||'')+'</div></details>').join('')
+            :'<div style="font-size:11.5px;color:var(--muted);margin-top:3px;">Drucker-IP, Zugänge, Geräte-Tipps und Besonderheiten deines Stores.</div>')
+          +'</div>';
+      }
+    }catch(e){console.error(e);}
+
+    try{ xmasHtml=await xmasCardHtml(); }catch(e){ xmasHtml=''; }
+
     // Kompakte, kleine Reminder-Liste statt großer bunter Kästen — wird direkt unter "Let's start the shift" eingeblendet
     if(reminders.length){
       remindersHtml=`<div style="margin:2px 0 8px;">${reminders.map(r=>`
@@ -5904,6 +5930,8 @@ async function renderHome(){
     `:''; })()}
     ${(currentStore?.id!=='zentrale' && homeMode!=='kontrolle' && (currentStore?.id!=='kitchen' || window._homeHideRoles))?'<div class="kf-top">':''}
     ${monthlyCleaningHtml?'<div class="kf-todo">'+monthlyCleaningHtml+'</div>':''}
+    ${xmasHtml}
+    ${storeTipsHtml}
     ${(()=>{ /* 10.11.26: Online-Bestellungen (Stadtgemeinde · KH · Essl · Baubehörde) für Kitchen + Stadtplatz: Status-Zeile + Pop-up */
       const sgShow=currentStore?.id==='kitchen' && !!window._homeHideRoles; // nur im Daily (Wunsch 10.11.)
       if(sgShow) setTimeout(()=>{ kdSgReload().catch(()=>{}); kdSgPopupCheck(false); },600);
@@ -6151,26 +6179,122 @@ async function monthlyCleaningDue(){
   }catch(e){ return false; }
 }
 function tiefenChecklistHtml(){
-  const t=window._tdTicks||[]; const ok0=MONTHLY_CLEAN_ITEMS.every((x,i)=>t[i]);
+  const t=window._tdTicks||[]; const ok0=MONTHLY_CLEAN_ITEMS.every((x,i)=>t[i]) && String(window._tdName||'').trim().length>=2;
   return '<div style="margin-top:10px;border-top:0.5px solid var(--border);padding-top:8px;">'
     +MONTHLY_CLEAN_ITEMS.map((x,i)=>'<label style="display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer;"><input type="checkbox" class="td-cb" '+(t[i]?'checked ':'')+'onchange="tdUpdate()" style="width:22px;height:22px;accent-color:#0D9488;flex-shrink:0;"><span style="font-size:14px;">'+x+'</span></label>').join('')
+    +'<div style="margin-top:8px;"><div style="font-size:11.5px;color:var(--muted);margin-bottom:3px;">Datum: <b>'+new Date().toLocaleDateString('de-AT')+'</b> · Wer hat es erledigt? (Name)</div><input id="td-name" type="text" maxlength="40" autocomplete="off" placeholder="Vor- und Nachname" value="'+escAttr(window._tdName||'')+'" oninput="tdUpdate()" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid var(--border);border-radius:10px;font-size:14px;"></div>'
     +'<button id="td-btn" onclick="markMonthlyCleaningDone()" '+(ok0?'':'disabled ')+'style="width:100%;margin-top:8px;background:#0D9488;color:#fff;border:none;border-radius:10px;padding:11px;font-size:13.5px;font-weight:700;cursor:pointer;opacity:'+(ok0?'1':'.45')+';">✓ Tiefenreinigung erledigt</button></div>';
 }
 function tdUpdate(){
   const all=[...document.querySelectorAll('.td-cb')]; window._tdTicks=all.map(x=>x.checked);
-  const ok=all.length>0&&all.every(x=>x.checked); const b=document.getElementById('td-btn');
+  const nm=document.getElementById('td-name'); window._tdName=nm?nm.value:(window._tdName||'');
+  const ok=all.length>0&&all.every(x=>x.checked)&&String(window._tdName||'').trim().length>=2; const b=document.getElementById('td-btn');
   if(b){ b.disabled=!ok; b.style.opacity=ok?'1':'.45'; }
 }
 window.tdUpdate=tdUpdate;
 async function markMonthlyCleaningDone(){
   const monthKey=new Date().toISOString().slice(0,7);
   try{
-    await api('monthly_cleaning_done',{method:'POST',body:JSON.stringify([{store_id:currentStore.id,month_key:monthKey}])});
-    showToast('✓ Danke — bis nächsten Monat!'); window._tdTicks=[];
+    const nm=String(window._tdName||'').trim().slice(0,40);
+    if(nm.length<2){ showToast('Bitte Namen eintragen',true); return; }
+    const heute=new Date().toLocaleDateString('sv-SE');
+    await api('monthly_cleaning_done',{method:'POST',body:JSON.stringify([{store_id:currentStore.id,month_key:monthKey,erledigt_von:nm,items:MONTHLY_CLEAN_ITEMS.map(x=>({item:x,datum:heute}))}])});
+    showToast('✓ Danke — bis nächsten Monat!'); window._tdTicks=[]; window._tdName='';
     if(currentView==='schichtende') renderSchichtende(); else renderHome();
   }catch(e){console.error(e);showToast('Fehler beim Speichern: '+(e?.message||String(e)).slice(0,120),true);}
 }
 window.markMonthlyCleaningDone=markMonthlyCleaningDone;
+
+
+// ---- WEIHNACHTS-CHECKLISTE (16.12.26, Wunsch Tini): Mo–Mi vor Weihnachten, pro Punkt Name + Datum ----
+const XMAS_LISTE='weihnachten-2026';
+const XMAS_ITEMS=[
+  {k:'w01',t:'Alle Saucen, Kuchen, Dressing, Mango Lassi & Co verkauft — Too Good To Go oder entsorgt'},
+  {k:'w02',t:'Shop-Produkte auf Datum überprüft (sonst gerne bis Dienstag retournieren)'},
+  {k:'w03',t:'Pflanzen gießen'},
+  {k:'w04',t:'Oberflächen gut reinigen (auch unter den Bain Maries — einmal alles zur Seite schieben)'},
+  {k:'w05',t:'Alles, was am Strom hängt, ausstecken oder den Powerknopf auf „aus“ drücken'},
+  {k:'w06',t:'1-, 2- und 5-Cent-Münzen aus den Kassen nehmen und mit ins Kuvert geben. Hinweis: Die Kassa wird vor Weihnachten mitgenommen — in den Filialen bleibt kein Geld.'},
+  {k:'w07',t:'Alles aus den Kommoden-Schubladen nehmen, auswischen. Was nicht gebraucht wird oder alt ist: entsorgen oder im Zweifel zurückschicken'},
+  {k:'w08',t:'Verpackungen schön einräumen und Bestellungen so vornehmen, dass am 07.01. wieder gut gestartet werden kann'},
+  {k:'w09',t:'Toiletten putzen'},
+  {k:'w10',t:'Alle Räume wischen'},
+  {k:'w11',t:'Aufschreiben, was fürs neue Jahr gewünscht wird (z.B. neuer Mob, Zange für Samosas …)',text:true},
+  {k:'w12',t:'Kühlschränke enteisen und reinigen'},
+  {k:'w13',t:'Müllkübel auswischen'}
+];
+const XMAS_STORES=[['lb','Laurenzerberg'],['boerse','Börse'],['1020','Ausstellungsstr. 1020'],['3400','Stadtplatz 3400'],['kitchen','Küche']];
+function xmasFmt(iso){ try{ const d=new Date(iso); return d.toLocaleDateString('de-AT',{weekday:'short',day:'2-digit',month:'2-digit'})+' '+d.toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit'}); }catch(e){ return ''; } }
+function xmasName(){ try{ return localStorage.getItem('kf_xmas_name')||''; }catch(e){ return ''; } }
+async function xmasCardHtml(){
+  try{
+    if(!currentStore) return '';
+    const heute=new Date().toLocaleDateString('sv-SE');
+    if(heute>'2027-01-06') return '';
+    const isOrg=currentStore.id==='zentrale';
+    const rows=await api('checklist_items?liste=eq.'+XMAS_LISTE+(isOrg?'':'&store_id=eq.'+encodeURIComponent(currentStore.id))+'&select=store_id,item_key').catch(()=>[]);
+    const total=XMAS_ITEMS.length*(isOrg?XMAS_STORES.length:1);
+    const done=(rows||[]).length;
+    const ok=done>=total;
+    return '<div onclick="goTo(\'weihnachten\')" style="cursor:pointer;background:'+(ok?'#F0FDF4':'#FFF1F2')+';border:1.5px solid '+(ok?'#86EFAC':'#FDA4AF')+';border-radius:12px;padding:10px 12px;margin-bottom:8px;display:flex;align-items:center;gap:10px;">'
+      +'<span style="font-size:22px;">🎄</span><div style="flex:1;"><div style="font-size:13px;font-weight:800;color:#9F1239;">Weihnachts-Checkliste (Mo–Mi)</div>'
+      +'<div style="font-size:11.5px;color:var(--sub);">'+(ok?'✓ alles erledigt':done+' von '+total+' erledigt — bitte abhaken, wer was wann gemacht hat')+'</div></div><span style="color:#9F1239;font-size:18px;">›</span></div>';
+  }catch(e){ return ''; }
+}
+async function renderWeihnachten(){
+  const el=document.getElementById('v-weihnachten');
+  const isOrg=currentStore?.id==='zentrale';
+  el.innerHTML=backToHomeHtml()+pageHeaderHtml('🎄','Weihnachts-Checkliste','Mo–Mi vor Weihnachten — bitte abhaken: wer, wann','#9F1239')+'<div id="xmas-body"><div style="text-align:center;color:var(--muted);padding:1rem;">Wird geladen…</div></div>';
+  const rows=await api('checklist_items?liste=eq.'+XMAS_LISTE+(isOrg?'':'&store_id=eq.'+encodeURIComponent(currentStore.id))+'&select=*').catch(()=>[]);
+  let html='';
+  if(isOrg){
+    html+='<div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Übersicht aller Filialen — wer hat was wann erledigt.</div>';
+    XMAS_STORES.forEach(([sid,sn])=>{
+      const mine=(rows||[]).filter(r=>r.store_id===sid), n=mine.length, tot=XMAS_ITEMS.length;
+      html+='<details class="card" style="padding:10px 12px;margin-bottom:8px;"><summary style="cursor:pointer;font-size:13.5px;font-weight:700;display:flex;justify-content:space-between;gap:8px;"><span>'+escHtml(sn)+'</span><span style="color:'+(n>=tot?'var(--green)':'#9F1239')+';">'+n+' / '+tot+'</span></summary><div style="margin-top:8px;font-size:12px;">'
+        +XMAS_ITEMS.map(it=>{ const r=mine.find(x=>x.item_key===it.k); return '<div style="padding:5px 0;border-top:0.5px solid var(--border);"><div>'+(r?'✅':'⬜')+' '+escHtml(it.t)+'</div>'+(r?'<div style="color:var(--muted);margin-left:22px;">'+escHtml(r.erledigt_von||'ohne Name')+' · '+xmasFmt(r.erledigt_am)+(r.notiz?'<div style="white-space:pre-wrap;color:var(--sub);">„'+escHtml(r.notiz)+'“</div>':'')+'</div>':'')+'</div>'; }).join('')+'</div></details>';
+    });
+  } else {
+    const nm=xmasName();
+    html+='<div class="card" style="padding:12px;margin-bottom:10px;"><div style="font-size:12px;color:var(--muted);margin-bottom:4px;">Dein Name (wird bei jedem Haken mit Datum gespeichert)</div>'
+      +'<input id="xmas-name" type="text" maxlength="40" autocomplete="off" placeholder="Vor- und Nachname" value="'+escAttr(nm)+'" oninput="try{localStorage.setItem(\'kf_xmas_name\',this.value)}catch(e){}" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid var(--border);border-radius:10px;font-size:14px;"></div>';
+    XMAS_ITEMS.forEach(it=>{
+      const r=(rows||[]).find(x=>x.item_key===it.k);
+      html+='<div class="card" style="padding:10px 12px;margin-bottom:6px;'+(r?'background:#F0FDF4;border-color:#86EFAC;':'')+'">'
+        +'<label style="display:flex;align-items:flex-start;gap:12px;cursor:pointer;"><input type="checkbox" '+(r?'checked ':'')+'onchange="xmasToggle(\''+it.k+'\',this)" style="width:22px;height:22px;margin-top:1px;accent-color:#0D9488;flex-shrink:0;"><span style="font-size:13.5px;line-height:1.35;">'+escHtml(it.t)+'</span></label>'
+        +(it.text?'<textarea id="xmas-txt-'+it.k+'" placeholder="Wünsche, was fehlt, was gebraucht wird …" onchange="xmasSaveText(\''+it.k+'\')" style="width:100%;box-sizing:border-box;margin-top:8px;padding:8px;border:1px solid var(--border);border-radius:8px;font-size:13px;min-height:70px;resize:vertical;">'+escHtml((r&&r.notiz)||'')+'</textarea>':'')
+        +(r?'<div style="font-size:11.5px;color:var(--green);margin:6px 0 0 34px;">✓ '+escHtml(r.erledigt_von||'ohne Name')+' · '+xmasFmt(r.erledigt_am)+'</div>':'')+'</div>';
+    });
+  }
+  document.getElementById('xmas-body').innerHTML=html;
+  translateEl(el);
+}
+async function xmasToggle(key,cb){
+  const nmEl=document.getElementById('xmas-name'); const nm=String(nmEl?nmEl.value:xmasName()).trim().slice(0,40);
+  try{
+    if(cb.checked){
+      if(nm.length<2){ cb.checked=false; showToast('Bitte zuerst deinen Namen eintragen',true); if(nmEl) nmEl.focus(); return; }
+      const txt=document.getElementById('xmas-txt-'+key);
+      await api('checklist_items?store_id=eq.'+encodeURIComponent(currentStore.id)+'&liste=eq.'+XMAS_LISTE+'&item_key=eq.'+key,{method:'DELETE'});
+      await api('checklist_items',{method:'POST',body:JSON.stringify([{store_id:currentStore.id,liste:XMAS_LISTE,item_key:key,erledigt_von:nm,notiz:txt&&txt.value.trim()?txt.value.trim().slice(0,600):null}])});
+      showToast('✓ Gespeichert');
+    } else {
+      await api('checklist_items?store_id=eq.'+encodeURIComponent(currentStore.id)+'&liste=eq.'+XMAS_LISTE+'&item_key=eq.'+key,{method:'DELETE'});
+    }
+    renderWeihnachten();
+  }catch(e){ console.error(e); cb.checked=!cb.checked; showToast('Fehler beim Speichern: '+(e?.message||String(e)).slice(0,100),true); }
+}
+async function xmasSaveText(key){
+  const txt=document.getElementById('xmas-txt-'+key); if(!txt) return;
+  try{
+    const ex=await api('checklist_items?store_id=eq.'+encodeURIComponent(currentStore.id)+'&liste=eq.'+XMAS_LISTE+'&item_key=eq.'+key+'&select=erledigt_von,erledigt_am').catch(()=>[]);
+    if(ex&&ex.length){
+      await api('checklist_items?store_id=eq.'+encodeURIComponent(currentStore.id)+'&liste=eq.'+XMAS_LISTE+'&item_key=eq.'+key,{method:'PATCH',body:JSON.stringify({notiz:txt.value.trim().slice(0,600)||null})});
+      showToast('✓ Gespeichert');
+    } else showToast('Text gemerkt — beim Abhaken wird er mitgespeichert');
+  }catch(e){ console.error(e); showToast('Fehler beim Speichern',true); }
+}
+window.xmasToggle=xmasToggle; window.xmasSaveText=xmasSaveText;
 
 // ---- VERFÜGBARKEIT (Organisation) ----
 function renderVerfuegbarkeit(){
@@ -19541,8 +19665,9 @@ async function renderDisposal(dateStr){
         </div>
       </td>
       <td>
-        <input type="number" min="0" step="1" value="${rec?.leftover_qty??''}" oninput="debounceFieldSave(this,()=>updateLeftover('${s.k}','${dishNameSafe}',this.value))" onchange="updateLeftover('${s.k}','${dishNameSafe}',this.value)" placeholder="0" style="width:60px;padding:5px;border:1.5px solid ${isDone?'var(--green)':'var(--border)'};border-radius:6px;font-size:12px;text-align:center;">
-        <input type="text" value="${rec?.note?escAttr(rec.note):''}" oninput="debounceFieldSave(this,()=>updateDisposalNote('${s.k}','${dishNameSafe}',this.value))" onchange="updateDisposalNote('${s.k}','${dishNameSafe}',this.value)" placeholder="Notiz…" style="display:block;width:80px;margin-top:4px;padding:4px;border:1px solid var(--border);border-radius:5px;font-size:10px;color:var(--sub);">
+        <input type="number" min="0" step="1" id="dsp-rest-${s.k}" value="${rec?.leftover_qty??''}" oninput="debounceFieldSave(this,()=>updateLeftover('${s.k}','${dishNameSafe}',this.value))" onchange="updateLeftover('${s.k}','${dishNameSafe}',this.value)" placeholder="0" style="width:60px;padding:5px;border:1.5px solid ${isDone?'var(--green)':'var(--border)'};border-radius:6px;font-size:12px;text-align:center;">
+        <input type="text" id="dsp-note-${s.k}" value="${rec?.note?escAttr(rec.note):''}" oninput="debounceFieldSave(this,()=>updateDisposalNote('${s.k}','${dishNameSafe}',this.value))" onchange="updateDisposalNote('${s.k}','${dishNameSafe}',this.value)" placeholder="Notiz…" style="display:block;width:80px;margin-top:4px;padding:4px;border:1px solid var(--border);border-radius:5px;font-size:10px;color:var(--sub);">
+        ${/lasagne/i.test(dishName)?dspLasagneFieldsHtml(s.k,dishNameSafe):''}
       </td>
     </tr>`;
   });
@@ -19587,6 +19712,22 @@ async function renderDisposal(dateStr){
     if(gWidget) el.insertAdjacentHTML('beforeend', gWidget);
   }
 }
+// Lasagne-Rest in Behältern (16.12.26, Wunsch Tini): z.B. "2 groß + 1 klein" -> Portionen = Summe (LASAGNE_SIZE_YIELD), trägt Rest + Notiz ein
+function dspLasagneFieldsHtml(slot,dishSafe){
+  const f=(k,l)=>'<label style="display:flex;flex-direction:column;align-items:center;font-size:9.5px;color:var(--muted);gap:1px;">'+l+'<input type="number" min="0" step="1" inputmode="numeric" data-sz="'+k+'" placeholder="0" onchange="dspLasagneCalc(\''+slot+'\',\''+dishSafe+'\')" style="width:34px;padding:3px 0;border:1px solid var(--border);border-radius:5px;font-size:12px;text-align:center;"></label>';
+  return '<div style="margin-top:6px;" data-lasagne="'+slot+'"><div style="font-size:9.5px;color:var(--muted);margin-bottom:2px;">Behälter (Stk):</div><div style="display:flex;gap:4px;">'+f('gross','Groß')+f('mittel','Mittel')+f('klein','Klein')+'</div></div>';
+}
+async function dspLasagneCalc(slot,dishSafe){
+  const box=document.querySelector('[data-lasagne="'+slot+'"]'); if(!box) return;
+  let sum=0, parts=[];
+  const NAMES={gross:'groß',mittel:'mittel',klein:'klein'};
+  box.querySelectorAll('input[data-sz]').forEach(i=>{ const n=Math.max(0,parseInt(i.value,10)||0); if(n){ sum+=n*(LASAGNE_SIZE_YIELD[i.dataset.sz]||0); parts.push(n+' '+NAMES[i.dataset.sz]); } });
+  const rest=document.getElementById('dsp-rest-'+slot), note=document.getElementById('dsp-note-'+slot);
+  if(rest){ rest.value=sum; await updateLeftover(slot,dishSafe.replace(/\\'/g,"'"),String(sum)); }
+  if(note){ const txt=parts.join(' + '); note.value=txt; updateDisposalNote(slot,dishSafe.replace(/\\'/g,"'"),txt); }
+}
+window.dspLasagneCalc=dspLasagneCalc;
+
 function showContainerInfo(){
   const rows=[['1/3 Behälter','6 Portionen'],['1/2 Behälter','10 Portionen'],['3/4 Behälter','15 Portionen'],['1 Behälter','20 Portionen']];
   const overlay=document.createElement('div');
