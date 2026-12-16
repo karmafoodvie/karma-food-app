@@ -606,7 +606,7 @@ body.kf-wide .ka-side .ka-mn{max-height:none}body.kf-wide .ka-side .ka-obx{max-h
       <button onclick="goTo('maengel')" id="nav-notif-bell" style="display:none;width:28px;height:28px;border-radius:50%;border:none;background:rgba(255,255,255,0.18);color:#fff;font-size:15px;cursor:pointer;flex-shrink:0;position:relative;">
         🔔<span id="nav-notif-badge" style="display:none;position:absolute;top:-4px;right:-4px;background:#DC2626;color:#fff;font-size:9px;font-weight:700;min-width:15px;height:15px;border-radius:50%;align-items:center;justify-content:center;padding:0 2px;"></span>
       </button>
-      <button onclick="goTo('hilfe')" title="Hilfe & Ansprechpartner" style="width:28px;height:28px;border-radius:50%;border:none;background:#FBBF24;color:#78350F;font-size:14px;font-weight:800;cursor:pointer;flex-shrink:0;box-shadow:0 0 0 2px rgba(255,255,255,0.35);">?</button>
+      <button onclick="kfHelpOpen()" id="nav-help" title="Hilfe, Store Guide & Ansprechpartner" aria-label="Help" style="height:28px;padding:0 11px;border-radius:14px;border:none;background:#D4FF3F;color:#1a1a18;font-size:12px;font-weight:800;letter-spacing:.03em;cursor:pointer;flex-shrink:0;box-shadow:0 0 0 2px rgba(255,255,255,0.35);position:relative;">HELP<span id="nav-help-dot" style="display:none;position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:#E94E1B;border:2px solid #fff;"></span></button>
       <div class="tb-avatar" id="tb-avatar" style="display:none;"></div>
       <button onclick="doLogout()" title="Filiale wechseln / Abmelden" style="width:34px;height:34px;border-radius:50%;border:none;background:rgba(255,255,255,0.18);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;">
         <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
@@ -2066,7 +2066,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.508';
+const APP_VERSION='6.99.509';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -5825,20 +5825,14 @@ async function renderHome(){
       }
     }catch(e){console.error(e);}
 
-    // Store-Besonderheiten auf der Startseite (16.12.26, Wunsch Tini): ⚠️-Einträge des Stores aus dem Store Guide direkt sichtbar
+    // Store-Besonderheiten (Store Guide): jetzt im Help-Menü oben (17.12.26); hier nur laden und Punkt am Help-Knopf setzen
     try{
-      storeTipsHtml='';
+      storeTipsHtml=''; window._kfHelpEntries=[];
       if(currentStore && currentStore.id!=='zentrale' && currentStore.id!=='kitchen'){
-        const ge=await api('guide_eintraege?store_id=eq.'+encodeURIComponent(currentStore.id)+'&select=id,titel,inhalt,sort_order&order=sort_order,erstellt_am').catch(()=>[]);
-        const warn=(ge||[]).filter(e=>String(e.titel||'').indexOf('⚠️')===0);
-        const sn=escHtml(String(currentStore.name||'deinem Store').replace(/^Karma Food\s*/i,''));
-        storeTipsHtml='<div class="kf-storetips" style="background:#EFF6FF;border:1px solid #B5D4F4;border-radius:12px;padding:10px 12px;margin-bottom:8px;">'
-          +'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;"><div style="font-size:12px;font-weight:800;color:#185FA5;">📍 Gut zu wissen in '+sn+'</div>'
-          +'<span onclick="goTo(\'guide\')" style="font-size:11.5px;color:#185FA5;text-decoration:underline;cursor:pointer;white-space:nowrap;">📖 Store Guide →</span></div>'
-          +(warn.length?warn.map(e=>'<details open style="margin-top:6px;border-top:0.5px solid #B5D4F4;padding-top:6px;"><summary style="cursor:pointer;font-size:13px;font-weight:700;color:#1a1a18;">'+escHtml(e.titel)+'</summary><div style="font-size:12.5px;color:var(--sub);white-space:pre-wrap;margin-top:4px;">'+escHtml(e.inhalt||'')+'</div></details>').join('')
-            :'<div style="font-size:11.5px;color:var(--muted);margin-top:3px;">Drucker-IP, Zugänge, Geräte-Tipps und Besonderheiten deines Stores.</div>')
-          +'</div>';
+        window._kfHelpEntries=(await api('guide_eintraege?store_id=eq.'+encodeURIComponent(currentStore.id)+'&select=id,titel,inhalt,sort_order&order=sort_order,erstellt_am').catch(()=>[]))||[];
       }
+      const hasW=window._kfHelpEntries.some(e=>String(e.titel||'').indexOf('⚠️')===0);
+      const dot=document.getElementById('nav-help-dot'); if(dot) dot.style.display=hasW?'block':'none';
     }catch(e){console.error(e);}
 
     try{ xmasHtml=await xmasCardHtml(); }catch(e){ xmasHtml=''; }
@@ -6206,6 +6200,33 @@ async function markMonthlyCleaningDone(){
 window.markMonthlyCleaningDone=markMonthlyCleaningDone;
 
 
+
+// ---- HELP-MENÜ (17.12.26, Wunsch Tini): ersetzt das "?" — Gut zu wissen im Store + Store Guide + Hilfe/Ansprechpartner ----
+async function kfHelpOpen(){
+  const old=document.getElementById('kf-help-ov'); if(old){ old.remove(); return; }
+  let ent=window._kfHelpEntries;
+  if(!ent && currentStore && currentStore.id!=='zentrale' && currentStore.id!=='kitchen'){
+    ent=(await api('guide_eintraege?store_id=eq.'+encodeURIComponent(currentStore.id)+'&select=id,titel,inhalt,sort_order&order=sort_order,erstellt_am').catch(()=>[]))||[]; window._kfHelpEntries=ent;
+  }
+  ent=ent||[];
+  const warn=ent.filter(e=>String(e.titel||'').indexOf('⚠️')===0), rest=ent.filter(e=>String(e.titel||'').indexOf('⚠️')!==0);
+  const sn=escHtml(String((currentStore&&currentStore.name)||'').replace(/^Karma Food\s*/i,''));
+  const row=(e,open)=>'<details '+(open?'open ':'')+'style="border-top:0.5px solid #B5D4F4;padding:7px 0;"><summary style="cursor:pointer;font-size:13.5px;font-weight:700;">'+escHtml(e.titel)+'</summary><div style="font-size:12.5px;color:var(--sub);white-space:pre-wrap;margin-top:4px;">'+escHtml(e.inhalt||'')+'</div></details>';
+  const btn=(ic,t,sub,go)=>'<button onclick="document.getElementById(\'kf-help-ov\').remove();goTo(\''+go+'\')" style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-top:8px;cursor:pointer;"><span style="font-size:20px;">'+ic+'</span><span style="flex:1;"><span style="display:block;font-size:13.5px;font-weight:700;color:#1a1a18;">'+t+'</span><span style="display:block;font-size:11.5px;color:var(--muted);">'+sub+'</span></span><span style="color:var(--muted);">›</span></button>';
+  const ov=document.createElement('div'); ov.id='kf-help-ov';
+  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:9998;display:flex;align-items:flex-start;justify-content:center;padding:56px 12px 12px;overflow-y:auto;';
+  ov.onclick=e=>{ if(e.target===ov) ov.remove(); };
+  ov.innerHTML='<div style="background:#F5F5F3;border-radius:16px;padding:14px;max-width:460px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.25);">'
+    +'<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;"><div style="font-size:16px;font-weight:800;">Help</div><button onclick="document.getElementById(\'kf-help-ov\').remove()" aria-label="Schließen" style="border:none;background:transparent;font-size:22px;color:var(--muted);cursor:pointer;line-height:1;">×</button></div>'
+    +((currentStore&&currentStore.id!=='zentrale'&&currentStore.id!=='kitchen')?'<div style="background:#EFF6FF;border:1px solid #B5D4F4;border-radius:12px;padding:10px 12px;"><div style="font-size:12.5px;font-weight:800;color:#185FA5;margin-bottom:4px;">📍 Gut zu wissen in '+sn+'</div>'
+      +(ent.length?warn.map(e=>row(e,true)).join('')+rest.map(e=>row(e,false)).join(''):'<div style="font-size:12px;color:var(--muted);">Noch keine Einträge für diesen Store.</div>')+'</div>':'')
+    +btn('📖','Store Guide','Geräte, Abläufe, Zugänge, Besonderheiten','guide')
+    +btn('🙋','Hilfe & Ansprechpartner','Wen fragen?','hilfe')
+    +'</div>';
+  document.body.appendChild(ov);
+}
+window.kfHelpOpen=kfHelpOpen;
+
 // ---- WEIHNACHTS-CHECKLISTE (16.12.26, Wunsch Tini): Mo–Mi vor Weihnachten, pro Punkt Name + Datum ----
 const XMAS_LISTE='weihnachten-2026';
 const XMAS_ITEMS=[
@@ -6236,22 +6257,23 @@ async function xmasCardHtml(){
     const total=XMAS_ITEMS.length*(isOrg?XMAS_STORES.length:1);
     const done=(rows||[]).length;
     const ok=done>=total;
-    return '<div onclick="goTo(\'weihnachten\')" style="cursor:pointer;background:'+(ok?'#F0FDF4':'#FFF1F2')+';border:1.5px solid '+(ok?'#86EFAC':'#FDA4AF')+';border-radius:12px;padding:10px 12px;margin-bottom:8px;display:flex;align-items:center;gap:10px;">'
-      +'<span style="font-size:22px;">🎄</span><div style="flex:1;"><div style="font-size:13px;font-weight:800;color:#9F1239;">Weihnachts-Checkliste (Mo–Mi)</div>'
-      +'<div style="font-size:11.5px;color:var(--sub);">'+(ok?'✓ alles erledigt':done+' von '+total+' erledigt — bitte abhaken, wer was wann gemacht hat')+'</div></div><span style="color:#9F1239;font-size:18px;">›</span></div>';
+    const tree='<svg width="46" height="54" viewBox="0 0 46 54" style="flex-shrink:0;" aria-hidden="true"><path d="M23 2 C25 2 26 3 27 5 L41 30 C42 32 41 34 39 34 L33 34 L40 44 C41 46 40 48 38 48 L27 48 L27 52 L19 52 L19 48 L8 48 C6 48 5 46 6 44 L13 34 L7 34 C5 34 4 32 5 30 L19 5 C20 3 21 2 23 2 Z" fill="#D4FF3F"/><text x="23" y="29" text-anchor="middle" font-family="Impact,\'Arial Narrow\',sans-serif" font-size="9" font-weight="900" fill="#1a1a18">SPICY</text><text x="23" y="39" text-anchor="middle" font-family="Impact,\'Arial Narrow\',sans-serif" font-size="9" font-weight="900" fill="#1a1a18">XMAS</text></svg>';
+    return '<div onclick="goTo(\'weihnachten\')" style="cursor:pointer;background:linear-gradient(135deg,#0F6E56,#14856A);border-radius:14px;padding:10px 14px;margin-bottom:8px;display:flex;align-items:center;gap:12px;box-shadow:0 2px 8px rgba(15,110,86,.25);">'
+      +tree+'<div style="flex:1;min-width:0;"><div style="font-size:14px;font-weight:800;color:#D4FF3F;">Weihnachts-Checkliste</div>'
+      +'<div style="font-size:12px;color:#fff;opacity:.92;">'+(ok?'✓ alles erledigt — danke!':'Mo–Mi · '+done+' von '+total+' erledigt')+'</div></div><span style="color:#D4FF3F;font-size:20px;">›</span></div>';
   }catch(e){ return ''; }
 }
 async function renderWeihnachten(){
   const el=document.getElementById('v-weihnachten');
   const isOrg=currentStore?.id==='zentrale';
-  el.innerHTML=backToHomeHtml()+pageHeaderHtml('🎄','Weihnachts-Checkliste','Mo–Mi vor Weihnachten — bitte abhaken: wer, wann','#9F1239')+'<div id="xmas-body"><div style="text-align:center;color:var(--muted);padding:1rem;">Wird geladen…</div></div>';
+  el.innerHTML=backToHomeHtml()+pageHeaderHtml('🎄','Weihnachts-Checkliste','Mo–Mi vor Weihnachten — bitte abhaken: wer, wann','#0F6E56')+'<div id="xmas-body"><div style="text-align:center;color:var(--muted);padding:1rem;">Wird geladen…</div></div>';
   const rows=await api('checklist_items?liste=eq.'+XMAS_LISTE+(isOrg?'':'&store_id=eq.'+encodeURIComponent(currentStore.id))+'&select=*').catch(()=>[]);
   let html='';
   if(isOrg){
     html+='<div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Übersicht aller Filialen — wer hat was wann erledigt.</div>';
     XMAS_STORES.forEach(([sid,sn])=>{
       const mine=(rows||[]).filter(r=>r.store_id===sid), n=mine.length, tot=XMAS_ITEMS.length;
-      html+='<details class="card" style="padding:10px 12px;margin-bottom:8px;"><summary style="cursor:pointer;font-size:13.5px;font-weight:700;display:flex;justify-content:space-between;gap:8px;"><span>'+escHtml(sn)+'</span><span style="color:'+(n>=tot?'var(--green)':'#9F1239')+';">'+n+' / '+tot+'</span></summary><div style="margin-top:8px;font-size:12px;">'
+      html+='<details class="card" style="padding:10px 12px;margin-bottom:8px;"><summary style="cursor:pointer;font-size:13.5px;font-weight:700;display:flex;justify-content:space-between;gap:8px;"><span>'+escHtml(sn)+'</span><span style="color:'+(n>=tot?'var(--green)':'#B45309')+';">'+n+' / '+tot+'</span></summary><div style="margin-top:8px;font-size:12px;">'
         +XMAS_ITEMS.map(it=>{ const r=mine.find(x=>x.item_key===it.k); return '<div style="padding:5px 0;border-top:0.5px solid var(--border);"><div>'+(r?'✅':'⬜')+' '+escHtml(it.t)+'</div>'+(r?'<div style="color:var(--muted);margin-left:22px;">'+escHtml(r.erledigt_von||'ohne Name')+' · '+xmasFmt(r.erledigt_am)+(r.notiz?'<div style="white-space:pre-wrap;color:var(--sub);">„'+escHtml(r.notiz)+'“</div>':'')+'</div>':'')+'</div>'; }).join('')+'</div></details>';
     });
   } else {
