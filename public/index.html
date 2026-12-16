@@ -2065,7 +2065,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.506';
+const APP_VERSION='6.99.507';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -5718,6 +5718,7 @@ async function renderHome(){
 
   let remindersHtml='';
   let monthlyCleaningHtml='';
+  let storeTipsHtml='';
   let dcStatus={wek:false,reinCount:0,kuehl:false,wolt:false,rein:false,desinf:false};
   let gamificationHtml='';
   let disposalDone=false;
@@ -5823,6 +5824,22 @@ async function renderHome(){
       }
     }catch(e){console.error(e);}
 
+    // Store-Besonderheiten auf der Startseite (16.12.26, Wunsch Tini): ⚠️-Einträge des Stores aus dem Store Guide direkt sichtbar
+    try{
+      storeTipsHtml='';
+      if(currentStore && currentStore.id!=='zentrale' && currentStore.id!=='kitchen'){
+        const ge=await api('guide_eintraege?store_id=eq.'+encodeURIComponent(currentStore.id)+'&select=id,titel,inhalt,sort_order&order=sort_order,erstellt_am').catch(()=>[]);
+        const warn=(ge||[]).filter(e=>String(e.titel||'').indexOf('⚠️')===0);
+        const sn=escHtml(String(currentStore.name||'deinem Store').replace(/^Karma Food\s*/i,''));
+        storeTipsHtml='<div class="kf-storetips" style="background:#EFF6FF;border:1px solid #B5D4F4;border-radius:12px;padding:10px 12px;margin-bottom:8px;">'
+          +'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;"><div style="font-size:12px;font-weight:800;color:#185FA5;">📍 Gut zu wissen in '+sn+'</div>'
+          +'<span onclick="goTo(\'guide\')" style="font-size:11.5px;color:#185FA5;text-decoration:underline;cursor:pointer;white-space:nowrap;">📖 Store Guide →</span></div>'
+          +(warn.length?warn.map(e=>'<details open style="margin-top:6px;border-top:0.5px solid #B5D4F4;padding-top:6px;"><summary style="cursor:pointer;font-size:13px;font-weight:700;color:#1a1a18;">'+escHtml(e.titel)+'</summary><div style="font-size:12.5px;color:var(--sub);white-space:pre-wrap;margin-top:4px;">'+escHtml(e.inhalt||'')+'</div></details>').join('')
+            :'<div style="font-size:11.5px;color:var(--muted);margin-top:3px;">Drucker-IP, Zugänge, Geräte-Tipps und Besonderheiten deines Stores.</div>')
+          +'</div>';
+      }
+    }catch(e){console.error(e);}
+
     // Kompakte, kleine Reminder-Liste statt großer bunter Kästen — wird direkt unter "Let's start the shift" eingeblendet
     if(reminders.length){
       remindersHtml=`<div style="margin:2px 0 8px;">${reminders.map(r=>`
@@ -5910,6 +5927,7 @@ async function renderHome(){
     `:''; })()}
     ${(currentStore?.id!=='zentrale' && homeMode!=='kontrolle' && (currentStore?.id!=='kitchen' || window._homeHideRoles))?'<div class="kf-top">':''}
     ${monthlyCleaningHtml?'<div class="kf-todo">'+monthlyCleaningHtml+'</div>':''}
+    ${storeTipsHtml}
     ${(()=>{ /* 10.11.26: Online-Bestellungen (Stadtgemeinde · KH · Essl · Baubehörde) für Kitchen + Stadtplatz: Status-Zeile + Pop-up */
       const sgShow=currentStore?.id==='kitchen' && !!window._homeHideRoles; // nur im Daily (Wunsch 10.11.)
       if(sgShow) setTimeout(()=>{ kdSgReload().catch(()=>{}); kdSgPopupCheck(false); },600);
