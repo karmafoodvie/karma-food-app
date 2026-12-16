@@ -214,7 +214,6 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .dsp-btn.dsp-now{border-color:var(--green);color:var(--green);background:var(--green-light);}
 @media (max-width:560px){.dsp-fields{grid-template-columns:auto minmax(0,1fr);}.dsp-f-note{grid-column:1 / -1;}.dsp-rest{width:100%;}}
 #sam-time,#sam-rest,#sam-note{box-sizing:border-box;}
-@media (max-width:560px){#sam-time,#sam-rest,#sam-note{height:44px !important;font-size:16px !important;border-radius:8px !important;}#sam-time,#sam-rest{width:72px !important;}#sam-note{width:100% !important;}}
 /* Operations — Mengen: je Tag eine Karte, je Gericht eine Zeile (Umbau 19.11.26; Zellen und Speicher-Logik unverändert, nur Darstellung) */
 /* Handy: Tageskarten als Aufklapper, nur der heutige Tag ist offen */
 @media(max-width:640px){
@@ -2066,7 +2065,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.505';
+const APP_VERSION='6.99.506';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -19553,8 +19552,9 @@ async function renderDisposal(dateStr){
         </div>
       </td>
       <td>
-        <input type="number" min="0" step="1" value="${rec?.leftover_qty??''}" oninput="debounceFieldSave(this,()=>updateLeftover('${s.k}','${dishNameSafe}',this.value))" onchange="updateLeftover('${s.k}','${dishNameSafe}',this.value)" placeholder="0" style="width:60px;padding:5px;border:1.5px solid ${isDone?'var(--green)':'var(--border)'};border-radius:6px;font-size:12px;text-align:center;">
-        <input type="text" value="${rec?.note?escAttr(rec.note):''}" oninput="debounceFieldSave(this,()=>updateDisposalNote('${s.k}','${dishNameSafe}',this.value))" onchange="updateDisposalNote('${s.k}','${dishNameSafe}',this.value)" placeholder="Notiz…" style="display:block;width:80px;margin-top:4px;padding:4px;border:1px solid var(--border);border-radius:5px;font-size:10px;color:var(--sub);">
+        <input type="number" min="0" step="1" id="dsp-rest-${s.k}" value="${rec?.leftover_qty??''}" oninput="debounceFieldSave(this,()=>updateLeftover('${s.k}','${dishNameSafe}',this.value))" onchange="updateLeftover('${s.k}','${dishNameSafe}',this.value)" placeholder="0" style="width:60px;padding:5px;border:1.5px solid ${isDone?'var(--green)':'var(--border)'};border-radius:6px;font-size:12px;text-align:center;">
+        <input type="text" id="dsp-note-${s.k}" value="${rec?.note?escAttr(rec.note):''}" oninput="debounceFieldSave(this,()=>updateDisposalNote('${s.k}','${dishNameSafe}',this.value))" onchange="updateDisposalNote('${s.k}','${dishNameSafe}',this.value)" placeholder="Notiz…" style="display:block;width:80px;margin-top:4px;padding:4px;border:1px solid var(--border);border-radius:5px;font-size:10px;color:var(--sub);">
+        ${/lasagne/i.test(dishName)?dspLasagneFieldsHtml(s.k,dishNameSafe):''}
       </td>
     </tr>`;
   });
@@ -19599,6 +19599,22 @@ async function renderDisposal(dateStr){
     if(gWidget) el.insertAdjacentHTML('beforeend', gWidget);
   }
 }
+// Lasagne-Rest in Behältern (16.12.26, Wunsch Tini): z.B. "2 groß + 1 klein" -> Portionen = Summe (LASAGNE_SIZE_YIELD), trägt Rest + Notiz ein
+function dspLasagneFieldsHtml(slot,dishSafe){
+  const f=(k,l)=>'<label style="display:flex;flex-direction:column;align-items:center;font-size:9.5px;color:var(--muted);gap:1px;">'+l+'<input type="number" min="0" step="1" inputmode="numeric" data-sz="'+k+'" placeholder="0" onchange="dspLasagneCalc(\''+slot+'\',\''+dishSafe+'\')" style="width:34px;padding:3px 0;border:1px solid var(--border);border-radius:5px;font-size:12px;text-align:center;"></label>';
+  return '<div style="margin-top:6px;" data-lasagne="'+slot+'"><div style="font-size:9.5px;color:var(--muted);margin-bottom:2px;">Behälter (Stk):</div><div style="display:flex;gap:4px;">'+f('gross','Groß')+f('mittel','Mittel')+f('klein','Klein')+'</div></div>';
+}
+async function dspLasagneCalc(slot,dishSafe){
+  const box=document.querySelector('[data-lasagne="'+slot+'"]'); if(!box) return;
+  let sum=0, parts=[];
+  const NAMES={gross:'groß',mittel:'mittel',klein:'klein'};
+  box.querySelectorAll('input[data-sz]').forEach(i=>{ const n=Math.max(0,parseInt(i.value,10)||0); if(n){ sum+=n*(LASAGNE_SIZE_YIELD[i.dataset.sz]||0); parts.push(n+' '+NAMES[i.dataset.sz]); } });
+  const rest=document.getElementById('dsp-rest-'+slot), note=document.getElementById('dsp-note-'+slot);
+  if(rest){ rest.value=sum; await updateLeftover(slot,dishSafe.replace(/\\'/g,"'"),String(sum)); }
+  if(note){ const txt=parts.join(' + '); note.value=txt; updateDisposalNote(slot,dishSafe.replace(/\\'/g,"'"),txt); }
+}
+window.dspLasagneCalc=dspLasagneCalc;
+
 function showContainerInfo(){
   const rows=[['1/3 Behälter','6 Portionen'],['1/2 Behälter','10 Portionen'],['3/4 Behälter','15 Portionen'],['1 Behälter','20 Portionen']];
   const overlay=document.createElement('div');
