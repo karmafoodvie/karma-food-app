@@ -92,7 +92,7 @@ summary::marker{content:'';}
 .view.show{display:block;}
 
 /* BOTTOM NAV */
-#bottomnav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;background:#fff;border-top:1px solid var(--border);display:flex;}
+#bottomnav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;background:#fff;border-top:1px solid var(--border);display:flex;z-index:45;}
 .nav-btn{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;border:none;background:transparent;color:var(--muted);font-size:10px;cursor:pointer;}
 .nav-btn svg{width:22px;height:22px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;}
 .nav-btn.active{color:var(--green);}
@@ -445,7 +445,7 @@ button:disabled{cursor:not-allowed;}
 .ka-anim{animation:kaIn .28s ease-out}
 @media (prefers-reduced-motion:reduce){.ka-anim{animation:none}}
 .ka-left{min-width:0;padding-bottom:84px}
-.ka-side{position:fixed;left:0;right:0;bottom:var(--ka-nav,64px);z-index:30;display:flex;flex-direction:column-reverse;padding:0 8px}
+.ka-side{position:fixed;left:0;right:0;bottom:var(--ka-nav,64px);z-index:30;display:flex;flex-direction:column-reverse;padding:0 8px;pointer-events:none}.ka-side>*{pointer-events:auto}
 .ka-pane{display:none;border-radius:12px 12px 0 0;box-shadow:0 -4px 16px rgba(0,0,0,.12)}
 .ka-side[data-sheet="menu"] .ka-pm,.ka-side[data-sheet="orders"] .ka-po{display:block}
 .ka-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:6px;background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:0 -4px 16px rgba(0,0,0,.12)}
@@ -2069,7 +2069,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.515';
+const APP_VERSION='6.99.516';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -2422,6 +2422,10 @@ window.addEventListener('popstate',(e)=>{
   goTo(v, true);
 });
 
+// Höhe der unteren Leiste (inkl. Zoom auf großen Bildschirmen) als CSS-Variable — damit feste Elemente darüber die Leiste nie überdecken
+(function(){ const m=()=>{ const n=document.getElementById('bottomnav'); if(!n) return; const h=Math.ceil(n.getBoundingClientRect().height); if(h>0) document.documentElement.style.setProperty('--kf-nav-h',(h+2)+'px'); };
+  window.addEventListener('load',()=>{ m(); const n=document.getElementById('bottomnav'); if(n&&window.ResizeObserver){ try{ new ResizeObserver(m).observe(n); }catch(e){} } });
+  window.addEventListener('resize',m); })();
 // Versionsnummer klein unten rechts — damit man sofort sieht, ob die App aktuell ist (28.10.26)
 setTimeout(()=>{ try{ const v=document.createElement('div'); v.textContent='v'+APP_VERSION; v.style.cssText='position:fixed;right:6px;bottom:3px;font-size:9px;color:#9ca3af;opacity:.7;pointer-events:none;z-index:50;'; document.body.appendChild(v); }catch(e){} },500);
 let _updateBannerShown=false;
@@ -16396,7 +16400,7 @@ function updateSchichtendeBar(){
   if(!show){ if(bar) bar.remove(); document.body.style.paddingBottom=''; return; }
   if(!bar){
     bar=document.createElement('div'); bar.id='schichtende-bar';
-    bar.style.cssText='position:fixed;left:0;right:0;bottom:62px;z-index:900;display:flex;align-items:center;gap:8px;padding:8px 12px;background:#1a1a18;color:#fff;box-shadow:0 -2px 10px rgba(0,0,0,.25);';
+    bar.style.cssText='position:fixed;left:0;right:0;bottom:var(--kf-nav-h,62px);z-index:44;display:flex;align-items:center;gap:8px;padding:8px 12px;background:#1a1a18;color:#fff;box-shadow:0 -2px 10px rgba(0,0,0,.25);';
     document.body.appendChild(bar);
   }
   const m=SCHICHTENDE_WIZARD_STEPS[w.ids[w.i]]||{label:''};
@@ -24815,7 +24819,7 @@ function kaTabs(){
   if(KA.sheet) sd.setAttribute('data-sheet',KA.sheet); else sd.removeAttribute('data-sheet');
   const n=(KA.d.orders||[]).length;
   t.innerHTML='<button class="'+(KA.sheet==='menu'?'on':'')+'" onclick="kaSheet(\'menu\')">🍽️ Menü heute</button><button class="'+(KA.sheet==='orders'?'on':'')+'" onclick="kaSheet(\'orders\')">📥 Bestellungen <span class="ka-badge'+(n?'':' zero')+'">'+n+'</span></button>';
-  const nav=document.getElementById('bottomnav'); if(nav&&nav.offsetHeight) document.documentElement.style.setProperty('--ka-nav',nav.offsetHeight+'px');
+  const nav=document.getElementById('bottomnav'); if(nav){ const nh=Math.ceil(nav.getBoundingClientRect().height); if(nh) document.documentElement.style.setProperty('--ka-nav',(nh+2)+'px'); } // getBoundingClientRect statt offsetHeight: berücksichtigt den Zoom auf großen Bildschirmen (sonst überdeckten die Tabs die Leiste)
 }
 function kaSheet(k){ KA.sheet=(KA.sheet===k)?null:k; kaTabs(); }
 window.kaSheet=kaSheet;
@@ -25872,7 +25876,7 @@ function kfWideApply(){
     let b=document.getElementById('kf-wide-sw');
     const zeigen=kfWideTag() && window.innerWidth>=700 && !!currentStore && currentStore.id!=='zentrale';
     if(zeigen&&!b){ b=document.createElement('button'); b.id='kf-wide-sw'; b.type='button'; b.onclick=kfWideToggle;
-      b.style.cssText='position:fixed;right:12px;bottom:78px;z-index:60;min-height:40px;padding:0 14px;border-radius:20px;border:1px solid #0F6E56;background:#fff;color:#0F6E56;font-weight:700;font-size:13px;font-family:inherit;box-shadow:0 2px 8px rgba(0,0,0,.15);cursor:pointer;'; document.body.appendChild(b); }
+      b.style.cssText='position:fixed;right:12px;bottom:calc(var(--kf-nav-h,62px) + 16px);z-index:60;min-height:40px;padding:0 14px;border-radius:20px;border:1px solid #0F6E56;background:#fff;color:#0F6E56;font-weight:700;font-size:13px;font-family:inherit;box-shadow:0 2px 8px rgba(0,0,0,.15);cursor:pointer;'; document.body.appendChild(b); }
     if(b){ b.style.display=zeigen?'block':'none'; b.textContent=kfHandyModus()?'Ansicht: breit':'Ansicht: Handy'; }
     const _prev=window._kfHwState; window._kfHwState=on; // Startseite wird je nach Ansicht anders aufgebaut
     if(_prev!==undefined && _prev!==on && typeof currentView!=='undefined' && currentView==='home' && typeof renderHome==='function') renderHome();
