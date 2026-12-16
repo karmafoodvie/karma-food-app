@@ -2067,7 +2067,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.511';
+const APP_VERSION='6.99.512';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -3477,21 +3477,25 @@ async function waitForElAndSetText(id, getTextFn, maxWaitMs=10000){
 // Text in Hauptteil + zusammengeführten Extra-Teil (Dip/Sauce/Toppings/Raita/...) aufteilen —
 // gemeinsame Logik für Anzeige (renderZutatenReadOnly) UND Editor (openZutatenEditor), damit beide
 // dieselbe "NAME:"-Konvention gleich interpretieren.
-function splitZutatenMainExtra(text){
-  if(!text) return {main:'', extra:''};
+function splitZutatenMainExtra(text, sepBalls){
+  if(!text) return {main:'', extra:'', balls:''};
   const rawParts=text.split(/\n\s*\n/).map(p=>p.trim()).filter(Boolean);
-  if(rawParts.length<=1) return {main:text, extra:''};
+  if(rawParts.length<=1) return {main:text, extra:'', balls:''};
   const mainText=rawParts[0];
-  const extraChunks=[];
+  const extraChunks=[], ballsChunks=[];
   for(let i=1;i<rawParts.length;i++){
     const lines=rawParts[i].split('\n').map(l=>l.trim()).filter(Boolean);
+    let chunk, isBalls=false;
     if(lines.length>1 && /^[^,]{1,30}:$/.test(lines[0])){
-      extraChunks.push(lines.slice(1).join(' '));
+      chunk=lines.slice(1).join(' ');
+      isBalls=/^\(?M\)?EATBALLS/i.test(lines[0]);
     } else {
-      extraChunks.push(rawParts[i].replace(/\n/g,' '));
+      chunk=rawParts[i].replace(/\n/g,' ');
     }
+    // Eigener Meatballs-Abschnitt nur auf Wunsch (Anzeige); Editor & Co. bekommen ihn weiter in "extra".
+    if(sepBalls && isBalls) ballsChunks.push(chunk); else extraChunks.push(chunk);
   }
-  return {main:mainText, extra:extraChunks.join(', ')};
+  return {main:mainText, extra:extraChunks.join(', '), balls:ballsChunks.join(', ')};
 }
 let _ztTileCounter=0;
 let _ztTabCounter=0;
@@ -3550,6 +3554,24 @@ function _ztLoadTranslations(pending){
     });
   });
 }
+// Gericht mit eigenem Abschnitt "MEATBALLS:" (Zutaten der Bällchen) -> 2-3 Reiter: Gericht | (M)eatballs | Dip/Sauce/Toppings
+function _ztMeatballsView(mainResult, extraText, ballsText){
+  const ballsResult=_ztBuildGrid(ballsText);
+  const extraResult=extraText?_ztBuildGrid(extraText):{html:'',pending:[]};
+  _ztLoadTranslations([...mainResult.pending, ...ballsResult.pending, ...extraResult.pending]);
+  const tg='zt-tabs-'+(_ztTabCounter++);
+  const panes=[['main','Gericht',mainResult.html],['balls','🥩 (M)eatballs',ballsResult.html]];
+  if(extraText) panes.push(['extra','Dip/Sauce/Toppings',extraResult.html]);
+  const on='flex:1;padding:8px 0;font-size:11.5px;font-weight:700;border:none;border-radius:8px;cursor:pointer;background:var(--green);color:#fff;';
+  const off='flex:1;padding:8px 0;font-size:11.5px;font-weight:700;border:none;border-radius:8px;cursor:pointer;background:var(--surface-1);color:var(--sub);';
+  const ids=panes.map(x=>x[0]);
+  const sw=ids.map(id=>"document.getElementById('"+tg+"-"+id+"').style.display=(k=='"+id+"'?'block':'none');document.getElementById('"+tg+"-b-"+id+"').setAttribute('style',k=='"+id+"'?'"+on+"':'"+off+"');").join('');
+  let h='<div style="display:flex;gap:6px;margin-bottom:12px;">';
+  panes.forEach((x,i)=>{ h+='<button id="'+tg+'-b-'+x[0]+'" onclick="(function(k){'+sw+'})(\''+x[0]+'\')" style="'+(i===0?on:off)+'">'+x[1]+'</button>'; });
+  h+='</div>';
+  panes.forEach((x,i)=>{ h+='<div id="'+tg+'-'+x[0]+'" style="display:'+(i===0?'block':'none')+';">'+x[2]+'</div>'; });
+  return h;
+}
 function renderZutatenReadOnly(text){
   if(!text) return '<span style="font-size:11px;color:var(--muted);">Keine Zutaten hinterlegt</span>';
 
@@ -3557,9 +3579,10 @@ function renderZutatenReadOnly(text){
   // v6.99.6 per Leerzeile + "NAME:"-Zeile markiert) aufteilen. Bei mehreren Extra-Teilen werden sie
   // HIER bewusst zusammengeführt (nicht einzeln), weil die Crew sie gemeinsam in einem "Dip/Sauce/
   // Toppings"-Tab sehen will (Wunsch Tini 07.09.26) statt für jeden Teil einen eigenen Tab zu bauen.
-  const {main:mainText, extra:extraText}=splitZutatenMainExtra(text);
+  const {main:mainText, extra:extraText, balls:ballsText}=splitZutatenMainExtra(text, true);
 
   const mainResult=_ztBuildGrid(mainText);
+  if(ballsText) return _ztMeatballsView(mainResult, extraText, ballsText);
   if(!extraText){
     _ztLoadTranslations(mainResult.pending);
     return mainResult.html;
