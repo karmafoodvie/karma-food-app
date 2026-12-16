@@ -2069,7 +2069,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.514';
+const APP_VERSION='6.99.515';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -2416,6 +2416,8 @@ async function checkPin(){
 }
 window.addEventListener('popstate',(e)=>{
   if(!currentStore) return; // not logged in, let browser handle it
+  if(window._kdSgSkipPop){ window._kdSgSkipPop=false; return; } // Pop-up Online-Bestellungen schließt sich selbst
+  if(document.getElementById('kd-sg-pop')) return;
   const v=e.state?.view||'home';
   goTo(v, true);
 });
@@ -20973,6 +20975,7 @@ async function kdSgPopupCheck(force){
   ov.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;';
   ov.onclick=e=>{ if(e.target===ov) kdSgPopupClose(); };
   document.body.appendChild(ov);
+  try{ history.pushState({kdSgPop:1},''); window._kdSgPopHist=true; }catch(e){}
   kdSgPopupDraw();
 }
 function kdSgPopupDraw(){
@@ -20989,7 +20992,7 @@ function kdSgPopupDraw(){
   const tot={}; rows.forEach(r=>(r.items||[]).forEach(i=>{ if(i.anzahl>0) tot[i.name]=(tot[i.name]||0)+i.anzahl; }));
   const totHtml=Object.entries(tot).sort((a,b)=>b[1]-a[1]).map(([n,a])=>`<span data-no-translate style="background:#fff;border-radius:10px;padding:7px 11px;font-size:16px;border:1px solid #D1D5DB;"><b style="color:#059669;">${a}×</b> ${escAttr(n)}</span>`).join('');
   let h=`<div style="background:#fff;width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:18px 16px 24px;box-shadow:0 -6px 30px rgba(0,0,0,.25);">
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;"><div style="flex:1;font-size:22px;font-weight:800;line-height:1.2;">🏛️ Online-Bestellungen heute</div><button onclick="kdSgPopupClose()" style="border:none;background:#F3F4F6;border-radius:99px;min-height:48px;padding:0 18px;font-size:16px;font-weight:700;cursor:pointer;">${offen.length?'Später':'Schließen'}</button></div>
+    <div style="position:sticky;top:-18px;z-index:2;background:#fff;margin:-18px -16px 8px;padding:14px 16px 8px;display:flex;align-items:center;gap:8px;"><div style="flex:1;font-size:22px;font-weight:800;line-height:1.2;">🏛️ Online-Bestellungen heute</div><button onclick="kdSgPopupClose()" style="border:none;background:#F3F4F6;border-radius:99px;min-height:48px;padding:0 18px;font-size:16px;font-weight:700;cursor:pointer;">${offen.length?'Später':'Schließen'}</button></div>
     <div style="border-radius:12px;padding:12px 14px;font-size:17px;font-weight:700;background:${stat.bg};color:${stat.c};margin-bottom:12px;">${stat.t}</div>`;
   if(rows.length&&(ok||!final)) h+=`<div style="font-size:13px;font-weight:700;color:#6B7280;margin-bottom:6px;">GESAMT KOCHEN / PACKEN</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">${totHtml}</div>`;
   if(offen.length){
@@ -21009,7 +21012,8 @@ function kdSgPopupDraw(){
     h+=`<div style="text-align:center;font-size:24px;font-weight:800;color:#166534;padding:16px 0 8px;">✓ Alles gepackt</div>`;
   }
   if(erl.length) h+=`<div style="font-size:13px;font-weight:700;color:#9CA3AF;margin:14px 0 6px;">SCHON GEPACKT</div>`+erl.map(r=>`<div data-no-translate onclick="kdSgPopToggle(${r.id})" style="font-size:15px;color:#6B7280;padding:6px 2px;cursor:pointer;">✓ ${escAttr(nm[r.stelle_id]||'?')} · ${escAttr(r.name||'–')} · ${(r.items||[]).filter(i=>i.anzahl>0).map(i=>i.anzahl+'× '+escAttr(i.name)).join(', ')}</div>`).join('');
-  h+=`<button onclick="kdSgHistOpen()" style="width:100%;margin-top:14px;min-height:52px;border:2px solid #D1D5DB;border-radius:14px;background:#fff;font-size:16px;font-weight:700;cursor:pointer;">Verlauf vergangene Bestellungen ›</button></div>`;
+  h+=`<button onclick="kdSgHistOpen()" style="width:100%;margin-top:14px;min-height:52px;border:2px solid #D1D5DB;border-radius:14px;background:#fff;font-size:16px;font-weight:700;cursor:pointer;">Verlauf vergangene Bestellungen ›</button>
+    <div style="position:sticky;bottom:-24px;margin:14px -16px -24px;padding:10px 16px 16px;background:linear-gradient(to top,#fff 80%,rgba(255,255,255,0));"><button type="button" onclick="kdSgPopupClose()" style="width:100%;min-height:60px;border:none;border-radius:16px;background:#1a1a18;color:#fff;font-size:19px;font-weight:800;cursor:pointer;">${offen.length?'Später erledigen':'Schließen'}</button></div></div>`;
   ov.innerHTML=h;
 }
 async function kdSgPopToggle(id){
@@ -21024,7 +21028,13 @@ async function kdSgPopToggle(id){
     if(!isDone && offen===0) setTimeout(kdSgPopupClose,1200);
   }catch(e){ console.error(e); showToast('Fehler beim Speichern',true); }
 }
-function kdSgPopupClose(){ document.getElementById('kd-sg-pop')?.remove(); window._kdSgPop=null; kdSgReload(); }
+function kdSgPopupClose(fromPop){
+  document.getElementById('kd-sg-pop')?.remove(); window._kdSgPop=null; kdSgReload();
+  if(window._kdSgPopHist){ window._kdSgPopHist=false; if(fromPop!==true){ try{ window._kdSgSkipPop=true; history.back(); }catch(e){} } }
+}
+// Android-Zurück-Taste und Esc schließen das Pop-up ("Später"), statt die App zu verlassen
+window.addEventListener('popstate',()=>{ if(document.getElementById('kd-sg-pop')) kdSgPopupClose(true); });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape' && document.getElementById('kd-sg-pop')) kdSgPopupClose(); });
 Object.assign(window,{kdSgPopupCheck,kdSgPopToggle,kdSgPopupClose});
 
 // ── Verlauf Online-Bestellungen (10.11.26): vergangene Tage mit Stelle, Person/Durchwahl, Gerichten, Zahlung, gepackt-Status.
