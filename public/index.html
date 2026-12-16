@@ -1907,6 +1907,13 @@ async function renderGuide(){
 
   let html='';
   if(isOrg){
+    // Nachweis Tiefenreinigung (16.12.26, Wunsch Tini): wer hat wann was abgehakt
+    try{
+      const nw=await api('monthly_cleaning_done?select=store_id,month_key,done_at,erledigt_von,items&order=done_at.desc&limit=24').catch(()=>[]);
+      const SN={lb:'Laurenzerberg',boerse:'Börse','1020':'Ausstellungsstr. 1020','3400':'Stadtplatz 3400',kitchen:'Küche'};
+      if((nw||[]).length) html+='<details class="card" style="padding:10px 12px;margin-bottom:10px;"><summary style="cursor:pointer;font-size:13px;font-weight:600;">🧽 Nachweis Monatsreinigung (letzte Einträge)</summary><div style="margin-top:8px;font-size:12px;">'
+        +nw.map(r=>'<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:0.5px solid var(--border);"><span><b>'+escHtml(SN[r.store_id]||r.store_id)+'</b> · '+escHtml(r.month_key)+'</span><span style="text-align:right;">'+(r.erledigt_von?escHtml(r.erledigt_von):'<i style="color:var(--muted);">ohne Name</i>')+' · '+new Date(r.done_at).toLocaleDateString('de-AT')+'</span></div>').join('')+'</div></details>';
+    }catch(e){ console.error(e); }
     // Organisation: full management view
     html+=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
       <div style="font-size:12px;color:var(--muted);">Einträge für alle Stores oder für einen bestimmten Store</div>
@@ -1940,8 +1947,8 @@ async function renderGuide(){
     const storeEntries=(entries||[]).filter(e=>e.store_id===currentStore.id);
     if(storeEntries.length){
       html+=`<div style="background:#E6F1FB;border:0.5px solid #B5D4F4;border-radius:10px;padding:8px 12px;margin-bottom:10px;">
-        <div style="font-size:10px;font-weight:700;color:#185FA5;margin-bottom:4px;">📍 NUR FÜR DIESEN STORE</div>
-        ${storeEntries.map(e=>`<details style="border-bottom:0.5px solid #B5D4F4;"><summary style="padding:8px 0;cursor:pointer;font-size:13px;font-weight:500;">${escHtml(e.titel)}</summary><div style="padding:6px 0 10px;font-size:12px;color:var(--sub);white-space:pre-wrap;">${e.inhalt||''}</div></details>`).join('')}
+        <div style="font-size:10px;font-weight:700;color:#185FA5;margin-bottom:4px;">📍 BESONDERHEITEN DIESES STORES</div>
+        ${storeEntries.map(e=>`<details ${String(e.titel).indexOf("⚠️")===0?"open ":""}style="border-bottom:0.5px solid #B5D4F4;"><summary style="padding:8px 0;cursor:pointer;font-size:13px;font-weight:500;">${escHtml(e.titel)}</summary><div style="padding:6px 0 10px;font-size:12px;color:var(--sub);white-space:pre-wrap;">${e.inhalt||''}</div></details>`).join('')}
       </div>`;
     }
     GUIDE_KATEGORIEN.forEach(kat=>{
@@ -2059,7 +2066,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.504';
+const APP_VERSION='6.99.505';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -6151,22 +6158,27 @@ async function monthlyCleaningDue(){
   }catch(e){ return false; }
 }
 function tiefenChecklistHtml(){
-  const t=window._tdTicks||[]; const ok0=MONTHLY_CLEAN_ITEMS.every((x,i)=>t[i]);
+  const t=window._tdTicks||[]; const ok0=MONTHLY_CLEAN_ITEMS.every((x,i)=>t[i]) && String(window._tdName||'').trim().length>=2;
   return '<div style="margin-top:10px;border-top:0.5px solid var(--border);padding-top:8px;">'
     +MONTHLY_CLEAN_ITEMS.map((x,i)=>'<label style="display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer;"><input type="checkbox" class="td-cb" '+(t[i]?'checked ':'')+'onchange="tdUpdate()" style="width:22px;height:22px;accent-color:#0D9488;flex-shrink:0;"><span style="font-size:14px;">'+x+'</span></label>').join('')
+    +'<div style="margin-top:8px;"><div style="font-size:11.5px;color:var(--muted);margin-bottom:3px;">Datum: <b>'+new Date().toLocaleDateString('de-AT')+'</b> · Wer hat es erledigt? (Name)</div><input id="td-name" type="text" maxlength="40" autocomplete="off" placeholder="Vor- und Nachname" value="'+escAttr(window._tdName||'')+'" oninput="tdUpdate()" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid var(--border);border-radius:10px;font-size:14px;"></div>'
     +'<button id="td-btn" onclick="markMonthlyCleaningDone()" '+(ok0?'':'disabled ')+'style="width:100%;margin-top:8px;background:#0D9488;color:#fff;border:none;border-radius:10px;padding:11px;font-size:13.5px;font-weight:700;cursor:pointer;opacity:'+(ok0?'1':'.45')+';">✓ Tiefenreinigung erledigt</button></div>';
 }
 function tdUpdate(){
   const all=[...document.querySelectorAll('.td-cb')]; window._tdTicks=all.map(x=>x.checked);
-  const ok=all.length>0&&all.every(x=>x.checked); const b=document.getElementById('td-btn');
+  const nm=document.getElementById('td-name'); window._tdName=nm?nm.value:(window._tdName||'');
+  const ok=all.length>0&&all.every(x=>x.checked)&&String(window._tdName||'').trim().length>=2; const b=document.getElementById('td-btn');
   if(b){ b.disabled=!ok; b.style.opacity=ok?'1':'.45'; }
 }
 window.tdUpdate=tdUpdate;
 async function markMonthlyCleaningDone(){
   const monthKey=new Date().toISOString().slice(0,7);
   try{
-    await api('monthly_cleaning_done',{method:'POST',body:JSON.stringify([{store_id:currentStore.id,month_key:monthKey}])});
-    showToast('✓ Danke — bis nächsten Monat!'); window._tdTicks=[];
+    const nm=String(window._tdName||'').trim().slice(0,40);
+    if(nm.length<2){ showToast('Bitte Namen eintragen',true); return; }
+    const heute=new Date().toLocaleDateString('sv-SE');
+    await api('monthly_cleaning_done',{method:'POST',body:JSON.stringify([{store_id:currentStore.id,month_key:monthKey,erledigt_von:nm,items:MONTHLY_CLEAN_ITEMS.map(x=>({item:x,datum:heute}))}])});
+    showToast('✓ Danke — bis nächsten Monat!'); window._tdTicks=[]; window._tdName='';
     if(currentView==='schichtende') renderSchichtende(); else renderHome();
   }catch(e){console.error(e);showToast('Fehler beim Speichern: '+(e?.message||String(e)).slice(0,120),true);}
 }
