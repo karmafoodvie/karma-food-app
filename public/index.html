@@ -2067,7 +2067,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.512';
+const APP_VERSION='6.99.513';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -4064,20 +4064,13 @@ async function zdSaveLocal(dishName, text, woche, tag, slot){
 
 // Open full-screen zutaten editor modal
 function switchZdTab(which){
-  const mainEl=document.getElementById('zd-tab-main'), extraEl=document.getElementById('zd-tab-extra');
-  const mainBtn=document.getElementById('zd-tab-btn-main'), extraBtn=document.getElementById('zd-tab-btn-extra');
-  if(!mainEl||!extraEl) return;
-  const activeStyle='flex:1;padding:9px 0;font-size:12px;font-weight:700;border:none;border-radius:8px;cursor:pointer;background:var(--green);color:#fff;';
-  const inactiveStyle='flex:1;padding:9px 0;font-size:12px;font-weight:700;border:none;border-radius:8px;cursor:pointer;background:var(--surface-1);color:var(--sub);';
-  if(which==='extra'){
-    mainEl.style.display='none'; extraEl.style.display='block';
-    if(mainBtn) mainBtn.setAttribute('style', inactiveStyle);
-    if(extraBtn) extraBtn.setAttribute('style', activeStyle);
-  } else {
-    mainEl.style.display='block'; extraEl.style.display='none';
-    if(mainBtn) mainBtn.setAttribute('style', activeStyle);
-    if(extraBtn) extraBtn.setAttribute('style', inactiveStyle);
-  }
+  const on='flex:1;padding:9px 0;font-size:12px;font-weight:700;border:none;border-radius:8px;cursor:pointer;background:var(--green);color:#fff;';
+  const off='flex:1;padding:9px 0;font-size:12px;font-weight:700;border:none;border-radius:8px;cursor:pointer;background:var(--surface-1);color:var(--sub);';
+  ['main','balls','extra'].forEach(k=>{
+    const el=document.getElementById('zd-tab-'+k), btn=document.getElementById('zd-tab-btn-'+k);
+    if(el) el.style.display=(k===which?'block':'none');
+    if(btn) btn.setAttribute('style', k===which?on:off);
+  });
 }
 window.switchZdTab=switchZdTab;
 
@@ -4107,15 +4100,18 @@ function openZutatenEditor(dishName, currentText, woche, tag, slot){
   // getrennt editierbar (seit v6.99.13), und seit heute als Tab-Umschalter (2 Spalten nebeneinander)
   // dargestellt — exakt dieselbe Optik wie die Filialen sie beim Anschauen später sehen (Wunsch
   // Tini 09.09.26: Küche soll dieselbe Struktur wie Stores haben, sonst bleibt's ein Chaos).
-  const {main:zdMainText, extra:zdExtraText}=splitZutatenMainExtra(currentText);
+  const {main:zdMainText, extra:zdExtraText, balls:zdBallsText}=splitZutatenMainExtra(currentText, true);
+  const zdIsBallsDish=/eatball/i.test(dishName)||!!zdBallsText;
   const body=document.createElement('div');
   body.style.padding='14px 16px';
   const zdHasExtra=!!zdExtraText;
   body.innerHTML=`<div style="display:flex;gap:6px;margin-bottom:12px;">
       <button id="zd-tab-btn-main" onclick="switchZdTab('main')" style="flex:1;padding:9px 0;font-size:12px;font-weight:700;border:none;border-radius:8px;cursor:pointer;background:var(--green);color:#fff;">🧂 GERICHT</button>
+      ${zdIsBallsDish?`<button id="zd-tab-btn-balls" onclick="switchZdTab('balls')" style="flex:1;padding:9px 0;font-size:12px;font-weight:700;border:none;border-radius:8px;cursor:pointer;background:var(--surface-1);color:var(--sub);">🥩 (M)EATBALLS</button>`:''}
       <button id="zd-tab-btn-extra" onclick="switchZdTab('extra')" style="flex:1;padding:9px 0;font-size:12px;font-weight:700;border:none;border-radius:8px;cursor:pointer;background:var(--surface-1);color:var(--sub);">🥗 DIP/SAUCE/TOPPINGS</button>
     </div>
     <div id="zd-tab-main" style="display:block;">${renderZutatenEditable(zdMainText, safeKey+'_main')}</div>
+    ${zdIsBallsDish?`<div id="zd-tab-balls" style="display:none;"><div id="zd-balls-wrap">${zdBallsText?renderZutatenEditable(zdBallsText, safeKey+'_balls'):`<button id="zd-add-balls-btn" style="font-size:12px;color:var(--green);background:var(--green-light);border:1px dashed rgba(29,94,58,0.3);border-radius:8px;padding:8px 12px;cursor:pointer;width:100%;">+ Meatballs-Zutaten hinzufügen</button>`}</div></div>`:''}
     <div id="zd-tab-extra" style="display:none;">
       <div id="zd-extra-wrap">
       ${zdHasExtra
@@ -4140,6 +4136,17 @@ function openZutatenEditor(dishName, currentText, woche, tag, slot){
   zdLoadEnglishPreviews(mainEditor);
   const existingExtraEditor=document.getElementById('zd-extra-wrap').querySelector('.zd-editor');
   if(existingExtraEditor){ zdAttach(existingExtraEditor); zdLoadEnglishPreviews(existingExtraEditor); }
+  const existingBallsEditor=document.getElementById('zd-balls-wrap')?document.getElementById('zd-balls-wrap').querySelector('.zd-editor'):null;
+  if(existingBallsEditor){ zdAttach(existingBallsEditor); zdLoadEnglishPreviews(existingBallsEditor); }
+  const addBallsBtn=document.getElementById('zd-add-balls-btn');
+  if(addBallsBtn){
+    addBallsBtn.addEventListener('click', ()=>{
+      const wrap=document.getElementById('zd-balls-wrap');
+      wrap.innerHTML=renderZutatenEditable('', safeKey+'_balls');
+      zdAttach(wrap.querySelector('.zd-editor'));
+      switchZdTab('balls');
+    });
+  }
   const addExtraBtn=document.getElementById('zd-add-extra-btn');
   if(addExtraBtn){
     addExtraBtn.addEventListener('click', ()=>{
@@ -4162,10 +4169,12 @@ function openZutatenEditor(dishName, currentText, woche, tag, slot){
     saveBtn.disabled=true; saveBtn.textContent='Wird gespeichert…';
     const mainEditorEl=body.querySelector('.zd-editor');
     const mainItems=await zdCollectItems(mainEditorEl);
+    const ballsEditorEl=document.getElementById('zd-balls-wrap')?document.getElementById('zd-balls-wrap').querySelector('.zd-editor'):null;
+    const ballsItems=mainItems&&ballsEditorEl?await zdCollectItems(ballsEditorEl):[];
     const extraEditorEl=document.getElementById('zd-extra-wrap').querySelector('.zd-editor');
-    const extraItems=mainItems&&extraEditorEl?await zdCollectItems(extraEditorEl):[];
-    if(mainItems===null || extraItems===null){ saveBtn.disabled=false; saveBtn.textContent='💾 Speichern'; showToast('Nicht gespeichert — bitte Zutat aus der Liste wählen'); return; }
-    const newText=mainItems.join(', ')+(extraItems.length?('\n\nDIP/SAUCE/TOPPINGS:\n'+extraItems.join(', ')):'');
+    const extraItems=mainItems&&ballsItems&&extraEditorEl?await zdCollectItems(extraEditorEl):[];
+    if(mainItems===null || ballsItems===null || extraItems===null){ saveBtn.disabled=false; saveBtn.textContent='💾 Speichern'; showToast('Nicht gespeichert — bitte Zutat aus der Liste wählen'); return; }
+    const newText=mainItems.join(', ')+(ballsItems.length?('\n\nMEATBALLS:\n'+ballsItems.join(', ')):'')+(extraItems.length?('\n\nDIP/SAUCE/TOPPINGS:\n'+extraItems.join(', ')):'');
     closeModal();
     // "Global speichern" wurde am 31.07.26 entfernt (hat Zutaten fälschlich in andere Gerichte
     // gemischt, sobald sie nur eine gemeinsame Basis-Zutat wie Salz/Öl/Zwiebel hatten — siehe
