@@ -2067,7 +2067,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.510';
+const APP_VERSION='6.99.511';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -19082,11 +19082,12 @@ async function renderPack(){
   let hasAny=false;
   const storeColWidth=(60/(storeList.length+1)).toFixed(1); // % je Filiale + Summe, Rest für Artikel
   // 17.11.26 (Wunsch Gurl): Sweets gehören mit in die Transporter-Bestellliste (Verteilung auf die Filialen auf einen Blick).
+  html+='<div class="pk-cols">';
   [...TRANSPORTER_CATS,'Sweets'].forEach(cat=>{
     const items=articles.filter(a=>a.category===cat&&storeList.some(s=>(allOrd[a.id]||{})[s.id]?.quantity>0));
     if(!items.length) return;
     hasAny=true;
-    html+=`<div class="section-lbl" style="font-size:11px;color:${cat==='Sweets'?'#EC4899':'var(--muted)'};font-weight:${cat==='Sweets'?'700':'500'};">${cat==='Sweets'?'🍰 Sweets — Verteilung':cat}</div><div class="card" style="overflow:hidden;"><table class="pack-table" style="width:100%;table-layout:fixed;">
+    html+=`<div class="pk-blk"><div class="section-lbl" style="font-size:11px;color:${cat==='Sweets'?'#EC4899':'var(--muted)'};font-weight:${cat==='Sweets'?'700':'500'};">${cat==='Sweets'?'🍰 Sweets — Verteilung':cat}</div><div class="card" style="overflow:hidden;"><table class="pack-table" style="width:100%;table-layout:fixed;">
       <thead><tr><th style="width:40%;text-align:left;padding:6px 4px;font-size:11px;">Artikel</th>`;
     storeList.forEach(s=>html+=`<th style="width:${storeColWidth}%;color:${STORE_COLORS[s.id]||'#888'};padding:6px 2px;font-size:9.5px;font-weight:700;" data-no-translate>${STORE_SHORT[s.id]||s.name.split(' ')[0]}</th>`);
     html+=`<th style="width:${storeColWidth}%;color:${activeColor};padding:6px 2px;font-size:10px;">∑</th></tr></thead><tbody>`;
@@ -19113,11 +19114,12 @@ async function renderPack(){
       });
       html+=`<td style="text-align:center;padding:5px 1px;font-size:11.5px;font-weight:600;color:${activeColor};background:${activeColor}10;">${total}</td></tr>`;
     });
-    html+='</tbody></table></div>';
+    html+='</tbody></table></div></div>';
   });
 
   // 24.11.26 (Wunsch Gurl): Beilagen gehören zum Einpacken — deshalb auch hier in der Bestellliste (zusätzlich zu "Beilagen & Essen").
-  try{ const _bt=await renderTransporterBeilagenHtml({compact:true,offset:transporterBestellDateOffset}); if(_bt){ html+=_bt; hasAny=true; } }catch(e){ console.error('Beilagen in Bestellliste',e); }
+  try{ const _bt=await renderTransporterBeilagenHtml({compact:true,offset:transporterBestellDateOffset}); if(_bt){ html+='<div class="pk-blk pk-bei">'+_bt+'</div>'; hasAny=true; } }catch(e){ console.error('Beilagen in Bestellliste',e); }
+  html+='</div>'; // Ende pk-cols
   try{ const _ah=await amzListeHtml(); if(_ah){ html+=_ah; hasAny=true; } }catch(e){ console.error('Amazon in Bestellliste',e); }
 
   const specs=(specRaw||[]).filter(s=>s.store_id!=='zentrale' && s.store_id!=='1070');
@@ -25751,6 +25753,7 @@ function kfWideTag(){ return true; } // Umschalter Breit/Handy ist am Computer i
    +'body.kf-wide .kf-col{display:block;min-width:0}'
    +'body.kf-wide .kf-start,body.kf-wide .kf-wrap{padding:10px 16px !important;margin:0 0 4px !important}'
    +'body.kf-wide .kf-start .badge,body.kf-wide .kf-wrap .badge{font-size:12px !important;padding:5px 12px}'
+   +'body.kf-wide .pk-cols{column-count:2;column-gap:20px}body.kf-wide .pk-blk{break-inside:avoid;-webkit-column-break-inside:avoid;display:inline-block;width:100%}'
    +'body.kf-wide .ord-cols{column-count:2;column-gap:28px}body.kf-wide .ord-cols>*{break-inside:avoid;-webkit-column-break-inside:avoid}'
    +'body.kf-wide .gw-zf.open{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}body.kf-wide .gw-zf.open .gw-fine{margin-top:0;border-top:0;padding-top:0}body.kf-wide .gw-zf.open .gw-g{grid-template-columns:repeat(2,minmax(0,1fr))}body.kf-wide .gw-zf.open .gw-c2 button{width:30px;height:30px}body.kf-wide .gw-zf.open .gw-n{min-width:18px}body.kf-wide .gw-zf.open .gw-den{padding-left:6px}body.kf-wide .gw-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-areas:"a b" "a c";grid-template-rows:auto 1fr;gap:12px;align-items:start}body.kf-wide .gw-a{grid-area:a;margin-bottom:0}body.kf-wide .gw-b{grid-area:b;margin-bottom:0}body.kf-wide .gw-c{grid-area:c;margin-top:0 !important}'
    +'body.kf-wide{max-width:none !important}body.kf-wide #bottomnav{max-width:none !important}}';
