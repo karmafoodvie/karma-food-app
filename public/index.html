@@ -818,13 +818,15 @@ document.write('<script src="/menu_data.js?d=' + todayISO() + '"><\/script>');
 const SUPABASE_URL = 'https://fkliyqjxnttzyuzogrng.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_Eu6-MQxkfyaxii2vpCR-IQ_uqS90NRf';
 
-// Geschlossene Filialen: werden in Login, Listen und Auswertungen ausgeblendet. 1070 seit 17.12.26 wieder aktiv (Lindengasse).
-const CLOSED_STORES=[];
+// Geschlossene Filialen: werden in Login, Listen und Auswertungen ausgeblendet. 1070 = Neustiftgasse (geschlossen); lindengasse = neuer Store, Coming soon.
+const CLOSED_STORES=['1070','lindengasse'];
+// Noch nicht eröffnet: erscheint am Login als "Coming soon" (nicht anwählbar). Zum Eröffnen: Eintrag hier und in CLOSED_STORES entfernen, PIN in stores setzen.
+const COMING_SOON_STORES=['lindengasse'];
 const STORE_COLORS = {'lb':'#22C55E','boerse':'#A855F7','1020':'#3B82F6','1070':'#EAB308','3400':'#F97316','kitchen':'#EF4444','zentrale':'#6B7280'};
 // Kurzform der Filialnamen für enge Tabellenköpfe (z.B. Transporter-Bestellliste) — bei manchen
 // Filialen (z.B. "Ausstellungsstraße") gibt's kein Leerzeichen, an dem sich automatisch abkürzen
 // ließe, deshalb fix hinterlegt statt automatisch berechnet.
-const STORE_SHORT = {'lb':'Laurenz.','boerse':'Börse','1020':'Ausst.','1070':'Linden.','3400':'Stadtpl.','kitchen':'Kitchen'};
+const STORE_SHORT = {'lb':'Laurenz.','boerse':'Börse','1020':'Ausst.','3400':'Stadtpl.','kitchen':'Kitchen'};
 // Portionen pro Lasagne-Blech-Größe — global, da sowohl Store- als auch Organisation-Vorschlagslogik
 // in echten Portionen statt "Behälter" rechnen müssen, um niemals krumme Bleche vorzuschlagen.
 const LASAGNE_SIZE_YIELD={gross:18, mittel:12, klein:8};
@@ -844,7 +846,7 @@ function meatballsTeileFor(dishName){
   return [{k:'behaelter',l:'Sauce (Beh.)'},{k:'baellchen',l:meatballsPieceLabel(dishName)}];
 }
 // Kräftige, markante Farben speziell für die Login-Auswahl (eigene Palette, unabhängig von STORE_COLORS)
-const STORE_LOGIN_COLORS = {'lb':'#00A878','boerse':'#00B4CC','1020':'#F0806B','1070':'#7A9E3A','3400':'#E0521F','kitchen':'#F0A500','zentrale':'#2B3A67'};
+const STORE_LOGIN_COLORS = {'lb':'#00A878','boerse':'#00B4CC','1020':'#F0806B','3400':'#E0521F','kitchen':'#F0A500','zentrale':'#2B3A67'};
 const TRANSPORTER_CATS = ['Verpackungen','Alltag','Food & Drinks','Reinigung'];
 // Kategorien für "Fast aus → nachbestellen" (INVOLO-Sammelbestellung an Simone, täglich 15:00
 // gebündelt). Bewusst getrennt von ✅/❌ "Lieferbar" — das bleibt Info für die Stores, DAS hier ist
@@ -1313,7 +1315,7 @@ async function renderRabattcodes(){
   let html=backToHomeHtml();
   html+=pageHeaderHtml('🎟️','Rabattcodes','Alle aktuellen Codes auf einen Blick','#C1542C');
   const isOrgHilfe=currentStore?.id==='zentrale';
-  const storeLabelMap={lb:'Laurenzerberg', boerse:'Börse', '1020':'Ausstellungsstraße', '3400':'Stadtplatz', '1070':'Lindengasse'};
+  const storeLabelMap={lb:'Laurenzerberg', boerse:'Börse', '1020':'Ausstellungsstraße', '3400':'Stadtplatz', '1070':'Neustiftgasse (geschlossen)'};
 
   const allCodes=await api('rabatt_codes?select=*&order=sort_order.asc').catch(()=>[]);
   const visibleCodes=isOrgHilfe?allCodes:(allCodes||[]).filter(r=>!r.stores?.length||r.stores.includes(currentStore?.id));
@@ -1838,7 +1840,7 @@ async function renderHilfe(){
 
   html+=`<div class="section-lbl" style="margin-top:14px;">🎟️ Rabattcodes</div><div class="card"><div style="overflow-x:auto;">`;
   const isOrgHilfe=currentStore?.id==='zentrale';
-  const storeLabelMap={lb:'Laurenzerberg', boerse:'Börse', '1020':'Ausstellungsstraße', '3400':'Stadtplatz', '1070':'Lindengasse'};
+  const storeLabelMap={lb:'Laurenzerberg', boerse:'Börse', '1020':'Ausstellungsstraße', '3400':'Stadtplatz', '1070':'Neustiftgasse (geschlossen)'};
   const allCodesHilfe=await api('rabatt_codes?select=*&order=sort_order.asc').catch(()=>[]);
   const visibleCodes=isOrgHilfe?allCodesHilfe:(allCodesHilfe||[]).filter(r=>!r.stores?.length||r.stores.includes(currentStore?.id));
   if(visibleCodes.length){
@@ -1929,7 +1931,7 @@ async function renderGuide(){
     // Nachweis Tiefenreinigung (16.12.26, Wunsch Tini): wer hat wann was abgehakt
     try{
       const nw=await api('monthly_cleaning_done?select=store_id,month_key,done_at,erledigt_von,items&order=done_at.desc&limit=24').catch(()=>[]);
-      const SN={lb:'Laurenzerberg',boerse:'Börse','1020':'Ausstellungsstr. 1020','1070':'Lindengasse 1070','3400':'Stadtplatz 3400',kitchen:'Küche'};
+      const SN={lb:'Laurenzerberg',boerse:'Börse','1020':'Ausstellungsstr. 1020','3400':'Stadtplatz 3400',kitchen:'Küche'};
       if((nw||[]).length) html+='<details class="card" style="padding:10px 12px;margin-bottom:10px;"><summary style="cursor:pointer;font-size:13px;font-weight:600;">🧽 Nachweis Monatsreinigung (letzte Einträge)</summary><div style="margin-top:8px;font-size:12px;">'
         +nw.map(r=>'<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:0.5px solid var(--border);"><span><b>'+escHtml(SN[r.store_id]||r.store_id)+'</b> · '+escHtml(r.month_key)+'</span><span style="text-align:right;">'+(r.erledigt_von?escHtml(r.erledigt_von):'<i style="color:var(--muted);">ohne Name</i>')+' · '+new Date(r.done_at).toLocaleDateString('de-AT')+'</span></div>').join('')+'</div></details>';
     }catch(e){ console.error(e); }
@@ -2085,7 +2087,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.518';
+const APP_VERSION='6.99.519';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -2357,10 +2359,10 @@ async function hasTodayEntry(table, dateCol, storeId=currentStore?.id){
 async function initLogin() {
   if(!(await kfsGate())) return;
   try {
-    const stores = (await api('stores?select=id,name,image_url&order=id')).filter(s=>!CLOSED_STORES.includes(s.id));
+    const stores = (await api('stores?select=id,name,image_url&order=id')).filter(s=>!CLOSED_STORES.includes(s.id)||COMING_SOON_STORES.includes(s.id));
     // Feste Reihenfolge am Login-Screen (nicht alphabetisch nach ID): Börse, Laurenzerberg,
     // Ausstellungsstraße, Stadtplatz, Kitchen, Organisation.
-    const LOGIN_ORDER=['boerse','lb','1020','1070','3400','kitchen','zentrale'];
+    const LOGIN_ORDER=['boerse','lb','1020','lindengasse','3400','kitchen','zentrale'];
     stores.sort((a,b)=>{
       const ia=LOGIN_ORDER.indexOf(a.id), ib=LOGIN_ORDER.indexOf(b.id);
       return (ia===-1?999:ia)-(ib===-1?999:ib);
@@ -2368,6 +2370,9 @@ async function initLogin() {
     const list = document.getElementById('store-list');
     if (!stores?.length) { list.innerHTML='<p style="color:red;font-size:12px;">Verbindungsfehler</p>'; return; }
     list.innerHTML = stores.map(s => {
+      if(COMING_SOON_STORES.includes(s.id)){
+        return `<button class="store-btn" type="button" disabled data-no-translate style="opacity:.6;cursor:default;justify-content:space-between;"><span style="display:flex;align-items:center;gap:8px;"><span class="store-dot" style="background:#9CA3AF;"></span>Lindengasse</span><span style="font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;background:#D4FF3F;color:#1a1a18;border-radius:999px;padding:3px 9px;">Coming soon</span></button>`;
+      }
       const loginCol = STORE_LOGIN_COLORS[s.id];
       if(loginCol){
         return `<button class="store-btn-color" onclick="pickStore('${s.id}','${s.name.replace(/'/g,"\\'")}')" data-no-translate style="background:${loginCol};">
@@ -4925,8 +4930,8 @@ let _essenNotrufMengen={};
 // 05.10.26 (Wunsch Tini): neuer Ablauf — Anfrage mit Menge → Antwort einer Location ("Ich hab's") →
 // Zentrale bestellt Uber (Zwischenlösung ohne API: Link öffnet Uber mit Adressen) → Anfragende sehen
 // Status + Live-Tracking-Link. Alarm geht nur an die anderen Wiener Lunch-Locations (nie Klosterneuburg).
-const NOTRUF_WIEN=['lb','boerse','1020','1070'];
-const NOTRUF_NAMEN={lb:'Laurenzerberg',boerse:'Börse','1020':'Ausstellungsstraße','1070':'Lindengasse','3400':'Stadtplatz',kitchen:'Kitchen'};
+const NOTRUF_WIEN=['lb','boerse','1020'];
+const NOTRUF_NAMEN={lb:'Laurenzerberg',boerse:'Börse','1020':'Ausstellungsstraße','3400':'Stadtplatz',kitchen:'Kitchen'};
 // Adressen für den Uber-Link — bei Bedarf hier korrigieren (genaue Straße + Hausnummer = genauerer Abholpunkt).
 const NOTRUF_UBER_ADRESSE={lb:'Laurenzerberg, 1010 Wien',boerse:'Börse, 1010 Wien','1020':'Ausstellungsstraße, 1020 Wien'};
 const NOTRUF_MENGEN=['½','1','2'];
@@ -5456,7 +5461,7 @@ function altZahlenOverlay(inner){
 }
 function altZahlenClose(){ document.getElementById('alt-zahlen-ov')?.remove(); }
 let _azRef='';
-const ALT_STORE_NAME={lb:'Laurenzerberg',boerse:'Boerse','1020':'Ausstellungsstrasse','1070':'Lindengasse','3400':'Stadtplatz',kitchen:'Kitchen',zentrale:'Zentrale'};
+const ALT_STORE_NAME={lb:'Laurenzerberg',boerse:'Boerse','1020':'Ausstellungsstrasse','3400':'Stadtplatz',kitchen:'Kitchen',zentrale:'Zentrale'};
 // Verwendungszweck: "Auftrag <Store> <TT.MM.JJJJ> Nr <laufende Nr. des Tages je Store>" — z.B. "Auftrag Laurenzerberg 06.11.2026 Nr 03" (ASCII, SEPA-tauglich)
 async function altZahlenRefNeu(){
   const now=new Date(), dd=String(now.getDate()).padStart(2,'0')+'.'+String(now.getMonth()+1).padStart(2,'0')+'.'+now.getFullYear();
@@ -26078,7 +26083,7 @@ function kfBrauchtInit(){
 Object.assign(window,{kfBrauchtInit,kfBrauchtRender,kfBrauchtLaden});
 
 // ==== Startseite: Gäste-Feedback-Slideshow (nur Bewertungen ab 4 Sternen mit Text, je Standort; Organisation sieht alle) ====
-const KF_GF_LOC={'1020':'Ausstellungsstraße','1070':'Lindengasse','3400':'Stadtplatz','boerse':'Börse','lb':'Laurenzerberg','kitchen':'Kitchen'};
+const KF_GF_LOC={'1020':'Ausstellungsstraße','3400':'Stadtplatz','boerse':'Börse','lb':'Laurenzerberg','kitchen':'Kitchen'};
 var _kfGf={rows:null,t:0,i:0,timer:null};
 async function kfGastFbLaden(){
   if(_kfGf.rows && Date.now()-_kfGf.t<600000 && _kfGf.store===currentStore?.id) return _kfGf.rows;
@@ -26240,7 +26245,7 @@ function kfRepAvg(a){ return a.length?a.reduce((x,y)=>x+y,0)/a.length:null; }
 async function kfRepMengen(R){
   const disp=await apiAllPages(`disposal?disposal_date=gte.${R.von}&disposal_date=lte.${R.bis}&select=store_id,disposal_date,dish_name,leftover_qty,sold_out_time&order=disposal_date.asc,id.asc`);
   const ST=['3400','lb','1020','boerse'];
-  const sName=id=>({lb:'Laurenzerberg',boerse:'Börse','1020':'Ausstellungsstr.','1070':'Lindengasse','3400':'Stadtplatz'}[id]||id);
+  const sName=id=>({lb:'Laurenzerberg',boerse:'Börse','1020':'Ausstellungsstr.','3400':'Stadtplatz'}[id]||id);
   const rows=disp.filter(r=>ST.includes(r.store_id));
   if(!rows.length) return '<div class="kr-c" style="color:#666">Für diesen Zeitraum gibt es keine Einträge zur Entsorgung.</div>';
   // Pro Standort und Tag: wie viele der (meist 3) Gerichte waren 30 Min. vor Schluss noch da?
@@ -26318,7 +26323,7 @@ async function kfRepCrew(R){
   const cur=items.filter(x=>inR(x,R.von,R.bis)), prev=items.filter(x=>inR(x,R.prevVon,R.prevBis));
   if(!cur.length) return '<div class="kr-c" style="color:#666">Für diesen Zeitraum gibt es keine Crew-Bewertungen.</div>';
   const avgC=kfRepAvg(cur.map(x=>x.v)), avgP=kfRepAvg(prev.map(x=>x.v));
-  const sName=id=>({lb:'Laurenzerberg',boerse:'Börse','1020':'Ausstellungsstraße','1070':'Lindengasse','3400':'Stadtplatz',kitchen:'Kitchen',zentrale:'Organisation'}[id]||id);
+  const sName=id=>({lb:'Laurenzerberg',boerse:'Börse','1020':'Ausstellungsstraße','3400':'Stadtplatz',kitchen:'Kitchen',zentrale:'Organisation'}[id]||id);
   const byStore={}; cur.forEach(x=>(byStore[x.store]=byStore[x.store]||[]).push(x.v));
   const stores=Object.entries(byStore).map(([id,a])=>({name:sName(id),wert:kfRepAvg(a),n:a.length})).sort((a,b)=>b.wert-a.wert);
   const byDish={}; cur.forEach(x=>(byDish[x.dish]=byDish[x.dish]||[]).push(x.v));
