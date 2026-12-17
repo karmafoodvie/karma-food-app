@@ -354,6 +354,16 @@ button,[onclick],a,summary,label,input,select{touch-action:manipulation;-webkit-
 @media (prefers-reduced-motion:reduce){.kf-cat-badge{animation:none}}
 /* Stadtgemeinde: Inhalt nicht über die ganze Breite ziehen (30.11.26) */
 .sg-narrow,.kd-sg-top[data-big="1"]{max-width:820px;margin-left:auto;margin-right:auto}
+/* Lindengasse Pop-up Info */
+#linden-ov{position:fixed;inset:0;z-index:99999;background:rgba(10,20,15,.6);display:flex;align-items:center;justify-content:center;padding:16px;}
+#linden-box{background:#fff;border-radius:18px;max-width:440px;width:100%;max-height:92vh;overflow:auto;padding:22px 20px 18px;box-shadow:0 18px 50px rgba(0,0,0,.4);color:#1a1a18;}
+#linden-box h2{font-family:'Boldonse',sans-serif;font-weight:400;font-size:17px;margin:10px 0 12px;line-height:1.3;}
+#linden-box p{font-size:14.5px;line-height:1.5;margin:0 0 10px;}
+#linden-box input,#linden-box textarea{width:100%;box-sizing:border-box;border:2px solid #d8d8d2;border-radius:10px;padding:12px;font-size:16px;font-family:inherit;margin-top:6px;}
+#linden-box input:focus,#linden-box textarea:focus{outline:3px solid #D4FF3F;border-color:#1a1a18;}
+.linden-btn{display:block;width:100%;min-height:48px;border:none;border-radius:999px;font-size:15px;font-weight:700;cursor:pointer;margin-top:10px;}
+.linden-btn.main{background:#D4FF3F;color:#1a1a18;}
+.linden-btn.sec{background:transparent;color:#555;font-weight:600;}
 /* Breitformat (Login): volle Breite statt schmalem Streifen, Filialen als zweispaltiges Raster */
 @media (min-width:700px){
   html:has(#login-screen:not([style*="none"])){overflow-x:hidden;}
@@ -2098,7 +2108,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.521';
+const APP_VERSION='6.99.522';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -2382,7 +2392,7 @@ async function initLogin() {
     if (!stores?.length) { list.innerHTML='<p style="color:red;font-size:12px;">Verbindungsfehler</p>'; return; }
     list.innerHTML = stores.map(s => {
       if(COMING_SOON_STORES.includes(s.id)){
-        return `<button class="store-btn-color" type="button" disabled data-no-translate style="background:#7A9E3A;cursor:default;"><span class="store-btn-color-label">${s.name}</span><span class="kf-soon">Coming soon</span></button>`;
+        return `<button class="store-btn-color" type="button" onclick="openLindenInfo()" aria-haspopup="dialog" data-no-translate style="background:#7A9E3A;"><span class="store-btn-color-label">${s.name}</span><span class="kf-soon">Coming soon</span></button>`;
       }
       const loginCol = STORE_LOGIN_COLORS[s.id];
       if(loginCol){
@@ -2415,6 +2425,59 @@ function pickStore(id, name) {
   document.getElementById('pin-input').dataset.storeId=id;
   document.getElementById('pin-input').dataset.storeName=name;
   setTimeout(()=>document.getElementById('pin-input').focus(),100);
+}
+
+// ---- Lindengasse: Pop-up-Info + Interesse melden (Mail an Operations) ----
+function openLindenInfo(){
+  if(document.getElementById('linden-ov')) return;
+  var done=false; try{ done=!!localStorage.getItem('kf_linden_interest'); }catch(e){}
+  var ov=document.createElement('div'); ov.id='linden-ov';
+  var h='<div id="linden-box" role="dialog" aria-modal="true" aria-labelledby="linden-h">';
+  h+='<span class="kf-soon" style="position:static;display:inline-block;">Coming soon</span>';
+  h+='<h2 id="linden-h">Lindengasse 1070: Pop-up bei Karma Supply</h2>';
+  h+='<p>Bei Karma Supply in der Lindengasse machen wir ein <b>Pop-up für einen Monat</b>. Wenn es gut läuft, gehen wir vielleicht in die Verlängerung.</p>';
+  h+='<p>Dort wollen wir unser Konzept ein Stück erweitern und eventuell auch mit <b>Kaffee</b> in die Runde gehen. Wir sind noch in Planung und freuen uns auf alles, was kommt.</p>';
+  h+='<p><b>Lust, dabei zu sein und auch mal dort zu arbeiten?</b> Gib uns kurz Bescheid, damit wir dich einplanen können.</p>';
+  if(done){
+    h+='<p id="linden-done" style="background:#f1ffd0;border-radius:10px;padding:10px 12px;">&#10003; Deine Meldung ist schon bei uns. Danke!</p>';
+  } else {
+    h+='<label for="linden-name" style="font-size:13px;font-weight:600;">Dein Name</label><input id="linden-name" type="text" autocomplete="name" maxlength="60">';
+    h+='<label for="linden-note" style="font-size:13px;font-weight:600;display:block;margin-top:10px;">Wo arbeitest du / wann hättest du Zeit? (optional)</label><textarea id="linden-note" rows="2" maxlength="300"></textarea>';
+    h+='<button class="linden-btn main" id="linden-send" type="button" onclick="sendLindenInterest()">Ich hab Interesse</button>';
+  }
+  h+='<button class="linden-btn sec" type="button" onclick="closeLindenInfo()">Schließen</button></div>';
+  ov.innerHTML=h;
+  ov.addEventListener('click',function(e){ if(e.target===ov) closeLindenInfo(); });
+  document.addEventListener('keydown',lindenEsc);
+  document.body.appendChild(ov);
+  var f=document.getElementById('linden-name')||ov.querySelector('.linden-btn.sec'); if(f) f.focus();
+}
+function lindenEsc(e){ if(e.key==='Escape') closeLindenInfo(); }
+function closeLindenInfo(){
+  var ov=document.getElementById('linden-ov'); if(ov) ov.remove();
+  document.removeEventListener('keydown',lindenEsc);
+}
+async function sendLindenInterest(){
+  var nameEl=document.getElementById('linden-name'), noteEl=document.getElementById('linden-note'), btn=document.getElementById('linden-send');
+  var name=(nameEl&&nameEl.value||'').trim(), note=(noteEl&&noteEl.value||'').trim();
+  if(!name){ if(nameEl){ nameEl.focus(); nameEl.style.borderColor='#E94E1B'; } showToast('Bitte deinen Namen eintragen',true); return; }
+  if(btn){ btn.disabled=true; btn.textContent='Wird gesendet …'; }
+  try{
+    await kfNeedLib('emailjs');
+    await emailjs.send('service_xla195w','template_9uiq1wf',{
+      name:'Interesse Pop-up Lindengasse',
+      time:new Date().toLocaleString('de-AT'),
+      message:'Interesse am Pop-up in der Lindengasse (1070):\n\nName: '+name+(note?'\nHinweis: '+note:'')+'\n\nBitte bei der Planung berücksichtigen.',
+      title:'Interesse Pop-up Lindengasse',
+      to_email:'tini@karmafood.at'
+    });
+    try{ localStorage.setItem('kf_linden_interest',name); }catch(e){}
+    closeLindenInfo(); showToast('Danke, wir haben deine Meldung!');
+  }catch(e){
+    console.error('Lindengasse-Interesse fehlgeschlagen',e);
+    if(btn){ btn.disabled=false; btn.textContent='Ich hab Interesse'; }
+    showToast('Senden hat nicht geklappt, bitte nochmal versuchen',true);
+  }
 }
 function showStorePicker(){
   document.getElementById('pin-form').style.display='none';
