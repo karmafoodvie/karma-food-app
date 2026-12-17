@@ -818,11 +818,13 @@ document.write('<script src="/menu_data.js?d=' + todayISO() + '"><\/script>');
 const SUPABASE_URL = 'https://fkliyqjxnttzyuzogrng.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_Eu6-MQxkfyaxii2vpCR-IQ_uqS90NRf';
 
+// Geschlossene Filialen: werden in Login, Listen und Auswertungen ausgeblendet. 1070 seit 17.12.26 wieder aktiv (Lindengasse).
+const CLOSED_STORES=[];
 const STORE_COLORS = {'lb':'#22C55E','boerse':'#A855F7','1020':'#3B82F6','1070':'#EAB308','3400':'#F97316','kitchen':'#EF4444','zentrale':'#6B7280'};
 // Kurzform der Filialnamen für enge Tabellenköpfe (z.B. Transporter-Bestellliste) — bei manchen
 // Filialen (z.B. "Ausstellungsstraße") gibt's kein Leerzeichen, an dem sich automatisch abkürzen
 // ließe, deshalb fix hinterlegt statt automatisch berechnet.
-const STORE_SHORT = {'lb':'Laurenz.','boerse':'Börse','1020':'Ausst.','3400':'Stadtpl.','kitchen':'Kitchen'};
+const STORE_SHORT = {'lb':'Laurenz.','boerse':'Börse','1020':'Ausst.','1070':'Linden.','3400':'Stadtpl.','kitchen':'Kitchen'};
 // Portionen pro Lasagne-Blech-Größe — global, da sowohl Store- als auch Organisation-Vorschlagslogik
 // in echten Portionen statt "Behälter" rechnen müssen, um niemals krumme Bleche vorzuschlagen.
 const LASAGNE_SIZE_YIELD={gross:18, mittel:12, klein:8};
@@ -842,7 +844,7 @@ function meatballsTeileFor(dishName){
   return [{k:'behaelter',l:'Sauce (Beh.)'},{k:'baellchen',l:meatballsPieceLabel(dishName)}];
 }
 // Kräftige, markante Farben speziell für die Login-Auswahl (eigene Palette, unabhängig von STORE_COLORS)
-const STORE_LOGIN_COLORS = {'lb':'#00A878','boerse':'#00B4CC','1020':'#F0806B','3400':'#E0521F','kitchen':'#F0A500','zentrale':'#2B3A67'};
+const STORE_LOGIN_COLORS = {'lb':'#00A878','boerse':'#00B4CC','1020':'#F0806B','1070':'#7A9E3A','3400':'#E0521F','kitchen':'#F0A500','zentrale':'#2B3A67'};
 const TRANSPORTER_CATS = ['Verpackungen','Alltag','Food & Drinks','Reinigung'];
 // Kategorien für "Fast aus → nachbestellen" (INVOLO-Sammelbestellung an Simone, täglich 15:00
 // gebündelt). Bewusst getrennt von ✅/❌ "Lieferbar" — das bleibt Info für die Stores, DAS hier ist
@@ -1311,7 +1313,7 @@ async function renderRabattcodes(){
   let html=backToHomeHtml();
   html+=pageHeaderHtml('🎟️','Rabattcodes','Alle aktuellen Codes auf einen Blick','#C1542C');
   const isOrgHilfe=currentStore?.id==='zentrale';
-  const storeLabelMap={lb:'Laurenzerberg', boerse:'Börse', '1020':'Ausstellungsstraße', '3400':'Stadtplatz', '1070':'Neustiftgasse (geschlossen)'};
+  const storeLabelMap={lb:'Laurenzerberg', boerse:'Börse', '1020':'Ausstellungsstraße', '3400':'Stadtplatz', '1070':'Lindengasse'};
 
   const allCodes=await api('rabatt_codes?select=*&order=sort_order.asc').catch(()=>[]);
   const visibleCodes=isOrgHilfe?allCodes:(allCodes||[]).filter(r=>!r.stores?.length||r.stores.includes(currentStore?.id));
@@ -1836,7 +1838,7 @@ async function renderHilfe(){
 
   html+=`<div class="section-lbl" style="margin-top:14px;">🎟️ Rabattcodes</div><div class="card"><div style="overflow-x:auto;">`;
   const isOrgHilfe=currentStore?.id==='zentrale';
-  const storeLabelMap={lb:'Laurenzerberg', boerse:'Börse', '1020':'Ausstellungsstraße', '3400':'Stadtplatz', '1070':'Neustiftgasse (geschlossen)'};
+  const storeLabelMap={lb:'Laurenzerberg', boerse:'Börse', '1020':'Ausstellungsstraße', '3400':'Stadtplatz', '1070':'Lindengasse'};
   const allCodesHilfe=await api('rabatt_codes?select=*&order=sort_order.asc').catch(()=>[]);
   const visibleCodes=isOrgHilfe?allCodesHilfe:(allCodesHilfe||[]).filter(r=>!r.stores?.length||r.stores.includes(currentStore?.id));
   if(visibleCodes.length){
@@ -1927,7 +1929,7 @@ async function renderGuide(){
     // Nachweis Tiefenreinigung (16.12.26, Wunsch Tini): wer hat wann was abgehakt
     try{
       const nw=await api('monthly_cleaning_done?select=store_id,month_key,done_at,erledigt_von,items&order=done_at.desc&limit=24').catch(()=>[]);
-      const SN={lb:'Laurenzerberg',boerse:'Börse','1020':'Ausstellungsstr. 1020','3400':'Stadtplatz 3400',kitchen:'Küche'};
+      const SN={lb:'Laurenzerberg',boerse:'Börse','1020':'Ausstellungsstr. 1020','1070':'Lindengasse 1070','3400':'Stadtplatz 3400',kitchen:'Küche'};
       if((nw||[]).length) html+='<details class="card" style="padding:10px 12px;margin-bottom:10px;"><summary style="cursor:pointer;font-size:13px;font-weight:600;">🧽 Nachweis Monatsreinigung (letzte Einträge)</summary><div style="margin-top:8px;font-size:12px;">'
         +nw.map(r=>'<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:0.5px solid var(--border);"><span><b>'+escHtml(SN[r.store_id]||r.store_id)+'</b> · '+escHtml(r.month_key)+'</span><span style="text-align:right;">'+(r.erledigt_von?escHtml(r.erledigt_von):'<i style="color:var(--muted);">ohne Name</i>')+' · '+new Date(r.done_at).toLocaleDateString('de-AT')+'</span></div>').join('')+'</div></details>';
     }catch(e){ console.error(e); }
@@ -2083,7 +2085,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.517';
+const APP_VERSION='6.99.518';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -2355,10 +2357,10 @@ async function hasTodayEntry(table, dateCol, storeId=currentStore?.id){
 async function initLogin() {
   if(!(await kfsGate())) return;
   try {
-    const stores = (await api('stores?select=id,name,image_url&order=id')).filter(s=>s.id!=='1070');
+    const stores = (await api('stores?select=id,name,image_url&order=id')).filter(s=>!CLOSED_STORES.includes(s.id));
     // Feste Reihenfolge am Login-Screen (nicht alphabetisch nach ID): Börse, Laurenzerberg,
     // Ausstellungsstraße, Stadtplatz, Kitchen, Organisation.
-    const LOGIN_ORDER=['boerse','lb','1020','3400','kitchen','zentrale'];
+    const LOGIN_ORDER=['boerse','lb','1020','1070','3400','kitchen','zentrale'];
     stores.sort((a,b)=>{
       const ia=LOGIN_ORDER.indexOf(a.id), ib=LOGIN_ORDER.indexOf(b.id);
       return (ia===-1?999:ia)-(ib===-1?999:ib);
@@ -2380,7 +2382,7 @@ async function initLogin() {
     const saved = localStorage.getItem('kf_store');
     if (saved) {
       const parsed=JSON.parse(saved);
-      if(parsed.id==='1070'){ localStorage.removeItem('kf_store'); }
+      if(CLOSED_STORES.includes(parsed.id)){ localStorage.removeItem('kf_store'); }
       else { loginAs(parsed); }
     }
   } catch(e) {
@@ -2406,7 +2408,7 @@ async function checkPin(){
   const pin=document.getElementById('pin-input').value;
   const id=document.getElementById('pin-input').dataset.storeId;
   const name=document.getElementById('pin-input').dataset.storeName;
-  if(id==='1070'){ document.getElementById('pin-error').textContent='Diese Filiale ist geschlossen.'; document.getElementById('pin-error').style.display='block'; return; }
+  if(CLOSED_STORES.includes(id)){ document.getElementById('pin-error').textContent='Diese Filiale ist geschlossen.'; document.getElementById('pin-error').style.display='block'; return; }
   const btn=document.querySelector('#pin-form .login-btn'); if(btn) btn.disabled=true;
   const pe=document.getElementById('pin-error');
   try {
@@ -2550,7 +2552,7 @@ let _kfMultiDraft={}; // {dishName: {v, tags:[], note}}
 async function renderKfForm(){
   const wrap=document.getElementById('kf-form-wrap');
   const stores=await api('stores?select=id,name&order=name').catch(()=>[]);
-  const storeList=(stores||[]).filter(s=>!['zentrale','1070'].includes(s.id));
+  const storeList=(stores||[]).filter(s=>!['zentrale'].includes(s.id)&&!CLOSED_STORES.includes(s.id));
   const today=todayISO();
   const minDate=new Date(Date.now()-30*86400000).toISOString().split('T')[0]; // 30 Tage zurück reicht
   _kfMultiDraft={};
@@ -2706,7 +2708,7 @@ async function toggleOrgShopPicker(){
   if(arrow)arrow.textContent='▾';
   box.innerHTML='<div style="font-size:11px;color:var(--muted);padding:4px;">Wird geladen…</div>';
   const shops=await api('stores?select=id,name&order=name').catch(()=>[]);
-  const visible=(shops||[]).filter(s=>s.id!=='zentrale'&&s.id!=='1070');
+  const visible=(shops||[]).filter(s=>s.id!=='zentrale'&&!CLOSED_STORES.includes(s.id));
   box.innerHTML=`<div style="margin-left:16px;padding-left:12px;border-left:2px solid var(--border);display:flex;flex-direction:column;gap:5px;">
     ${visible.map(s=>{
       const col=STORE_COLORS[s.id]||'#1D9E75';
@@ -4541,7 +4543,7 @@ async function loadGamificationWidget(storeId){
     ]);
     const todayScore=(myScores||[]).find(s=>s.datum===today);
     const streak=todayScore?.streak_haccp||0;
-    const storeList=(allStores||[]).filter(s=>s.id!=='zentrale'&&s.id!=='1070'&&s.id!=='kitchen');
+    const storeList=(allStores||[]).filter(s=>s.id!=='zentrale'&&!CLOSED_STORES.includes(s.id)&&s.id!=='kitchen');
 
     // Waste-Rangliste diese Woche — als % der bestellten Menge, nicht als nackte Zahl. Sonst wirkt
     // eine kleine Filiale (wenig Reste, aber auch wenig bestellt) unfair besser als sie eigentlich ist.
@@ -4923,8 +4925,8 @@ let _essenNotrufMengen={};
 // 05.10.26 (Wunsch Tini): neuer Ablauf — Anfrage mit Menge → Antwort einer Location ("Ich hab's") →
 // Zentrale bestellt Uber (Zwischenlösung ohne API: Link öffnet Uber mit Adressen) → Anfragende sehen
 // Status + Live-Tracking-Link. Alarm geht nur an die anderen Wiener Lunch-Locations (nie Klosterneuburg).
-const NOTRUF_WIEN=['lb','boerse','1020'];
-const NOTRUF_NAMEN={lb:'Laurenzerberg',boerse:'Börse','1020':'Ausstellungsstraße','3400':'Stadtplatz',kitchen:'Kitchen'};
+const NOTRUF_WIEN=['lb','boerse','1020','1070'];
+const NOTRUF_NAMEN={lb:'Laurenzerberg',boerse:'Börse','1020':'Ausstellungsstraße','1070':'Lindengasse','3400':'Stadtplatz',kitchen:'Kitchen'};
 // Adressen für den Uber-Link — bei Bedarf hier korrigieren (genaue Straße + Hausnummer = genauerer Abholpunkt).
 const NOTRUF_UBER_ADRESSE={lb:'Laurenzerberg, 1010 Wien',boerse:'Börse, 1010 Wien','1020':'Ausstellungsstraße, 1020 Wien'};
 const NOTRUF_MENGEN=['½','1','2'];
@@ -5454,7 +5456,7 @@ function altZahlenOverlay(inner){
 }
 function altZahlenClose(){ document.getElementById('alt-zahlen-ov')?.remove(); }
 let _azRef='';
-const ALT_STORE_NAME={lb:'Laurenzerberg',boerse:'Boerse','1020':'Ausstellungsstrasse','3400':'Stadtplatz',kitchen:'Kitchen',zentrale:'Zentrale'};
+const ALT_STORE_NAME={lb:'Laurenzerberg',boerse:'Boerse','1020':'Ausstellungsstrasse','1070':'Lindengasse','3400':'Stadtplatz',kitchen:'Kitchen',zentrale:'Zentrale'};
 // Verwendungszweck: "Auftrag <Store> <TT.MM.JJJJ> Nr <laufende Nr. des Tages je Store>" — z.B. "Auftrag Laurenzerberg 06.11.2026 Nr 03" (ASCII, SEPA-tauglich)
 async function altZahlenRefNeu(){
   const now=new Date(), dd=String(now.getDate()).padStart(2,'0')+'.'+String(now.getMonth()+1).padStart(2,'0')+'.'+now.getFullYear();
@@ -8443,7 +8445,7 @@ async function renderForecastReview(){
   const fromDate = fromD.toISOString().split('T')[0];
 
   const stores = await api('stores?select=id,name&order=id').catch(()=>[]);
-  const storeList = (stores||[]).filter(s=>s.id!=='zentrale'&&s.id!=='kitchen'&&s.id!=='kloster2'&&s.id!=='1070');
+  const storeList = (stores||[]).filter(s=>s.id!=='zentrale'&&s.id!=='kitchen'&&s.id!=='kloster2'&&!CLOSED_STORES.includes(s.id));
 
   const formHtml = `
     <div class="card" style="padding:14px;margin-bottom:12px;">
@@ -8474,7 +8476,7 @@ async function runForecastReview(){
   resultsEl.innerHTML = `<div style="text-align:center;color:var(--muted);padding:1rem;">Analysiere…</div>`;
 
   const stores = await api('stores?select=id,name&order=id').catch(()=>[]);
-  const storeList = (stores||[]).filter(s=>s.id!=='zentrale'&&s.id!=='kitchen'&&s.id!=='kloster2'&&s.id!=='1070');
+  const storeList = (stores||[]).filter(s=>s.id!=='zentrale'&&s.id!=='kitchen'&&s.id!=='kloster2'&&!CLOSED_STORES.includes(s.id));
   const targetStores = storeId ? storeList.filter(s=>s.id===storeId) : storeList;
 
   const calendarEvents = await getCalendarEvents();
@@ -9809,7 +9811,7 @@ async function renderHygieneAuswertung(){
     api('kuehleinrichtungen?select=store_id,datum,temp_klein,temp_gross,temp_vitrine&order=datum.desc&limit=500').catch(()=>[]),
     api('wareneingang?select=store_id,datum,temperatur&order=datum.desc&limit=500').catch(()=>[])
   ]);
-  const storeList=(stores||[]).filter(s=>s.id!=='zentrale' && s.id!=='1070' && s.id!=='kitchen');
+  const storeList=(stores||[]).filter(s=>s.id!=='zentrale' && !CLOSED_STORES.includes(s.id) && s.id!=='kitchen');
 
   // Pro Filiale nur den jeweils neuesten Eintrag (Zeilen sind schon nach Datum absteigend sortiert)
   const latestKuehl={}; (kuehlRows||[]).forEach(k=>{ if(!latestKuehl[k.store_id]) latestKuehl[k.store_id]=k; });
@@ -10655,7 +10657,7 @@ async function renderForecastAmpel(){
   const filledSet=new Set((fcRows||[]).map(f=>f.store_id+'|'+f.forecast_date+'|'+f.dish_name));
 
   const stores=await api('stores?select=id,name&order=id').catch(()=>[]);
-  const storeListA=(stores||[]).filter(s=>s.id!=='zentrale' && s.id!=='kitchen' && s.id!=='1070');
+  const storeListA=(stores||[]).filter(s=>s.id!=='zentrale' && s.id!=='kitchen' && !CLOSED_STORES.includes(s.id));
   const wdKeys=[1,2,3,4,5];
 
   storeListA.forEach(s=>{
@@ -10786,7 +10788,7 @@ async function kzAutoLoad(){
   n0(maengel,'Mangel offen','Mängel offen','d_maengel');
   if(cats!==null) A.d_catering={done:cats.length===0,note:cats.length?cats.length+' anstehend':''};
   if(appfb!==null&&oldfb!==null){ const nApp=appfb.length+oldfb.filter(r=>isAppFreeText(r.feedback_frei)).length; A.w_appfb={done:nApp===0,note:nApp?nApp+' offen':''}; }
-  if(stores!==null&&subs!==null){ const ids=stores.map(s=>s.id).filter(id=>!['zentrale','1070','kitchen','kloster2'].includes(id)); const got=new Set(subs.map(x=>x.store_id)); const m=ids.filter(id=>!got.has(id)).length; A.d_bestell={done:m===0&&ids.length>0,note:m?(ids.length-m)+'/'+ids.length+' Filialen bestellt':''}; }
+  if(stores!==null&&subs!==null){ const ids=stores.map(s=>s.id).filter(id=>!['zentrale','kitchen','kloster2'].includes(id)&&!CLOSED_STORES.includes(id)); const got=new Set(subs.map(x=>x.store_id)); const m=ids.filter(id=>!got.has(id)).length; A.d_bestell={done:m===0&&ids.length>0,note:m?(ids.length-m)+'/'+ids.length+' Filialen bestellt':''}; }
   if(fc!==null) A.w_forecast={done:fc.length>0,note:fc.length?'':'noch nichts angepasst'};
   _kzAuto=A;
 }
@@ -12119,7 +12121,7 @@ async function loadOrgDashboard(){
       api(`disposal?disposal_date=eq.${today}&select=store_id,leftover_qty`).catch(()=>[]),
       api(`order_submissions?order_date=eq.${today}&select=store_id,tab`).catch(()=>[])
     ]);
-    const storeList=(stores||[]).filter(s=>s.id!=='zentrale' && s.id!=='1070' && s.id!=='kitchen');
+    const storeList=(stores||[]).filter(s=>s.id!=='zentrale' && !CLOSED_STORES.includes(s.id) && s.id!=='kitchen');
     // "Shop" zeigt jetzt korrekt nur den HEUTIGEN Tag — vorher fehlte hier der Datums-Filter
     // komplett, wodurch alte, nie aufgeräumte Einträge aus vergangenen Tagen die Filiale dauerhaft
     // fälschlich als "erledigt" zeigten, auch wenn heute gar nichts eingetragen wurde.
@@ -12275,7 +12277,7 @@ window.switchOrgMengenTab=switchOrgMengenTab;
 async function renderOrgPlanTab(){
   const target=document.getElementById('orgfc-content');
   const stores=await api('stores?select=id,name&order=id').catch(()=>[]);
-  const storeList=(stores||[]).filter(s=>s.id!=='zentrale'&&s.id!=='kloster2'&&s.id!=='1070');
+  const storeList=(stores||[]).filter(s=>s.id!=='zentrale'&&s.id!=='kloster2'&&!CLOSED_STORES.includes(s.id));
   if(!orgPlanStore) orgPlanStore=storeList[0]?.id;
 
   // Filial-Umschalter
@@ -12395,7 +12397,7 @@ window.renderOrgPlanTab=renderOrgPlanTab;
 async function renderOrgSimple(){
   const target=document.getElementById('orgfc-content');
   const stores=await api('stores?select=id,name&order=id').catch(()=>[]);
-  const storeList=(stores||[]).filter(s=>s.id!=='zentrale'&&s.id!=='kloster2'&&s.id!=='1070');
+  const storeList=(stores||[]).filter(s=>s.id!=='zentrale'&&s.id!=='kloster2'&&!CLOSED_STORES.includes(s.id));
   const wd=getWeekdayDates(1); // nächste Woche
   const fromDate=wd[1], toDate=wd[5];
   const histFrom=dateMinusDays(fromDate, 120);
@@ -12620,7 +12622,7 @@ function messeInfo(dateStr){
 async function renderOrgStoreForecast(){
   const target=document.getElementById('orgfc-content');
   const stores=await api('stores?select=id,name&order=id').catch(()=>[]);
-  const storeList=(stores||[]).filter(s=>s.id!=='zentrale'&&s.id!=='kloster2'&&s.id!=='1070');
+  const storeList=(stores||[]).filter(s=>s.id!=='zentrale'&&s.id!=='kloster2'&&!CLOSED_STORES.includes(s.id));
   if(!orgPlanStore) orgPlanStore=storeList[0]?.id;
 
   const wd=getWeekdayDates(orgForecastWeekOffset);
@@ -13125,7 +13127,7 @@ async function renderOrgForecast(){
   }
 
   const stores=await api('stores?select=id,name&order=id').catch(()=>[]);
-  const storeList=(stores||[]).filter(s=>s.id!=='zentrale'&&s.id!=='kloster2'&&s.id!=='1070');
+  const storeList=(stores||[]).filter(s=>s.id!=='zentrale'&&s.id!=='kloster2'&&!CLOSED_STORES.includes(s.id));
 
   // Wochenauswahl — diese oder nächste Woche
   const weekDates=getWeekdayDates(orgForecastWeekOffset);
@@ -14012,7 +14014,7 @@ window.addOrgLasagneSize=addOrgLasagneSize;
 async function renderBroadcast(){
   const el=document.getElementById('v-broadcast');
   const stores=await api('stores?select=id,name&order=id').catch(()=>[]);
-  const allStoresList=(stores||[]).filter(s=>s.id!=='zentrale'&&s.id!=='1070');
+  const allStoresList=(stores||[]).filter(s=>s.id!=='zentrale'&&!CLOSED_STORES.includes(s.id));
   const storeList=allStoresList.filter(s=>s.id!=='kitchen'); // Kitchen kommt als eigene "Team"-Option, nicht doppelt
 
   let html=backToHomeHtml();
@@ -14212,7 +14214,7 @@ async function renderTransporterTasks(){
   html+=pageHeaderHtml('🚚','Aufgaben für Transporter','Mit einem Datum verknüpfen — erscheint direkt beim Transporter im Info-Tab.','#F97316');
   const today=todayISO();
   const stores=await api('stores?select=id,name&order=id').catch(()=>[]);
-  const storeList=(stores||[]).filter(s=>s.id!=='zentrale'&&s.id!=='1070'&&s.id!=='kitchen');
+  const storeList=(stores||[]).filter(s=>s.id!=='zentrale'&&!CLOSED_STORES.includes(s.id)&&s.id!=='kitchen');
   html+=`<div class="card" style="padding:14px;">
     <div style="font-weight:500;margin-bottom:8px;">Betrifft Filiale</div>
     <select id="tt-filiale" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;margin-bottom:12px;box-sizing:border-box;background:#fff;">
@@ -14922,7 +14924,7 @@ async function buildSchulungMatrixHtml(){
     api('stores?select=id,name&order=id').catch(()=>[]),
     api('schulungen?select=*').catch(()=>[])
   ]);
-  const storeList=(stores||[]).filter(s=>s.id!=='zentrale' && s.id!=='1070');
+  const storeList=(stores||[]).filter(s=>s.id!=='zentrale' && !CLOSED_STORES.includes(s.id));
   if(!themen?.length || !storeList.length) return '<div style="font-size:13px;color:var(--muted);padding:8px 2px;">Noch keine Themen oder Filialen vorhanden.</div>';
   const latest={};
   (entries||[]).forEach(e=>{
@@ -15054,7 +15056,7 @@ async function refreshMitarbeitendeStoreDropdown(){
   const stores=await api('stores?select=id,name&order=id').catch(()=>[]);
   const sel=document.getElementById('mit-store-select');
   if(!sel) return;
-  const liste=(stores||[]).filter(s=>s.id!=='zentrale' && s.id!=='1070');
+  const liste=(stores||[]).filter(s=>s.id!=='zentrale' && !CLOSED_STORES.includes(s.id));
   sel.innerHTML=liste.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
 }
 
@@ -15138,7 +15140,7 @@ async function fillStatusDropdowns(){
   const themaSel=document.getElementById('status-thema-select');
   const storeSel=document.getElementById('status-store-select');
   if(themaSel) themaSel.innerHTML=(themen||[]).length?themen.map(t=>`<option value="${t.id}">${escHtml(t.titel)}</option>`).join(''):'<option value="">— erst ein Thema anlegen —</option>';
-  if(storeSel) storeSel.innerHTML=(stores||[]).filter(s=>s.id!=='zentrale' && s.id!=='1070').map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
+  if(storeSel) storeSel.innerHTML=(stores||[]).filter(s=>s.id!=='zentrale' && !CLOSED_STORES.includes(s.id)).map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
 }
 
 async function refreshMitarbeiterStatus(){
@@ -15179,7 +15181,7 @@ async function fillSchulungDropdowns(){
   const themaSel=document.getElementById('sch-thema-select');
   const storeSel=document.getElementById('sch-store-select');
   if(themaSel) themaSel.innerHTML=(themen||[]).length?(themen.map(t=>`<option value="${t.id}">${escHtml(t.titel)}</option>`).join('')):'<option value="">— erst ein Thema anlegen —</option>';
-  if(storeSel) storeSel.innerHTML=(stores||[]).filter(s=>s.id!=='zentrale' && s.id!=='1070').map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
+  if(storeSel) storeSel.innerHTML=(stores||[]).filter(s=>s.id!=='zentrale' && !CLOSED_STORES.includes(s.id)).map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
 }
 
 // ---- HYGIENE-SCHULUNG (pro Person, Selbst-Eintragung durch Mitarbeitende) ----
@@ -15231,7 +15233,7 @@ async function renderHygieneSchulung(){
   // Kitchen bewusst NICHT ausgeschlossen — anders als bei Bestellungen/Forecast arbeiten dort auch
   // Menschen, die eine Hygiene-Schulung brauchen. Nur Neustiftgasse (geschlossen) und die reine
   // Produktionsküche-Doppel-ID "kloster2" bleiben raus.
-  const storeList=(stores||[]).filter(s=>s.id!=='zentrale'&&s.id!=='kloster2'&&s.id!=='1070');
+  const storeList=(stores||[]).filter(s=>s.id!=='zentrale'&&s.id!=='kloster2'&&!CLOSED_STORES.includes(s.id));
 
   let html=backToHomeHtml();
 
@@ -17092,7 +17094,7 @@ async function renderMaengel(){
       api('maengel?select=*&order=gemeldet_am.desc').catch(()=>[]),
       api('stores?select=id,name').catch(()=>[])
     ]);
-    const storeOptions=(stores||[]).filter(s=>s.id!=='zentrale' && s.id!=='1070');
+    const storeOptions=(stores||[]).filter(s=>s.id!=='zentrale' && !CLOSED_STORES.includes(s.id));
     const storeMap=Object.fromEntries((stores||[]).map(s=>[s.id,s.name]));
     const active=(rows||[]).filter(m=>(m.status||'offen')!=='behoben');
     const archived=(rows||[]).filter(m=>m.status==='behoben');
@@ -19021,7 +19023,7 @@ window.updateKuechenlagerBestand=updateKuechenlagerBestand;
 
 async function renderPack(){
   const stores=await api('stores?select=id,name&order=id');
-  const storeList=stores.filter(s=>s.id!=='zentrale' && s.id!=='1070');
+  const storeList=stores.filter(s=>s.id!=='zentrale' && !CLOSED_STORES.includes(s.id));
   const el=document.getElementById('v-pack');
 
   // Kein Tab-Umschalter mehr nötig — Transporter und KC haben jetzt eigene Reiter unten in der Navigation
@@ -19178,7 +19180,7 @@ async function renderPack(){
   html+='</div>'; // Ende pk-cols
   try{ const _ah=await amzListeHtml(); if(_ah){ html+=_ah; hasAny=true; } }catch(e){ console.error('Amazon in Bestellliste',e); }
 
-  const specs=(specRaw||[]).filter(s=>s.store_id!=='zentrale' && s.store_id!=='1070');
+  const specs=(specRaw||[]).filter(s=>s.store_id!=='zentrale' && !CLOSED_STORES.includes(s.store_id));
   const geldwechselOffen=await api('geldwechsel?status=eq.offen&select=*&order=erstellt_am.asc').catch(()=>[]);
   // Offene Notizen/Aufgaben an den Transporter auch HIER zeigen (28.10.26): der Info-Reiter wird selten geöffnet,
   // Stadtplatz' Wechselgeld-Notiz blieb dort unbemerkt liegen.
@@ -19483,7 +19485,7 @@ async function renderMsg(){
   const specRaw=await api(`special_orders?order_date=eq.${today}&select=store_id,note`).catch(()=>[]);
   const el=document.getElementById('v-msg');
   let html=`<div class="section-lbl">Bestellstatus heute</div><div class="card">`;
-  stores.filter(s=>s.id!=='zentrale' && s.id!=='1070').forEach(s=>{
+  stores.filter(s=>s.id!=='zentrale' && !CLOSED_STORES.includes(s.id)).forEach(s=>{
     const ord=allOrdRaw.filter(o=>o.store_id===s.id);
     const total=ord.reduce((a,o)=>a+o.quantity,0);
     const spec=(specRaw||[]).find(x=>x.store_id===s.id);
@@ -19603,7 +19605,7 @@ async function renderDisposalOverviewHtml(){
   </div>`;
 
   const stores=await api('stores?select=id,name&order=id').catch(()=>[]);
-  const storeList=stores.filter(s=>s.id!=='zentrale' && s.id!=='kitchen' && s.id!=='1070');
+  const storeList=stores.filter(s=>s.id!=='zentrale' && s.id!=='kitchen' && !CLOSED_STORES.includes(s.id));
   const fromDate=weekDates[1], toDate=weekDates[5];
   const weekDisp=await api(`disposal?disposal_date=gte.${fromDate}&disposal_date=lte.${toDate}&select=store_id,disposal_date,slot,dish_name,sold_out_time,leftover_qty`).catch(()=>[]);
 
@@ -20102,7 +20104,7 @@ async function renderSamosaTableHtml(){
   // SAMOSA-VERTEILUNG — eigene Tabelle, da Kitchen hier (anders als bei den Beilagen) selbst
   // auch eine Menge bekommt, nicht nur die Stores.
   const stores=await api('stores?select=id,name&order=id').catch(()=>[]);
-  const storeList=stores.filter(s=>s.id!=='zentrale' && s.id!=='1070');
+  const storeList=stores.filter(s=>s.id!=='zentrale' && !CLOSED_STORES.includes(s.id));
   // Freitags (Bestelltag) einmal pro Tag direkt auf die kommende Woche springen — die Bestellung am Freitag gilt immer für die
   // nächste Woche; wer im Fenster der laufenden Woche ausfüllt, bestellt versehentlich für die falsche Woche (Rückmeldung 27.11.26).
   { const _td=todayISO();
@@ -20304,7 +20306,7 @@ async function renderTransporterInfoTabHtml(){
     if(b.show_until && b.show_until<todayStr) return false;
     return true;
   });
-  const storeList=(stores||[]).filter(s=>s.id!=='zentrale'&&s.id!=='1070'&&s.id!=='kitchen');
+  const storeList=(stores||[]).filter(s=>s.id!=='zentrale'&&!CLOSED_STORES.includes(s.id)&&s.id!=='kitchen');
   let html='';
 
   // Feedback-Schnelllink (08.09.26, Wunsch Tini: Transporter soll das schneller finden statt erst über
@@ -20412,7 +20414,7 @@ async function renderTransporterBeilagenHtml(opts){
   // übereinstimmen. Datum kommt jetzt aus transporterBeilagenDateOffset (0=heute, wie überall
   // sonst in dieser App — siehe navBestellDate für dasselbe Muster).
   const stores=await api('stores?select=id,name&order=id');
-  const storeList=stores.filter(s=>s.id!=='zentrale'&&s.id!=='kitchen'&&s.id!=='1070');
+  const storeList=stores.filter(s=>s.id!=='zentrale'&&s.id!=='kitchen'&&!CLOSED_STORES.includes(s.id));
   const _off=(opts.offset!=null)?opts.offset:transporterBeilagenDateOffset;
   const viewDate=new Date(); viewDate.setDate(viewDate.getDate()+_off);
   const today=isoLocal(viewDate);
@@ -20582,7 +20584,7 @@ async function renderBeilagenTableHtml(mode='kueche'){
     // BEILAGEN — kompakte Wochenmatrix: Artikel als Zeilen, Tage Mo–Fr als Spalten.
     // Gesamtsumme aller Stores pro Zelle — eine Seite, kein Scrollen nötig.
     const stores=await api('stores?select=id,name&order=id');
-    const storeList=stores.filter(s=>s.id!=='zentrale' && s.id!=='kitchen' && s.id!=='1070');
+    const storeList=stores.filter(s=>s.id!=='zentrale' && s.id!=='kitchen' && !CLOSED_STORES.includes(s.id));
     const todayWeekday=new Date().getDay();
     const weekDates=getWeekdayDates();
     const fromDate=weekDates[1], toDate=weekDates[5];
@@ -20808,7 +20810,7 @@ async function renderKitchenDaily(){
   // Mengen heute pro Store
   const todayFc=await api(`forecast_qty?forecast_date=eq.${todayDate}&select=store_id,dish_name,qty,groesse`).catch(()=>[]);
   const stores=await api('stores?select=id,name&order=id').catch(()=>[]);
-  const storeList=(stores||[]).filter(s=>s.id!=='zentrale'&&s.id!=='kitchen'&&s.id!=='1070');
+  const storeList=(stores||[]).filter(s=>s.id!=='zentrale'&&s.id!=='kitchen'&&!CLOSED_STORES.includes(s.id));
 
   if(todayFc&&todayFc.length&&kfMhHidden()){
     html+=kfMhRestoreHtml();
@@ -21313,7 +21315,7 @@ async function renderKitchenDailyHtml(){
   // Forecast Mengen für heute
   const todayFc=await api(`forecast_qty?forecast_date=eq.${todayDate}&select=store_id,dish_name,qty,groesse`).catch(()=>[]);
   const stores=await api('stores?select=id,name&order=id').catch(()=>[]);
-  const storeList=(stores||[]).filter(s=>s.id!=='zentrale'&&s.id!=='kitchen'&&s.id!=='1070');
+  const storeList=(stores||[]).filter(s=>s.id!=='zentrale'&&s.id!=='kitchen'&&!CLOSED_STORES.includes(s.id));
   if(todayFc&&todayFc.length&&kfMhHidden()){
     html+=kfMhRestoreHtml();
   } else if(todayFc&&todayFc.length){
@@ -21721,7 +21723,7 @@ async function renderKitchen(){
     // FORECAST — Portionsmengen aller Filialen für die ganze Woche, wie das Excel-Vorbild.
     // Ab 13:00 Uhr automatisch auf die nächste Woche umgeschaltet (siehe kitchenWeekOffset oben).
     const stores=await api('stores?select=id,name&order=id').catch(()=>[]);
-    const storeList=(stores||[]).filter(s=>s.id!=='zentrale' && s.id!=='1070'); // 12.11.26: Kitchen-Zeile wieder dabei (Kitchen hat eigene Mengen)
+    const storeList=(stores||[]).filter(s=>s.id!=='zentrale' && !CLOSED_STORES.includes(s.id)); // 12.11.26: Kitchen-Zeile wieder dabei (Kitchen hat eigene Mengen)
     const todayWeekday=new Date().getDay();
     const weekDates=nwWeekDates;
     const fromDate=weekDates[1], toDate=weekDates[5];
@@ -21865,7 +21867,7 @@ async function renderKitchen(){
   }else if(kitchenTab==='history'){
     // WOCHENÜBERSICHT — historischer Verlauf wie im Excel, eine Woche pro Bildschirm
     const stores=await api('stores?select=id,name&order=id').catch(()=>[]);
-    const storeList=(stores||[]).filter(s=>s.id!=='zentrale' && s.id!=='1070');
+    const storeList=(stores||[]).filter(s=>s.id!=='zentrale' && !CLOSED_STORES.includes(s.id));
     const weekDates=getWeekDates(weekOffset);
     const fromDate=isoDate(weekDates[0]);
     const toDate=isoDate(weekDates[4]);
@@ -22191,7 +22193,7 @@ async function renderMorgenKoch(el, tabHtml, dayOffset=null){
   // Kitchen kein Store mit eigenem Forecast ist. Genau das hat dazu geführt, dass die Zahlen,
   // die die Küche hier sieht (inkl. Σ), nicht mit denen übereingestimmt haben, die Transporter im
   // Transporter-Tab oder Organisation sehen (die 'kitchen' korrekt ausschließen).
-  const storeList = (stores||[]).filter(s=>s.id!=='zentrale'&&s.id!=='1070'&&s.id!=='kitchen');
+  const storeList = (stores||[]).filter(s=>s.id!=='zentrale'&&!CLOSED_STORES.includes(s.id)&&s.id!=='kitchen');
   // 12.11.26: Kitchen-Menge wird als eigene Spalte ANGEZEIGT (Org setzt dort Mengen), zählt aber bewusst NICHT in Σ
   // (Σ = Filialen, wie bei Transporter/Organisation).
   const showList = (stores||[]).some(s=>s.id==='kitchen') ? [...storeList,{id:'kitchen',name:'Kitchen'}] : storeList;
@@ -24680,7 +24682,7 @@ async function kaLoadSweets(d){
   const heute=todayISO();
   const [ord,stores]=await Promise.all([api('orders?order_date=eq.'+heute+'&select=store_id,article_id,quantity,eingepackt').catch(()=>[]),
     api('stores?select=id,name&order=id').catch(()=>[])]);
-  d.storeList=(stores||[]).filter(s=>s.id!=='zentrale'&&s.id!=='1070');
+  d.storeList=(stores||[]).filter(s=>s.id!=='zentrale'&&!CLOSED_STORES.includes(s.id));
   d.nachtraege=((await api('sweets_nachtraege?order_date=eq.'+heute+'&select=*&order=created_at.asc').catch(()=>[]))||[]).filter(r=>!r.status||r.status==='offen');
   d.sweetsArts=(articles||[]).filter(a=>a.category==='Sweets'&&!a.archiviert);
   const sid=new Set(d.sweetsArts.map(a=>a.id)); d.sw={};
@@ -25007,7 +25009,7 @@ async function swLoad(tage){
   var heute=todayISO(), von=dateMinusDays(heute, tage||28);
   var arts=(articles||[]).filter(function(a){ return a.category==='Sweets'; });
   var ids=arts.map(function(a){ return a.id; });
-  var stores=((await api('stores?select=id,name&order=id').catch(function(){return [];}))||[]).filter(function(s){ return s.id!=='zentrale'&&s.id!=='1070'&&s.id!=='kitchen'; });
+  var stores=((await api('stores?select=id,name&order=id').catch(function(){return [];}))||[]).filter(function(s){ return s.id!=='zentrale'&&!CLOSED_STORES.includes(s.id)&&s.id!=='kitchen'; });
   var ord=ids.length?((await api('orders?order_date=gte.'+von+'&article_id=in.('+ids.join(',')+')&select=store_id,article_id,order_date,quantity,eingepackt&limit=5000').catch(function(){return [];}))||[]):[];
   var nts=(await api('sweets_nachtraege?order_date=gte.'+von+'&select=*&order=created_at.asc&limit=500').catch(function(){return [];}))||[];
   var byDay={};
@@ -25109,7 +25111,7 @@ async function renderSweets(){
   const allOrdRaw=await api(`orders?order_date=eq.${sweetsDateStr}&select=store_id,article_id,quantity`);
   const allOrd={};
   allOrdRaw.forEach(o=>{if(!allOrd[o.article_id])allOrd[o.article_id]={};allOrd[o.article_id][o.store_id]=o.quantity;});
-  const storeList=stores.filter(s=>s.id!=='zentrale' && s.id!=='1070');
+  const storeList=stores.filter(s=>s.id!=='zentrale' && !CLOSED_STORES.includes(s.id));
   const sweetsItems=articles.filter(a=>a.category==='Sweets' && !a.archiviert);
   const sweetsDateLabel=sweetsViewDate.toLocaleDateString('de-AT',{weekday:'long',day:'2-digit',month:'2-digit'});
 
@@ -25317,7 +25319,7 @@ let kcTab='shop';
 async function renderKCLager(){
   const el=document.getElementById('v-kclager');
   const stores=await api('stores?select=id,name&order=id');
-  const storeList=stores.filter(s=>s.id!=='zentrale' && s.id!=='1070');
+  const storeList=stores.filter(s=>s.id!=='zentrale' && !CLOSED_STORES.includes(s.id));
   if(!kcLagerStoreId) kcLagerStoreId=storeList[0]?.id;
 
   let html=tabBarHtml([{key:'shop',label:'🛒 Lager Shop'},{key:'kitchen',label:'🥘 Lager Küche'}], kcTab, 'switchKCTab');
@@ -26076,7 +26078,7 @@ function kfBrauchtInit(){
 Object.assign(window,{kfBrauchtInit,kfBrauchtRender,kfBrauchtLaden});
 
 // ==== Startseite: Gäste-Feedback-Slideshow (nur Bewertungen ab 4 Sternen mit Text, je Standort; Organisation sieht alle) ====
-const KF_GF_LOC={'1020':'Ausstellungsstraße','3400':'Stadtplatz','boerse':'Börse','lb':'Laurenzerberg','kitchen':'Kitchen'};
+const KF_GF_LOC={'1020':'Ausstellungsstraße','1070':'Lindengasse','3400':'Stadtplatz','boerse':'Börse','lb':'Laurenzerberg','kitchen':'Kitchen'};
 var _kfGf={rows:null,t:0,i:0,timer:null};
 async function kfGastFbLaden(){
   if(_kfGf.rows && Date.now()-_kfGf.t<600000 && _kfGf.store===currentStore?.id) return _kfGf.rows;
@@ -26238,7 +26240,7 @@ function kfRepAvg(a){ return a.length?a.reduce((x,y)=>x+y,0)/a.length:null; }
 async function kfRepMengen(R){
   const disp=await apiAllPages(`disposal?disposal_date=gte.${R.von}&disposal_date=lte.${R.bis}&select=store_id,disposal_date,dish_name,leftover_qty,sold_out_time&order=disposal_date.asc,id.asc`);
   const ST=['3400','lb','1020','boerse'];
-  const sName=id=>({lb:'Laurenzerberg',boerse:'Börse','1020':'Ausstellungsstr.','3400':'Stadtplatz'}[id]||id);
+  const sName=id=>({lb:'Laurenzerberg',boerse:'Börse','1020':'Ausstellungsstr.','1070':'Lindengasse','3400':'Stadtplatz'}[id]||id);
   const rows=disp.filter(r=>ST.includes(r.store_id));
   if(!rows.length) return '<div class="kr-c" style="color:#666">Für diesen Zeitraum gibt es keine Einträge zur Entsorgung.</div>';
   // Pro Standort und Tag: wie viele der (meist 3) Gerichte waren 30 Min. vor Schluss noch da?
@@ -26316,7 +26318,7 @@ async function kfRepCrew(R){
   const cur=items.filter(x=>inR(x,R.von,R.bis)), prev=items.filter(x=>inR(x,R.prevVon,R.prevBis));
   if(!cur.length) return '<div class="kr-c" style="color:#666">Für diesen Zeitraum gibt es keine Crew-Bewertungen.</div>';
   const avgC=kfRepAvg(cur.map(x=>x.v)), avgP=kfRepAvg(prev.map(x=>x.v));
-  const sName=id=>({lb:'Laurenzerberg',boerse:'Börse','1020':'Ausstellungsstraße','3400':'Stadtplatz',kitchen:'Kitchen',zentrale:'Organisation'}[id]||id);
+  const sName=id=>({lb:'Laurenzerberg',boerse:'Börse','1020':'Ausstellungsstraße','1070':'Lindengasse','3400':'Stadtplatz',kitchen:'Kitchen',zentrale:'Organisation'}[id]||id);
   const byStore={}; cur.forEach(x=>(byStore[x.store]=byStore[x.store]||[]).push(x.v));
   const stores=Object.entries(byStore).map(([id,a])=>({name:sName(id),wert:kfRepAvg(a),n:a.length})).sort((a,b)=>b.wert-a.wert);
   const byDish={}; cur.forEach(x=>(byDish[x.dish]=byDish[x.dish]||[]).push(x.v));
