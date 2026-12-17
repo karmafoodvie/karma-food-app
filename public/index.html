@@ -2109,7 +2109,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.523';
+const APP_VERSION='6.99.525';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -12666,11 +12666,12 @@ function catKuecheKarteHtml(c,shownDay){
   const heute=c.datum===shownDay;
   const dl=new Date(c.datum+'T12:00:00Z').toLocaleDateString('de-AT',{weekday:'long',day:'2-digit',month:'2-digit',timeZone:'UTC'});
   const zeit=c.ankunft?('Ankunft '+String(c.ankunft).slice(0,5)):(c.beginn?('Beginn '+String(c.beginn).slice(0,5)):'');
-  const info=[c.personen?c.personen+' Personen':'',zeit,c.ort||''].filter(Boolean).map(escAttr).join(' · ');
+  const info=[c.personen?c.personen+(catIsProd(c)?' Stück':' Personen'):'',zeit,c.ort||''].filter(Boolean).map(escAttr).join(' · ');
   const gerichte=catGerichteHtml(c,!heute)||'<div style="font-size:12px;margin-top:6px;opacity:.8;">Noch kein Menü eingetragen — bitte im Catering nachsehen.</div>';
   const bg=heute?'background:#D4FF3F;border:1.5px solid #1a1a18;':'background:#FFF7ED;border:1.5px solid #FDBA74;';
-  const kopf=heute?('🍽️ CATERING HEUTE · '+escAttr(dl)):('🍽️ CATERING AM '+escAttr(dl.toUpperCase()));
-  const hinweis=heute?'':'<div style="margin-top:8px;font-size:11.5px;font-weight:700;color:#9A3412;">⚠️ Das Catering ist NICHT heute. Heute nur Lasagne und Dal kochen (rot markiert) — alles andere erst am Catering-Tag produzieren.</div>';
+  const _pn=catIsProd(c)?CAT_ARTEN[catArt(c)].l.toUpperCase():'CATERING', _pe=catIsProd(c)?CAT_ARTEN[catArt(c)].e:'🍽️';
+  const kopf=heute?(_pe+' '+_pn+' HEUTE · '+escAttr(dl)):(_pe+' '+_pn+' AM '+escAttr(dl.toUpperCase()));
+  const hinweis=(heute||catIsProd(c))?'':'<div style="margin-top:8px;font-size:11.5px;font-weight:700;color:#9A3412;">⚠️ Das Catering ist NICHT heute. Heute nur Lasagne und Dal kochen (rot markiert) — alles andere erst am Catering-Tag produzieren.</div>';
   const pdfBtn='<button onclick="event.stopPropagation();openCateringPdf('+Number(c.id)+')" style="flex:none;align-self:flex-start;min-height:40px;border:none;background:#7C3AED;color:#fff;border-radius:9px;padding:9px 13px;font-size:12.5px;font-weight:800;cursor:pointer;white-space:nowrap;">📄 PDF</button>';
   return '<div onclick="catOpenFromDay('+Number(c.id)+')" style="cursor:pointer;display:flex;gap:10px;align-items:flex-start;'+bg+'color:#1a1a18;border-radius:10px;padding:10px 12px;margin:-6px 0 14px;"><div style="flex:1;min-width:0;">'
     +'<div style="font-size:11px;font-weight:800;letter-spacing:.04em;'+(heute?'':'color:#9A3412;')+'">'+kopf+'</div>'
@@ -21640,7 +21641,7 @@ async function renderKitchen(){
   const forecastDateRange=new Date(nwWeekDates[1]+'T00:00:00').toLocaleDateString('de-AT',{day:'2-digit',month:'2-digit'})+'–'+new Date(nwWeekDates[5]+'T00:00:00').toLocaleDateString('de-AT',{day:'2-digit',month:'2-digit'});
   const forecastTabLabel='📅 '+(kitchenWeekOffset===0?'Diese Woche':'Nächste Woche')+'<br><span style="font-size:10px;font-weight:400;">'+forecastDateRange+'</span>';
   let _catN=0; try{ const _cr=await api(`caterings?status=eq.aktiv&datum=gte.${todayISO()}&select=id`).catch(()=>[]); _catN=(_cr||[]).length; }catch(e){}
-  const catTabLabel='🍽️ Catering'+(_catN?' <span class="kf-cat-badge">'+_catN+'</span>':'');
+  const catTabLabel='🍽️ Catering<br><span style="font-size:10px;font-weight:400;">& Produktion</span>'+(_catN?' <span class="kf-cat-badge">'+_catN+'</span>':'');
   const menuTabLabel='🗓️ Menüs<br><span style="font-size:10px;font-weight:400;">Woche '+CURRENT_MENU_WOCHE+'</span>';
   const morgenTabLabel='🌅 '+nextCookDayLabel+(hasUnseenMorgenChanges?' <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#EF4444;margin-left:2px;vertical-align:middle;"></span>':'');
   // 29.09.26 (Wunsch Tini, Testversion): "Entsorgung"-Tab hier raus (steht eh rückwirkend schon
@@ -22398,7 +22399,7 @@ async function renderMorgenKoch(el, tabHtml, dayOffset=null){
   try{
     const _cd0=new Date(tomorrowStr+'T12:00:00Z'); const _cn=(_cd0.getUTCDay()===5)?3:1; const _cdays=[tomorrowStr];
     for(let i=1;i<=_cn;i++){ const x=new Date(_cd0.getTime()); x.setUTCDate(x.getUTCDate()+i); _cdays.push(x.toISOString().split('T')[0]); }
-    const _cats=await api(`caterings?status=eq.aktiv&datum=in.(${_cdays.join(',')})&select=id,kunde,personen,ankunft,beginn,ort,datum,menue,bloecke&order=datum.asc,ankunft.asc`).catch(()=>[]);
+    const _cats=await api(`caterings?status=eq.aktiv&datum=in.(${_cdays.join(',')})&select=id,kunde,personen,ankunft,beginn,ort,datum,menue,bloecke,art,fuer&order=datum.asc,ankunft.asc`).catch(()=>[]);
     (_cats||[]).forEach(c=>{ html+=catKuecheKarteHtml(c,tomorrowStr); });
   }catch(e){}
 
@@ -23866,6 +23867,15 @@ Object.assign(window,{flEdit,flSave,flDelete,flMarkAllDone,flSaveAll,flShowMail,
 // ==== CATERING (06.10.26) — Produktionspläne, die Simone sonst als PDF in die WhatsApp-Gruppe schickt ====
 const CATERING_DEFAULT_HINWEIS='NUR IN PLASTIKBOXEN GELIEFERT!! KEIN EQUIPMENT! KEIN RÜCKTRANSPORT!';
 let _cateringList=[];
+// Art (04.12./17.12.26, Wunsch Tini): Catering ODER Produktion (für Stores / für den Webshop) — Spalten caterings.art + caterings.fuer
+const CAT_ARTEN={catering:{l:'Catering',e:'🍽️',c:'#0F6E56',bg:'#E3F3EE'},produktion_store:{l:'Produktion Stores',e:'🏪',c:'#B45309',bg:'#FEF3C7'},produktion_webshop:{l:'Produktion Webshop',e:'🛒',c:'#6D28D9',bg:'#EDE9FE'}};
+const CAT_FUER=['Küche','Stores','Webshop (Ines)','Transporter'];
+const CAT_FUER_DEF={catering:[],produktion_store:['Küche','Stores'],produktion_webshop:['Küche','Webshop (Ines)']};
+let _catFilter='alle', _cfArt='catering', _cfFuer=[];
+function catArt(c){ return CAT_ARTEN[c&&c.art]?c.art:'catering'; }
+function catIsProd(c){ return catArt(c)!=='catering'; }
+function catFuerList(c){ return String((c&&c.fuer)||'').split(',').map(x=>x.trim()).filter(Boolean); }
+function catSetFilter(f){ _catFilter=f; renderCatering(); }
 function cateringDateLabel(d){ return new Date(d+'T00:00:00').toLocaleDateString('de-AT',{weekday:'long',day:'numeric',month:'long',year:'numeric'}); }
 function cateringCanEdit(){ return currentStore?.id==='zentrale'||currentStore?.id==='kitchen'; }
 // Catering läuft als eigene Ansicht (v-catering) UND als Reiter in der Küche (Zahl am Reiter, 27.11.26)
@@ -23876,10 +23886,13 @@ async function renderCatering(){
   const today=todayISO();
   const rows=await api(`caterings?status=eq.aktiv&datum=gte.${today}&select=*&order=datum.asc`).catch(()=>[]);
   _cateringList=rows||[];
-  let html=_catEmbedded()?(window._kitchenTabsHtml||''):(backToHomeHtml()+pageHeaderHtml('🍽️','Catering','Produktionspläne — ersetzt die PDFs in der WhatsApp-Gruppe','#0F6E56'));
-  if(cateringCanEdit()) html+=`<div style="display:flex;gap:8px;margin-bottom:14px;"><button onclick="showCateringForm()" style="flex:1;padding:11px;border:none;border-radius:10px;background:#D4FF3F;color:#1a1a18;font-size:13.5px;font-weight:700;cursor:pointer;">➕ Neues Catering</button><button onclick="document.getElementById('cat-pdf-in').click()" title="Produktionsplan als PDF hochladen" style="flex:1;padding:11px;border:1.5px solid #0F6E56;border-radius:10px;background:#fff;color:#0F6E56;font-size:13.5px;font-weight:700;cursor:pointer;">📤 PDF hochladen</button><input id="cat-pdf-in" type="file" accept="application/pdf,.pdf" style="display:none;" onchange="cateringImportPdf(this)"></div>`;
-  if(!_cateringList.length) html+=`<div class="card" style="padding:20px;text-align:center;color:var(--muted);font-size:13px;">Keine anstehenden Caterings.</div>`;
-  _cateringList.forEach(c=>{
+  let html=_catEmbedded()?(window._kitchenTabsHtml||''):(backToHomeHtml()+pageHeaderHtml('🍽️','Catering & Produktion','Produktionspläne für Catering, Stores und Webshop','#0F6E56'));
+  if(cateringCanEdit()) html+=`<div style="display:flex;gap:8px;margin-bottom:14px;"><button onclick="showCateringForm()" style="flex:1;padding:11px;border:none;border-radius:10px;background:#D4FF3F;color:#1a1a18;font-size:13.5px;font-weight:700;cursor:pointer;">➕ Neu anlegen</button><button onclick="document.getElementById('cat-pdf-in').click()" title="Produktionsplan als PDF hochladen" style="flex:1;padding:11px;border:1.5px solid #0F6E56;border-radius:10px;background:#fff;color:#0F6E56;font-size:13.5px;font-weight:700;cursor:pointer;">📤 PDF hochladen</button><input id="cat-pdf-in" type="file" accept="application/pdf,.pdf" style="display:none;" onchange="cateringImportPdf(this)"></div>`;
+  { const pill=(k,l)=>'<button onclick="catSetFilter(\''+k+'\')" style="border:1.5px solid '+(k==='alle'?'#1a1a18':CAT_ARTEN[k].c)+';border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;'+(_catFilter===k?'background:'+(k==='alle'?'#1a1a18':CAT_ARTEN[k].c)+';color:#fff;':'background:#fff;color:'+(k==='alle'?'#1a1a18':CAT_ARTEN[k].c)+';')+'">'+l+'</button>';
+    html+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">'+pill('alle','Alle')+Object.keys(CAT_ARTEN).map(k=>pill(k,CAT_ARTEN[k].e+' '+CAT_ARTEN[k].l)).join('')+'</div>'; }
+  const _shown=_catFilter==='alle'?_cateringList:_cateringList.filter(c=>catArt(c)===_catFilter);
+  if(!_shown.length) html+=`<div class="card" style="padding:20px;text-align:center;color:var(--muted);font-size:13px;">Nichts anstehend.</div>`;
+  _shown.forEach(c=>{
     const total=(c.packliste||[]).length, left=(c.packliste||[]).filter(x=>!x.done).length;
     const dt=new Date(c.datum+'T00:00:00');
     const days=Math.round((dt-new Date(today+'T00:00:00'))/86400000);
@@ -23893,8 +23906,10 @@ async function renderCatering(){
       +'<div style="font-size:11px;font-weight:800;letter-spacing:.06em;">'+mon+'</div></div>';
     const logo=c.logo?'<img src="'+c.logo+'" alt="" style="height:30px;max-width:90px;object-fit:contain;flex:none;">':'';
     const chip=(t,bg,fg)=>'<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:'+bg+';color:'+fg+';white-space:nowrap;">'+t+'</span>';
-    const chips=chip(when,soon?'#FDEBE4':'#F1F1EE',soon?'#C2410C':'#5C5C57')
-      +(c.personen?chip(c.personen+' PAX','#E3F3EE','#0F6E56'):'')
+    const _ar=CAT_ARTEN[catArt(c)], _prod=catIsProd(c);
+    const chips=chip(_ar.e+' '+_ar.l,_ar.bg,_ar.c)+chip(when,soon?'#FDEBE4':'#F1F1EE',soon?'#C2410C':'#5C5C57')
+      +(catFuerList(c).length?chip('Wichtig für: '+catFuerList(c).map(escAttr).join(', '),'#FEF2F2','#991B1B'):'')
+      +(c.personen?chip(c.personen+(_prod?' Stk':' PAX'),'#E3F3EE','#0F6E56'):'')
       +(c.unvertraeglichkeiten?chip('🥜 Unverträglichkeiten','#FFF4D6','#7A5B00'):'')
       +(total?chip(left?('☐ '+(total-left)+'/'+total+' eingepackt'):'☑ alles eingepackt',left?'#F1F1EE':'#E3F3EE',left?'#5C5C57':'#0F6E56'):'');
     const where=[c.ankunft?'Ankunft '+escAttr(c.ankunft):'',c.beginn?'Beginn '+escAttr(c.beginn):'',c.ort?escAttr(c.ort):''].filter(Boolean).join(' · ');
@@ -23927,7 +23942,7 @@ async function openCateringPdf(id){
     let y=18; const L=18, W=174;
     const txt=(t,size,bold,col)=>{ doc.setFont('helvetica',bold?'bold':'normal'); doc.setFontSize(size); doc.setTextColor(...(col||[26,26,24])); doc.splitTextToSize(String(t),W).forEach(ln=>{ if(y>280){doc.addPage();y=18;} doc.text(ln,L,y); y+=size*0.5; }); };
     if(_lg){ const lh=16, lw=Math.min(50,lh*_lg.w/_lg.h); try{ let _ld=c.logo; if(!/^data:/.test(_ld)){ const cv=document.createElement('canvas'); cv.width=_lg.w; cv.height=_lg.h; cv.getContext('2d').drawImage(_lg.im,0,0); _ld=cv.toDataURL('image/jpeg',0.9); } doc.addImage(_ld,/^data:image\/png/.test(_ld)?'PNG':'JPEG',L+W-lw,14,lw,lh); }catch(e){} }
-    txt('CATERING Produktionsplan',11,true,[110,110,110]); y+=2;
+    txt((catIsProd(c)?CAT_ARTEN[catArt(c)].l.toUpperCase():'CATERING')+' Produktionsplan'+(catFuerList(c).length?' · wichtig für: '+catFuerList(c).join(', '):''),11,true,[110,110,110]); y+=2;
     txt(c.kunde,22,true); y+=4;
     const facts=[['Veranstaltungsdatum',cateringDateLabel(c.datum)],['Ort',c.ort],['Ankunft Location',c.ankunft],['Beginn Veranstaltung',c.beginn],['Kontakt vor Ort',c.kontakt],['Personen',c.personen?c.personen+' PAX':'']].filter(f=>f[1]);
     facts.forEach(([k,v])=>{ doc.setFont('helvetica','normal'); doc.setFontSize(11); doc.setTextColor(110,110,110); doc.text(k,L,y); doc.setFont('helvetica','bold'); doc.setTextColor(26,26,24); doc.text(String(v),L+50,y); y+=7; });
@@ -23944,7 +23959,7 @@ async function openCateringPdf(id){
 }
 window.openCateringPdf=openCateringPdf;
 function cateringText(c){
-  const L=[`📋 CATERING ${c.kunde}`,`📅 ${cateringDateLabel(c.datum)}`];
+  const L=[`📋 ${catIsProd(c)?CAT_ARTEN[catArt(c)].l.toUpperCase():'CATERING'} ${c.kunde}`,`📅 ${cateringDateLabel(c.datum)}`];
   if(c.ort) L.push(`📍 ${c.ort}`); if(c.ankunft) L.push(`🕐 Ankunft Location ${c.ankunft}`); if(c.beginn) L.push(`🕐 Beginn Veranstaltung ${c.beginn}`);
   if(c.kontakt) L.push(`☎️ Kontakt vor Ort: ${c.kontakt}`); if(c.personen) L.push(`👥 ${c.personen} PAX`);
   if(c.hinweis) L.push('',`⚠️ ${escHtml(c.hinweis)}`);
@@ -23958,7 +23973,7 @@ function showCateringDetail(id){
   const el=_catEl();
   const row=(l,v)=>v?`<div style="display:flex;gap:10px;padding:5px 0;border-bottom:1px solid var(--border);font-size:12.5px;"><div style="width:105px;color:var(--muted);flex-shrink:0;">${l}</div><div style="flex:1;font-weight:500;">${escAttr(String(v))}</div></div>`:'';
   let html=(_catEmbedded()?(window._kitchenTabsHtml||''):'')+`<div onclick="renderCatering()" style="display:flex;align-items:center;gap:6px;color:var(--green);font-size:13px;font-weight:500;margin-bottom:12px;cursor:pointer;">‹ Zurück zur Catering-Liste</div>`;
-  html+=`<div style="font-size:11px;font-weight:700;letter-spacing:.05em;color:var(--muted);">CATERING PRODUKTIONSPLAN</div><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;"><div style="font-size:22px;font-weight:800;">${escAttr(c.kunde)}</div>${c.logo?`<img src="${c.logo}" alt="" style="height:44px;max-width:140px;object-fit:contain;">`:''}</div>`;
+  html+=`<div style="font-size:11px;font-weight:700;letter-spacing:.05em;color:var(--muted);">${CAT_ARTEN[catArt(c)].e} ${CAT_ARTEN[catArt(c)].l.toUpperCase()} PRODUKTIONSPLAN${catFuerList(c).length?' · WICHTIG FÜR: '+catFuerList(c).map(escAttr).join(', ').toUpperCase():''}</div><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;"><div style="font-size:22px;font-weight:800;">${escAttr(c.kunde)}</div>${c.logo?`<img src="${c.logo}" alt="" style="height:44px;max-width:140px;object-fit:contain;">`:''}</div>`;
   html+=`<div class="card" style="padding:6px 14px;margin-bottom:10px;">${row('Veranstaltungsdatum',cateringDateLabel(c.datum))}${row('Ort',c.ort)}${row('Ankunft Location',c.ankunft)}${row('Beginn Veranstaltung',c.beginn)}${row('Kontakt vor Ort',c.kontakt)}${row('Personen',c.personen?c.personen+' PAX':'')}</div>`;
   if(c.unvertraeglichkeiten) html+=`<div style="background:#FFF7ED;border:1.5px solid #F97316;color:#9A3412;border-radius:10px;padding:10px 12px;font-size:12.5px;font-weight:700;margin-bottom:12px;">🥜 Unverträglichkeiten / Sonderwünsche: ${escAttr(c.unvertraeglichkeiten)}</div>`;
   if(c.hinweis) html+=`<div style="background:#FEF2F2;border:1.5px solid #DC2626;color:#991B1B;border-radius:10px;padding:10px 12px;font-size:12.5px;font-weight:800;margin-bottom:12px;">⚠️ ${escAttr(c.hinweis)}</div>`;
@@ -24071,11 +24086,12 @@ function showCateringForm(id,prefill){
   const c=id?_cateringList.find(x=>x.id===id):null;
   const p=c||prefill||null; // p = Werte fürs Formular (bestehend oder aus PDF-Import)
   _cfLogo=(p&&p.logo)||null;
+  _cfArt=catArt(p); _cfFuer=catFuerList(p);
   _cfBilder=(p&&Array.isArray(p.bilder))?p.bilder.slice():[];
   _cfBl=p?catBloecke(p).map(b=>({name:b.name||'',zeit:b.zeit||'',menue:b.menue||'',hinweis:b.hinweis||''})):[{name:'Frühstück',zeit:'',menue:'',hinweis:''},{name:'Mittagessen',zeit:'',menue:'',hinweis:''}];
   const prevPack=(p&&p.packliste)||[]; const stdNames=CAT_PACK_STD.map(x=>x[0]);
   _cfCustom=prevPack.filter(x=>!stdNames.includes(x.t)).map(x=>({t:x.t,q:x.q||0}));
-  const inp=(i,l,v,ph,type)=>'<div><label style="font-size:11.5px;color:var(--muted);display:block;margin:8px 0 3px;">'+l+'</label><input id="cf-'+i+'" type="'+(type||'text')+'" value="'+escAttr(v==null?'':v)+'" placeholder="'+ph+'" style="width:100%;padding:9px;border:1px solid var(--border);border-radius:8px;font-size:13.5px;box-sizing:border-box;font-family:inherit;"></div>';
+  const inp=(i,l,v,ph,type)=>'<div id="cfw-'+i+'"><label id="cfl-'+i+'" style="font-size:11.5px;color:var(--muted);display:block;margin:8px 0 3px;">'+l+'</label><input id="cf-'+i+'" type="'+(type||'text')+'" value="'+escAttr(v==null?'':v)+'" placeholder="'+ph+'" style="width:100%;padding:9px;border:1px solid var(--border);border-radius:8px;font-size:13.5px;box-sizing:border-box;font-family:inherit;"></div>';
   const ta=(i,l,v,ph,rows)=>'<label style="font-size:11.5px;color:var(--muted);display:block;margin:8px 0 3px;">'+l+'</label><textarea id="cf-'+i+'" rows="'+rows+'" placeholder="'+ph+'" style="width:100%;padding:9px;border:1px solid var(--border);border-radius:8px;font-size:13.5px;box-sizing:border-box;font-family:inherit;resize:vertical;">'+escAttr(v||'')+'</textarea>';
   const sec=t=>'<div style="font-size:13.5px;font-weight:800;margin:16px 0 4px;">'+t+'</div>';
   const packRows=CAT_PACK_STD.map((x,i)=>{ const it=prevPack.find(y=>y.t===x[0]);
@@ -24083,7 +24099,9 @@ function showCateringForm(id,prefill){
   const ov=document.createElement('div'); ov.id='catering-modal';
   ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:9999;display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow-y:auto;';
   ov.innerHTML='<div style="background:#fff;border-radius:16px;max-width:760px;width:100%;padding:18px;margin:auto;">'
-    +'<div style="font-size:17px;font-weight:800;margin-bottom:2px;">'+(c?'✏️ Catering bearbeiten':(prefill?'📤 Aus PDF übernommen — bitte prüfen':'➕ CATERING Produktionsplan'))+'</div>'
+    +'<div style="font-size:17px;font-weight:800;margin-bottom:2px;">'+(c?'✏️ Catering bearbeiten':(prefill?'📤 Aus PDF übernommen — bitte prüfen':'➕ Neu anlegen'))+'</div>'
+    +sec('Was ist das?')+'<div id="cf-art" style="display:flex;gap:6px;flex-wrap:wrap;"></div>'
+    +'<div style="font-size:11.5px;font-weight:700;color:var(--sub);margin:10px 0 4px;">Wichtig für (wer muss das sehen?)</div><div id="cf-fuer" style="display:flex;gap:6px;flex-wrap:wrap;"></div>'
     +sec('Eckdaten')
     +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0 10px;">'
     +inp('kunde','Kunde / Veranstaltung *',p&&p.kunde,'z.B. WU Wien Innovation Office')+inp('datum','Veranstaltungsdatum *',p&&p.datum,'','date')+inp('ort','Veranstaltungsort',p&&p.ort,'Adresse oder Ort')
@@ -24091,7 +24109,7 @@ function showCateringForm(id,prefill){
     +inp('beginn','Beginn Veranstaltung',p&&p.beginn,'','time')+'</div>'
     +'<div style="margin-top:10px;"><label style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px;">Logo des Kunden (optional)</label><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><div id="cf-logo-prev"></div><input id="cf-logo-file" type="file" accept="image/*" onchange="cfLogoPick(this)" style="font-size:12.5px;max-width:100%;"><button type="button" id="cf-logo-del" onclick="cfLogoDel()" style="display:none;padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:#fff;color:#B91C1C;font-size:12px;cursor:pointer;">Logo entfernen</button></div></div>'
     +'<div style="margin-top:10px;"><label style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px;">Bilder / Flyer (optional, bis 4)</label><div id="cf-bilder-prev" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;"></div><input id="cf-bilder-file" type="file" accept="image/*" multiple onchange="cfBilderPick(this)" style="font-size:12.5px;max-width:100%;"></div>'
-    +sec('Unverträglichkeiten / Sonderwünsche')+ta('unv','',p&&p.unvertraeglichkeiten,'z.B. 3 laktosefrei, 1 vegan, 1 glutenfrei, 1 Soja',2)
+    +'<div id="cf-unv-wrap">'+sec('Unverträglichkeiten / Sonderwünsche')+ta('unv','',p&&p.unvertraeglichkeiten,'z.B. 3 laktosefrei, 1 vegan, 1 glutenfrei, 1 Soja',2)+'</div>'
     +'<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;"><div>'+sec('Service-Blöcke')+'</div><button type="button" onclick="cfAddBlock()" style="margin-top:12px;padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:#fff;font-size:13px;font-weight:600;cursor:pointer;">+ Block hinzufügen</button></div>'
     +'<div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Frühstück, Mittag, Snack, Abend — beliebig hinzufügen</div><div id="cf-blocks"></div>'
     +sec('Allgemeine Hinweise')+ta('hinweis','',p?(p.hinweis||''):CATERING_DEFAULT_HINWEIS,'z.B. Alles muss gekühlt gelagert werden. Gläser ohne schwarzen Deckel verwenden.',2)
@@ -24104,7 +24122,20 @@ function showCateringForm(id,prefill){
     +(c?'<button onclick="cancelCatering('+c.id+')" style="width:100%;margin-top:8px;padding:9px;border:none;background:none;color:#B91C1C;font-size:12px;cursor:pointer;">Catering absagen / entfernen</button>':'')
     +'</div>';
   document.body.appendChild(ov);
-  cfRenderBl(); cfRenderCustom(); cfLogoShow(); cfBilderShow();
+  cfRenderBl(); cfRenderCustom(); cfLogoShow(); cfBilderShow(); cfArtDraw();
+}
+function cfSetArt(a){ _cfArt=a; if(!_cfFuer.length) _cfFuer=(CAT_FUER_DEF[a]||[]).slice(); cfArtDraw(); }
+function cfToggleFuer(n){ const i=_cfFuer.indexOf(n); if(i>=0) _cfFuer.splice(i,1); else _cfFuer.push(n); cfArtDraw(); }
+function cfArtDraw(){
+  const a=document.getElementById('cf-art'); if(!a) return;
+  a.innerHTML=Object.keys(CAT_ARTEN).map(k=>{ const x=CAT_ARTEN[k], on=_cfArt===k; return '<button type="button" onclick="cfSetArt(\''+k+'\')" style="flex:1;min-width:130px;padding:10px;border:2px solid '+x.c+';border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;'+(on?'background:'+x.c+';color:#fff;':'background:#fff;color:'+x.c+';')+'">'+x.e+' '+x.l+'</button>'; }).join('');
+  const f=document.getElementById('cf-fuer');
+  if(f) f.innerHTML=CAT_FUER.map(n=>{ const on=_cfFuer.includes(n); return '<button type="button" onclick="cfToggleFuer(\''+n.replace(/'/g,'')+'\')" style="padding:7px 12px;border:1.5px solid #991B1B;border-radius:999px;font-size:12.5px;font-weight:700;cursor:pointer;'+(on?'background:#991B1B;color:#fff;':'background:#fff;color:#991B1B;')+'">'+(on?'✓ ':'')+n+'</button>'; }).join('');
+  const prod=_cfArt!=='catering';
+  const L={kunde:prod?'Produkt / Titel *':'Kunde / Veranstaltung *',datum:prod?'Fertig bis *':'Veranstaltungsdatum *',ort:prod?'Wohin / Lieferort':'Veranstaltungsort',personen:prod?'Menge (Stück / Gläser)':'Anzahl Personen (PAX)'};
+  Object.keys(L).forEach(k=>{ const e=document.getElementById('cfl-'+k); if(e) e.textContent=L[k]; });
+  ['kontakt','ankunft','beginn'].forEach(k=>{ const e=document.getElementById('cfw-'+k); if(e) e.style.display=prod?'none':''; });
+  const u=document.getElementById('cf-unv-wrap'); if(u) u.style.display=prod?'none':'';
 }
 async function saveCatering(id,pdf){
   const g=k=>(document.getElementById('cf-'+k)?.value||'').trim();
@@ -24119,7 +24150,7 @@ async function saveCatering(id,pdf){
   _cfCustom.forEach(cc=>{ const it={t:cc.t,done:doneSet.has(cc.t)}; if(cc.q>0) it.q=cc.q; pack.push(it); });
   const menue=[]; bloecke.forEach(b=>{ menue.push('## '+[b.name,b.zeit].filter(Boolean).join(' · ')); String(b.menue||'').split('\n').map(x=>x.trim()).filter(Boolean).forEach(x=>menue.push(x)); }); // Altformat bleibt befüllt
   const body={kunde,datum,ort:g('ort')||null,ankunft:g('ankunft')||null,beginn:g('beginn')||null,kontakt:g('kontakt')||null,personen:g('personen')?parseInt(g('personen'),10):null,hinweis:g('hinweis')||null,
-    unvertraeglichkeiten:g('unv')||null,logo:_cfLogo||null,bilder:_cfBilder.length?_cfBilder:null,bloecke,menue,extras:[],packliste:pack,updated_at:new Date().toISOString()};
+    art:_cfArt,fuer:_cfFuer.join(', ')||null,unvertraeglichkeiten:g('unv')||null,logo:_cfLogo||null,bilder:_cfBilder.length?_cfBilder:null,bloecke,menue,extras:[],packliste:pack,updated_at:new Date().toISOString()};
   const b=document.getElementById('cf-save'); if(b){b.disabled=true;b.textContent='Speichert…';}
   try{
     let newId=id;
