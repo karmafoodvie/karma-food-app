@@ -2109,7 +2109,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.526';
+const APP_VERSION='6.99.527';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -19176,6 +19176,7 @@ async function renderPack(){
   const bestellDateStr=isoLocal(orderEntryDate);
   const isBestellToday=transporterBestellDateOffset===0;
   const bestellDateLabel=bestellViewDate.toLocaleDateString('de-AT',{weekday:'long',day:'2-digit',month:'2-digit'});
+  html+=await catTransporterHtml();
   html+=`<div class="card" style="padding:8px 10px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
     <button onclick="navBestellDate(-1)" style="background:none;border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:12px;cursor:pointer;">← Vorheriger</button>
     <div style="text-align:center;">
@@ -23868,13 +23869,42 @@ Object.assign(window,{flEdit,flSave,flDelete,flMarkAllDone,flSaveAll,flShowMail,
 const CATERING_DEFAULT_HINWEIS='NUR IN PLASTIKBOXEN GELIEFERT!! KEIN EQUIPMENT! KEIN RÜCKTRANSPORT!';
 let _cateringList=[];
 // Art (04.12./17.12.26, Wunsch Tini): Catering ODER Produktion (für Stores / für den Webshop) — Spalten caterings.art + caterings.fuer
-const CAT_ARTEN={catering:{l:'Catering',e:'🍽️',c:'#0F6E56',bg:'#E3F3EE'},produktion_store:{l:'Produktion Stores',e:'🏪',c:'#B45309',bg:'#FEF3C7'},produktion_webshop:{l:'Produktion Webshop',e:'🛒',c:'#6D28D9',bg:'#EDE9FE'}};
+const CAT_ARTEN={catering:{l:'Catering',e:'🍽️',c:'#16A34A',bg:'#F0FDF4'},produktion_store:{l:'Produktion Stores',e:'🏪',c:'#7C3AED',bg:'#F5F3FF'},produktion_webshop:{l:'Produktion Webshop',e:'🛍️',c:'#2563EB',bg:'#EFF6FF'}};
 const CAT_FUER=['Küche','Stores','Webshop (Ines)','Transporter'];
 const CAT_FUER_DEF={catering:[],produktion_store:['Küche','Stores'],produktion_webshop:['Küche','Webshop (Ines)']};
 let _catFilter='alle', _cfArt='catering', _cfFuer=[];
 function catArt(c){ return CAT_ARTEN[c&&c.art]?c.art:'catering'; }
 function catIsProd(c){ return catArt(c)!=='catering'; }
 function catFuerList(c){ return String((c&&c.fuer)||'').split(',').map(x=>x.trim()).filter(Boolean); }
+async function catFertig(id){
+  const c=_cateringList.find(x=>x.id===id); if(!c) return;
+  const web=catArt(c)==='produktion_webshop';
+  if(!await kfConfirm('Produktion „'+c.kunde+'“ ist fertig?\n\nMeldung geht an '+(web?'Ines (Asana-Aufgabe).':'den Transporter zum Verteilen in die Stores.'))) return;
+  try{
+    if(web){
+      const r=await fetch(`${SUPABASE_URL}/functions/v1/asana-produktion-fertig`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({titel:c.kunde,menge:c.personen||null,datum:c.datum,ort:c.ort||''})});
+      if(!r.ok) throw new Error('Asana-Meldung fehlgeschlagen ('+r.status+')');
+    }
+    await api('caterings?id=eq.'+id,{method:'PATCH',body:JSON.stringify({status:'fertig',updated_at:new Date().toISOString()})});
+    showToast(web?'✓ Ines hat eine Asana-Aufgabe bekommen':'✓ Transporter sieht: in die Stores verteilen');
+    await renderCatering();
+  }catch(e){ console.error(e); showToast('Fehler: '+(e?.message||e)+' — nicht als fertig markiert',true); }
+}
+// Transporter: fertige Store-Produktionen bis "verteilt" getippt wird (status 'fertig' -> 'verteilt')
+async function catTransporterHtml(){
+  try{
+    const rows=await api('caterings?status=eq.fertig&art=eq.produktion_store&select=id,kunde,personen,ort,updated_at&order=updated_at.asc');
+    if(!rows||!rows.length) return '';
+    const a=CAT_ARTEN.produktion_store;
+    return '<div style="border:2px solid '+a.c+';background:'+a.bg+';border-radius:12px;padding:10px 12px;margin-bottom:10px;"><div style="font-size:12px;font-weight:800;color:'+a.c+';letter-spacing:.04em;">'+a.e+' PRODUKTION FERTIG — IN DIE STORES VERTEILEN</div>'
+      +rows.map(r=>'<div data-no-translate style="display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #DDD6FE;margin-top:6px;"><div style="flex:1;min-width:0;"><div style="font-size:14px;font-weight:700;">'+escAttr(r.kunde)+'</div><div style="font-size:11.5px;color:var(--muted);">'+(r.personen?r.personen+' Stk · ':'')+(r.ort?escAttr(r.ort):'für die Stores')+'</div></div><button onclick="catVerteilt('+r.id+')" style="padding:9px 12px;border:none;border-radius:9px;background:'+a.c+';color:#fff;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;">✓ Verteilt</button></div>').join('')+'</div>';
+  }catch(e){ return ''; }
+}
+async function catVerteilt(id){
+  try{ await api('caterings?id=eq.'+id,{method:'PATCH',body:JSON.stringify({status:'verteilt',updated_at:new Date().toISOString()})}); showToast('✓ Als verteilt vermerkt'); renderPack(); }
+  catch(e){ showToast('Fehler: '+(e?.message||e),true); }
+}
+Object.assign(window,{catFertig,catTransporterHtml,catVerteilt});
 function catSetFilter(f){ _catFilter=f; renderCatering(); }
 function cateringDateLabel(d){ return new Date(d+'T00:00:00').toLocaleDateString('de-AT',{weekday:'long',day:'numeric',month:'long',year:'numeric'}); }
 function cateringCanEdit(){ return currentStore?.id==='zentrale'||currentStore?.id==='kitchen'; }
@@ -23900,7 +23930,7 @@ async function renderCatering(){
     const soon=days<=1;
     const wd=dt.toLocaleDateString('de-AT',{weekday:'short'}).replace('.','').toUpperCase();
     const mon=dt.toLocaleDateString('de-AT',{month:'short'}).replace('.','').toUpperCase();
-    const tile='<div style="flex:none;width:62px;border-radius:12px;padding:7px 0;text-align:center;background:'+(soon?'#E94E1B':'#D4FF3F')+';color:'+(soon?'#fff':'#1a1a18')+';">'
+    const tile='<div style="flex:none;width:62px;border-radius:12px;padding:7px 0;text-align:center;background:'+CAT_ARTEN[catArt(c)].c+';color:#fff;">'
       +'<div style="font-size:11px;font-weight:800;letter-spacing:.06em;">'+wd+'</div>'
       +'<div style="font-family:Boldonse,sans-serif;font-size:24px;line-height:1.15;">'+dt.getDate()+'</div>'
       +'<div style="font-size:11px;font-weight:800;letter-spacing:.06em;">'+mon+'</div></div>';
@@ -23913,7 +23943,7 @@ async function renderCatering(){
       +(c.unvertraeglichkeiten?chip('🥜 Unverträglichkeiten','#FFF4D6','#7A5B00'):'')
       +(total?chip(left?('☐ '+(total-left)+'/'+total+' eingepackt'):'☑ alles eingepackt',left?'#F1F1EE':'#E3F3EE',left?'#5C5C57':'#0F6E56'):'');
     const where=[c.ankunft?'Ankunft '+escAttr(c.ankunft):'',c.beginn?'Beginn '+escAttr(c.beginn):'',c.ort?escAttr(c.ort):''].filter(Boolean).join(' · ');
-    html+='<div class="card" onclick="showCateringDetail('+c.id+')" style="padding:12px;margin-bottom:8px;cursor:pointer;display:flex;gap:12px;align-items:center;'+(soon?'border-color:#F97316;':'')+'">'
+    html+='<div class="card" onclick="showCateringDetail('+c.id+')" style="padding:12px;margin-bottom:8px;cursor:pointer;display:flex;gap:12px;align-items:center;border:2px solid '+CAT_ARTEN[catArt(c)].c+';border-left-width:8px;background:'+CAT_ARTEN[catArt(c)].bg+';'+(soon?'box-shadow:0 0 0 2px #F9731655;':'')+'">'
       +tile
       +'<div style="flex:1;min-width:0;"><div style="display:flex;align-items:center;gap:10px;justify-content:space-between;"><strong style="font-size:15px;min-width:0;overflow:hidden;text-overflow:ellipsis;">'+escAttr(c.kunde)+'</strong>'+logo+'</div>'
       +(where?'<div style="font-size:12px;color:var(--sub);margin-top:2px;">'+where+'</div>':'')
@@ -23990,6 +24020,7 @@ function showCateringDetail(id){
     <button onclick="openCateringPdf(${c.id})" style="flex:1;padding:11px;border:none;border-radius:10px;background:#0F6E56;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">📄 PDF öffnen</button>
     <button onclick="copyCateringText(${c.id})" style="flex:1;padding:11px;border:1px solid var(--border);border-radius:10px;background:#fff;font-size:13px;font-weight:600;cursor:pointer;">📋 Text kopieren (WhatsApp)</button>
     ${cateringCanEdit()?`<button onclick="showCateringForm(${c.id})" style="flex:1;padding:11px;border:1px solid var(--border);border-radius:10px;background:#fff;font-size:13px;font-weight:600;cursor:pointer;">✏️ Bearbeiten</button>`:''}</div>`;
+  if(catIsProd(c) && cateringCanEdit()){ const _a=CAT_ARTEN[catArt(c)]; html+=`<button onclick="catFertig(${c.id})" style="width:100%;margin-top:10px;padding:14px;border:none;border-radius:12px;background:${_a.c};color:#fff;font-size:14.5px;font-weight:800;cursor:pointer;">✅ Produktion fertig — ${catArt(c)==='produktion_webshop'?'Meldung an Ines (Asana)':'Meldung an Transporter'}</button>`; }
   el.innerHTML=html; translateEl(el); window.scrollTo(0,0);
 }
 async function toggleCateringPack(id,i,checked,inp){
