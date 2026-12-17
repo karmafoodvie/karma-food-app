@@ -114,6 +114,7 @@ async function renderPublicBestellen(){
 const SB_COL={1:['#FFF0B8','#E8B800'],2:['#FFD9C7','#E94E1B'],3:['#D3EFD9','#2E9E5B'],4:['#D4E6FF','#3B82F6'],5:['#EBDCFA','#8B5CF6'],6:['#eee','#999'],0:['#eee','#999']};
 const sbCol=d=>SB_COL[new Date(d+'T12:00:00Z').getUTCDay()];
 const sbDw=()=>!!(_sbInfo&&/stadtgemeinde/i.test(_sbInfo.stelle||''));
+const sbAbt=()=>!!(_sbInfo&&/rathaus/i.test(_sbInfo.stelle||'')); // Rathaus: Abteilung (z. B. Standesamt) statt Durchwahl
 function sbComboBox(d,e,ac){
   if(e.slot!=='combo'||!(_sbCarts[d]&&_sbCarts[d].combo>0)) return '';
   const c=_sbCombo[d]||{txt:'',mixed:false};
@@ -269,7 +270,7 @@ function sbDraw(){
   const keepName=document.getElementById('sb-name')?.value||'', keepNote=document.getElementById('sb-notiz')?.value||'', keepSo=document.getElementById('sb-z-sodexo')?.checked, keepBar=document.getElementById('sb-z-bar')?.checked;
   const summary=`<div style="background:#fff;border:1px solid #e8e3d8;border-radius:14px;padding:10px 12px;margin-top:2px;">
     <div style="display:flex;gap:8px;">
-      <input id="sb-name" value="${escAttr(keepName)}" placeholder="${sbDw()?'Durchwahl (bitte angeben)':'Name / Durchwahl (optional)'}" maxlength="60" style="flex:1;min-width:0;padding:9px 10px;border:1px solid #ddd;border-radius:9px;font-size:14.5px;background:#FAF7F0;">
+      <input id="sb-name" value="${escAttr(keepName)}" placeholder="${sbAbt()?'Abteilung, z. B. Standesamt (bitte angeben)':sbDw()?'Durchwahl (bitte angeben)':'Name / Durchwahl (optional)'}" maxlength="60" style="flex:1;min-width:0;padding:9px 10px;border:1px solid #ddd;border-radius:9px;font-size:14.5px;background:#FAF7F0;">
     </div>
     <div style="display:flex;align-items:center;gap:12px;font-size:13px;margin-top:8px;color:#444;flex-wrap:wrap;"><span style="color:#888;font-size:11.5px;">Bezahlung:</span>
       <label><input type="checkbox" id="sb-z-sodexo" ${keepSo?'checked':''}> Sodexo</label>
@@ -289,6 +290,7 @@ async function sbSubmit(){
   const z=so&&ba?'sodexo+bar':so?'sodexo':ba?'bar':null;
   const jobs=_sbInfo.tage.filter(t=>t.offen&&sbDaySum(t.datum)>0);
   if(!jobs.length) return;
+  if(sbAbt()&&!name){ err.textContent='Bitte die Abteilung angeben, z. B. Standesamt.'; document.getElementById('sb-name').focus(); return; }
   if(sbDw()&&!name){ err.textContent='Bitte deine Durchwahl angeben – wir rufen bei Rückfragen durch.'; document.getElementById('sb-name').focus(); return; }
   const btn=document.getElementById('sb-send'); btn.disabled=true; btn.textContent='Wird gesendet…';
   const ok=[], fail=[];
