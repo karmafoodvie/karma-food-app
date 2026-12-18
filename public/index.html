@@ -2109,7 +2109,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.529';
+const APP_VERSION='6.99.530';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -21339,11 +21339,23 @@ function kdNachprodOpen(){
       return `<div data-no-translate style="display:flex;align-items:center;gap:8px;padding:10px;margin-bottom:8px;border:1.5px solid ${zc?zc.bd:'#C4B5FD'};border-radius:12px;background:${zc?zc.bg:'#F5F3FF'};">
         <div style="flex:1;min-width:0;">${zc?`<div style="display:inline-block;background:${zc.c};color:#fff;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:800;margin-bottom:4px;">${zc.icon} ${zc.label.toUpperCase()}</div>`:''}<div style="font-size:14px;font-weight:700;">${escAttr(a.name)}</div>
         <div style="font-size:11.5px;color:var(--muted);">${r.restmenge!=null?'noch '+formatQty(r.restmenge)+' '+escAttr(a.unit||'')+' · ':''}gemeldet von ${escAttr(npVon(r)||'?')} · ${t}</div></div>
-        <button onclick="kdNachprodErledigt(${r.id})" style="padding:8px 12px;border:none;border-radius:9px;background:${zc?zc.c:'#7C3AED'};color:#fff;font-size:12px;font-weight:700;cursor:pointer;">✓ in Produktion</button></div>`; }).join('')}
+        ${r.article_id===181?`<input id="np-gl-${r.id}" type="number" inputmode="numeric" min="1" placeholder="Gläser" style="width:70px;padding:8px;border:1.5px solid #86EFAC;border-radius:9px;font-size:13px;">`:''}<button onclick="kdNachprodErledigt(${r.id})" style="padding:8px 12px;border:none;border-radius:9px;background:${zc?zc.c:'#7C3AED'};color:#fff;font-size:12px;font-weight:700;cursor:pointer;">✓ in Produktion</button></div>`; }).join('')}
     <button onclick="document.getElementById('np-pop').remove()" style="width:100%;margin-top:4px;padding:10px;border:1px solid var(--border);border-radius:10px;background:#fff;font-size:13px;cursor:pointer;">Schließen</button></div>`;
 }
 async function kdNachprodErledigt(id){
   try{
+    // 18.12.26 (Tini): Chili Crisp Großglas → Küche trägt ein, wie viele Gläser produziert wurden; Etiketten (Sticker, Artikel 187) werden im Küchenlager abgezogen
+    const _r=(window._npRows||[]).find(x=>x.id===id);
+    if(_r && _r.article_id===181){
+      const gl=parseInt(document.getElementById('np-gl-'+id)?.value,10);
+      if(!(gl>0)){ showToast('Bitte eintragen, wie viele Gläser produziert wurden',true); return; }
+      const st=(await api('articles?id=eq.187&select=kuechenlager_bestand').catch(()=>[]))||[];
+      const cur=parseInt(st[0]&&st[0].kuechenlager_bestand,10);
+      if(st[0] && !isNaN(cur)){
+        await api('articles?id=eq.187',{method:'PATCH',body:JSON.stringify({kuechenlager_bestand:String(Math.max(0,cur-gl)),bestand_stabil:false,bestand_stabil_am:null})});
+        showToast('✓ '+gl+' Gläser · Sticker im Lager: '+Math.max(0,cur-gl));
+      }
+    }
     await api(`nachschub_meldungen?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({status:'produziert',bestellt_am:new Date().toISOString()})});
     document.getElementById('np-pop')?.remove();
     await kdNachprodGlobal(); try{ await ladeNachschubOffen(); }catch(e){}
