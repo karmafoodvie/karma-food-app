@@ -2109,7 +2109,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.528';
+const APP_VERSION='6.99.529';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -2309,6 +2309,31 @@ async function setLang(l) {
   const v = document.querySelector('.view.show');
   if (v) translateEl(v);
 }
+
+// Ganzheitliche Übersetzung (18.12.26, Wunsch Tini): Bei Englisch wird jeder neu aufgebaute Inhalt automatisch
+// übersetzt, egal welche Ansicht ihn baut (z.B. die Kassa, die bei jedem Schritt und alle 30 s neu rendert).
+// Vorher übersetzte translateEl nur beim Öffnen/Sprachwechsel; nach jedem Neuaufbau stand wieder Deutsch da.
+// Beobachtet nur neue Knoten (childList), nie Textänderungen, daher keine Schleife. data-no-translate bleibt tabu.
+(function(){
+  const pending=new Set(); let timer=null;
+  function flush(){
+    timer=null;
+    const els=[...pending]; pending.clear();
+    els.forEach(e=>{ if(!e.isConnected) return; if(els.some(o=>o!==e&&o.contains(e))) return; try{ translateEl(e); }catch(_){} });
+  }
+  try{
+    new MutationObserver(muts=>{
+      if(lang==='de') return;
+      for(const m of muts){
+        m.addedNodes.forEach(n=>{
+          const el=n.nodeType===1?n:(n.nodeType===3?n.parentElement:null);
+          if(el && !el.closest('#toast,#kf-fc-hint,[data-no-translate],script,style')) pending.add(el);
+        });
+      }
+      if(pending.size && !timer) timer=setTimeout(flush,150);
+    }).observe(document.body,{childList:true,subtree:true});
+  }catch(e){ console.error('Auto-Übersetzung:',e); }
+})();
 
 // ---- API ----
 async function _apiCore(path, opts={}) {
@@ -9779,6 +9804,11 @@ function renderClBody(){
   if(activeCl==='abschluss'){
     html+=`<div onclick="goToGuideEntry('Kassaabschluss')" style="display:flex;align-items:center;gap:6px;background:#F0F9FF;border:0.5px solid #BAE6FD;border-radius:8px;padding:8px 12px;margin-bottom:8px;cursor:pointer;font-size:11.5px;color:#0369A1;">
       <span>❓</span><span>Brauchst du Hilfe? Z.B. beim Kassaabschluss → Guide öffnen</span>
+    </div>`;
+  }
+  if(activeCl==='abschluss'){
+    html+=`<div style="display:flex;align-items:center;gap:8px;background:#FFF7ED;border:1px solid #FDBA74;border-radius:8px;padding:9px 12px;margin-bottom:8px;font-size:12.5px;font-weight:600;color:#9A3412;">
+      <span style="font-size:18px;">🗑️</span><span>Alle Müllkübel leeren, auch in den Nebenräumen.</span>
     </div>`;
   }
   html+=`<div class="card">`;
@@ -24831,7 +24861,7 @@ window.renderTeamRating=renderTeamRating;
 // Neue Tabellen: kassa_checks, kassa_zahlen, stadtgemeinde_versandt, sweets_nachfrage.
 // ═══════════════════════════════════════════════════════════════════════════════════════
 const KA_START=[['🖊️','Außenbord (Tafel) mit dem Tagesmenü beschriften'],['☕','Kaffeemaschine einschalten'],['🧼','Hände waschen, Schürze an'],['💶','Kassa aufsperren, Wechselgeld prüfen'],['♨️','Bain Maries (Wärmebehälter) einschalten'],['🍋','Limetten schneiden und Beilagen schön anrichten'],['🍰','Kuchen in Vitrine stellen und auffüllen'],['🥤','Kühlschrank ordnen – Pona, Lassi und Chai auffüllen']];
-const KA_ENDE=[['🧾','Kassaschluss machen (Tagesabschluss drucken)'],['☕','Kaffeemaschine reinigen und ausschalten'],['🧽','Theke reinigen'],['🧹','Boden kehren und wischen'],['🗑️','Müll rausbringen'],['🍽️','Geschirrspüler gut reinigen und auswischen, auch die Ränder']];
+const KA_ENDE=[['🧾','Kassaschluss machen (Tagesabschluss drucken)'],['☕','Kaffeemaschine reinigen und ausschalten'],['🧽','Theke reinigen'],['🧹','Boden kehren und wischen'],['🗑️','Alle Müllkübel leeren und Müll rausbringen'],['🍽️','Geschirrspüler gut reinigen und auswischen, auch die Ränder']];
 const KA_STEPS=['Start','Schicht','Zahlen','Sweets','Abschluss'];
 const KA={step:0,d:null,timer:null,known:null};
 function kaEsc(t){ return escAttr(String(t==null?'':t)); }
