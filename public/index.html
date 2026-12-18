@@ -2109,7 +2109,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.531';
+const APP_VERSION='6.99.532';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -13260,6 +13260,7 @@ async function renderOrgForecast(){
       <button onclick="orgForecastWeekOffset++;renderOrgForecast()" style="flex:1;padding:9px 6px;border:1px solid var(--border);border-radius:9px;background:#fff;font-size:12.5px;cursor:pointer;">Nächste →</button>
     </div>
   </div>`;
+  weekSwitcher+=`<button onclick="kfLernberichtOpen()" style="width:100%;margin:0 0 12px;padding:11px;border:1px solid #2B3A67;border-radius:10px;background:#fff;color:#2B3A67;font-size:13px;font-weight:700;cursor:pointer;">📈 Wochen-Lernbericht (jeden Freitag)</button>`;
   weekSwitcher+=`<div style="font-size:10.5px;color:var(--muted);text-align:center;margin:0 0 10px;line-height:1.5;">
     Links: <b>als es dieses Gericht zuletzt gab</b> (Menge + wie's ausging)<br>
     Rechts: deine Menge für diesen Tag
@@ -13944,6 +13945,31 @@ function kfFcHint(ev,storeId,dish,dateStr){
   lines.push('<span style="opacity:.7;">Nur ein Hinweis aus '+st.n+' Terminen, kein Beweis.</span>');
   return lines.join('<br>');
 }
+// Wochen-Lernbericht (Freitag automatisch erstellt, Tabelle forecast_lernberichte)
+async function kfLernberichtOpen(idx){
+  var old=document.getElementById('kf-lb-ov'); if(old) old.remove();
+  var ov=document.createElement('div'); ov.id='kf-lb-ov'; ov.setAttribute('data-no-translate','1');
+  ov.style.cssText='position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;';
+  ov.innerHTML='<div style="background:#fff;width:100%;max-width:720px;max-height:88vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px;">Lade …</div>';
+  ov.onclick=function(e){ if(e.target===ov) ov.remove(); };
+  document.body.appendChild(ov);
+  var rows=[];
+  try{ rows=await api('forecast_lernberichte?select=woche_von,woche_bis,text&order=woche_von.desc&limit=12')||[]; }catch(e){ rows=[]; }
+  var box=ov.firstChild;
+  if(!rows.length){ box.innerHTML='<div style="padding:12px;">Noch kein Bericht. Der erste kommt am Freitag um 16:30.</div><button onclick="document.getElementById(\'kf-lb-ov\').remove()" style="padding:10px 16px;border:none;border-radius:9px;background:#2B3A67;color:#fff;cursor:pointer;">Schließen</button>'; return; }
+  window._kfLbRows=rows;
+  var i=idx||0, r=rows[i];
+  var esc=function(t){ return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); };
+  var body=String(r.text||'').split('\n').map(function(l){
+    if(/^#+\s/.test(l)) return '<div style="font-weight:800;margin:14px 0 4px;color:#2B3A67;">'+esc(l.replace(/^#+\s*/,''))+'</div>';
+    if(!l.trim()) return '<div style="height:4px;"></div>';
+    return '<div style="font-size:13px;line-height:1.5;">'+esc(l)+'</div>';
+  }).join('');
+  var opts=rows.map(function(x,k){ return '<option value="'+k+'"'+(k===i?' selected':'')+'>'+esc(x.woche_von)+' – '+esc(x.woche_bis)+'</option>'; }).join('');
+  box.innerHTML='<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;"><div style="flex:1;font-weight:800;font-size:15px;">📈 Wochen-Lernbericht</div><select onchange="kfLernberichtOpen(+this.value)" style="padding:6px;border-radius:8px;border:1px solid var(--border);">'+opts+'</select><button onclick="document.getElementById(\'kf-lb-ov\').remove()" style="padding:6px 12px;border:none;border-radius:8px;background:#2B3A67;color:#fff;cursor:pointer;">✕</button></div>'+body;
+}
+window.kfLernberichtOpen=kfLernberichtOpen;
+
 function kfFcHintShow(html){
   let el=document.getElementById('kf-fc-hint');
   if(!el){ el=document.createElement('div'); el.id='kf-fc-hint'; el.setAttribute('data-no-translate','1'); el.setAttribute('role','status');
