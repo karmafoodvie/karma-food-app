@@ -2109,7 +2109,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.530';
+const APP_VERSION='6.99.531';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -12695,9 +12695,9 @@ function catGerichteHtml(c,vortag){
 function catKuecheKarteHtml(c,shownDay){
   const heute=c.datum===shownDay;
   const dl=new Date(c.datum+'T12:00:00Z').toLocaleDateString('de-AT',{weekday:'long',day:'2-digit',month:'2-digit',timeZone:'UTC'});
-  const zeit=c.ankunft?('Ankunft '+String(c.ankunft).slice(0,5)):(c.beginn?('Beginn '+String(c.beginn).slice(0,5)):'');
+  const zeit=catIsProd(c)?'':c.ankunft?('Ankunft '+String(c.ankunft).slice(0,5)):(c.beginn?('Beginn '+String(c.beginn).slice(0,5)):'');
   const info=[c.personen?c.personen+(catIsProd(c)?' Stück':' Personen'):'',zeit,c.ort||''].filter(Boolean).map(escAttr).join(' · ');
-  const gerichte=catGerichteHtml(c,!heute)||'<div style="font-size:12px;margin-top:6px;opacity:.8;">Noch kein Menü eingetragen — bitte im Catering nachsehen.</div>';
+  const gerichte=catIsProd(c)?(c.hinweis?'<div data-no-translate style="font-size:13px;font-weight:600;margin-top:4px;white-space:pre-wrap;">'+escAttr(c.hinweis)+'</div>':''):(catGerichteHtml(c,!heute)||'<div style="font-size:12px;margin-top:6px;opacity:.8;">Noch kein Menü eingetragen — bitte im Catering nachsehen.</div>');
   const bg=heute?'background:#D4FF3F;border:1.5px solid #1a1a18;':'background:#FFF7ED;border:1.5px solid #FDBA74;';
   const _pn=catIsProd(c)?CAT_ARTEN[catArt(c)].l.toUpperCase():'CATERING', _pe=catIsProd(c)?CAT_ARTEN[catArt(c)].e:'🍽️';
   const kopf=heute?(_pe+' '+_pn+' HEUTE · '+escAttr(dl)):(_pe+' '+_pn+' AM '+escAttr(dl.toUpperCase()));
@@ -12707,7 +12707,7 @@ function catKuecheKarteHtml(c,shownDay){
     +'<div style="font-size:11px;font-weight:800;letter-spacing:.04em;'+(heute?'':'color:#9A3412;')+'">'+kopf+'</div>'
     +'<div style="font-size:14px;font-weight:800;margin-top:2px;" data-no-translate>'+escAttr(c.kunde||'')+'</div>'
     +'<div style="font-size:11.5px;opacity:.8;" data-no-translate>'+info+'</div>'
-    +'<div style="font-size:11px;font-weight:800;margin-top:8px;">'+(heute?'ZU KOCHEN / BEREITSTELLEN:':'MENÜ FÜR DAS CATERING:')+'</div>'+gerichte+hinweis+'</div>'+pdfBtn+'</div>';
+    +(catIsProd(c)&&!c.hinweis?'':'<div style="font-size:11px;font-weight:800;margin-top:8px;">'+(catIsProd(c)?'DETAILS:':(heute?'ZU KOCHEN / BEREITSTELLEN:':'MENÜ FÜR DAS CATERING:'))+'</div>')+gerichte+hinweis+'</div>'+pdfBtn+'</div>';
 }
 async function catOpenFromDay(id){
   try{ goTo('kitchen'); switchKitchenTab('catering'); }catch(e){}
@@ -24211,12 +24211,12 @@ function showCateringForm(id,prefill){
     +'<div style="margin-top:10px;"><label style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px;">Logo des Kunden (optional)</label><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><div id="cf-logo-prev"></div><input id="cf-logo-file" type="file" accept="image/*" onchange="cfLogoPick(this)" style="font-size:12.5px;max-width:100%;"><button type="button" id="cf-logo-del" onclick="cfLogoDel()" style="display:none;padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:#fff;color:#B91C1C;font-size:12px;cursor:pointer;">Logo entfernen</button></div></div>'
     +'<div style="margin-top:10px;"><label style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px;">Bilder / Flyer (optional, bis 4)</label><div id="cf-bilder-prev" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;"></div><input id="cf-bilder-file" type="file" accept="image/*" multiple onchange="cfBilderPick(this)" style="font-size:12.5px;max-width:100%;"></div>'
     +'<div id="cf-unv-wrap">'+sec('Unverträglichkeiten / Sonderwünsche')+ta('unv','',p&&p.unvertraeglichkeiten,'z.B. 3 laktosefrei, 1 vegan, 1 glutenfrei, 1 Soja',2)+'</div>'
-    +'<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;"><div>'+sec('Service-Blöcke')+'</div><button type="button" onclick="cfAddBlock()" style="margin-top:12px;padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:#fff;font-size:13px;font-weight:600;cursor:pointer;">+ Block hinzufügen</button></div>'
-    +'<div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Frühstück, Mittag, Snack, Abend — beliebig hinzufügen</div><div id="cf-blocks"></div>'
-    +sec('Allgemeine Hinweise')+ta('hinweis','',p?(p.hinweis||''):CATERING_DEFAULT_HINWEIS,'z.B. Alles muss gekühlt gelagert werden. Gläser ohne schwarzen Deckel verwenden.',2)
-    +sec('Packliste')+'<div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Wähle aus, was benötigt wird</div>'+packRows
+    +'<div id="cf-bl-wrap"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;"><div>'+sec('Service-Blöcke')+'</div><button type="button" onclick="cfAddBlock()" style="margin-top:12px;padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:#fff;font-size:13px;font-weight:600;cursor:pointer;">+ Block hinzufügen</button></div>'
+    +'<div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Frühstück, Mittag, Snack, Abend — beliebig hinzufügen</div><div id="cf-blocks"></div>'+'</div>'
+    +'<div id="cf-hw-t" style="font-size:13.5px;font-weight:800;margin:16px 0 4px;">Allgemeine Hinweise</div>'+ta('hinweis','',p?(p.hinweis||''):CATERING_DEFAULT_HINWEIS,'z.B. Alles muss gekühlt gelagert werden. Gläser ohne schwarzen Deckel verwenden.',2)
+    +'<div id="cf-pk-wrap">'+sec('Packliste')+'<div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Wähle aus, was benötigt wird</div>'+packRows
     +'<div style="font-size:12px;font-weight:700;color:var(--sub);margin:12px 0 6px;">Weitere Gegenstände hinzufügen</div><div id="cf-custom"></div>'
-    +'<div style="display:flex;gap:8px;align-items:center;"><input id="cf-cust-t" placeholder="z.B. Schneidebretter, Kochtöpfe..." style="flex:1;min-width:0;padding:9px;border:1px solid var(--border);border-radius:8px;font-size:13.5px;"><input id="cf-cust-q" type="number" min="0" placeholder="Menge" style="width:80px;padding:9px;border:1px solid var(--border);border-radius:8px;font-size:13.5px;"><button type="button" onclick="cfAddCustom()" style="padding:9px 12px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:13px;font-weight:600;cursor:pointer;">Hinzufügen</button></div>'
+    +'<div style="display:flex;gap:8px;align-items:center;"><input id="cf-cust-t" placeholder="z.B. Schneidebretter, Kochtöpfe..." style="flex:1;min-width:0;padding:9px;border:1px solid var(--border);border-radius:8px;font-size:13.5px;"><input id="cf-cust-q" type="number" min="0" placeholder="Menge" style="width:80px;padding:9px;border:1px solid var(--border);border-radius:8px;font-size:13.5px;"><button type="button" onclick="cfAddCustom()" style="padding:9px 12px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:13px;font-weight:600;cursor:pointer;">Hinzufügen</button></div>'+'</div>'
     +'<div style="display:flex;gap:8px;margin-top:18px;"><button onclick="closeCateringForm()" style="flex:1;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-1,#F5F5F2);font-size:13px;cursor:pointer;">Abbrechen</button>'
     +'<button id="cf-save" onclick="saveCatering('+(id||'null')+')" style="flex:2;padding:12px;border:none;border-radius:10px;background:#0F6E56;color:#fff;font-size:13.5px;font-weight:700;cursor:pointer;">Speichern ✓</button>'
     +'<button id="cf-pdf" onclick="saveCatering('+(id||'null')+',true)" style="flex:1.4;padding:12px;border:none;border-radius:10px;background:#1a1a18;color:#fff;font-size:13.5px;font-weight:700;cursor:pointer;">PDF erstellen</button></div>'
@@ -24237,6 +24237,11 @@ function cfArtDraw(){
   Object.keys(L).forEach(k=>{ const e=document.getElementById('cfl-'+k); if(e) e.textContent=L[k]; });
   ['kontakt','ankunft','beginn'].forEach(k=>{ const e=document.getElementById('cfw-'+k); if(e) e.style.display=prod?'none':''; });
   const u=document.getElementById('cf-unv-wrap'); if(u) u.style.display=prod?'none':'';
+  // 18.12.26 (Tini): Produktion (Stores/Webshop) braucht keine Service-Blöcke (Mittag etc.) und keine Packliste — nur Titel, Menge, Datum + Freitext
+  ['cf-bl-wrap','cf-pk-wrap'].forEach(function(i){ const e=document.getElementById(i); if(e) e.style.display=prod?'none':''; });
+  const ht=document.getElementById('cf-hw-t'); if(ht) ht.textContent=prod?'Details (Freitext)':'Allgemeine Hinweise';
+  const hw=document.getElementById('cf-hinweis');
+  if(hw){ hw.placeholder=prod?'z.B. Rezept, Zutaten, Verpackung, Etiketten …':'z.B. Alles muss gekühlt gelagert werden. Gläser ohne schwarzen Deckel verwenden.'; if(prod&&hw.value.trim()===CATERING_DEFAULT_HINWEIS) hw.value=''; }
 }
 async function saveCatering(id,pdf){
   const g=k=>(document.getElementById('cf-'+k)?.value||'').trim();
@@ -24244,7 +24249,7 @@ async function saveCatering(id,pdf){
   if(!kunde||!datum){ showToast('Kunde und Datum fehlen',true); return; }
   const old=id?_cateringList.find(x=>x.id===id):null;
   cfSyncBl();
-  const bloecke=_cfBl.filter(b=>b.menue.trim()||b.zeit); // Block nur mit Namen (leer) wird nicht gespeichert
+  const bloecke=_cfArt!=='catering'?[]:_cfBl.filter(b=>b.menue.trim()||b.zeit); // Block nur mit Namen (leer) wird nicht gespeichert
   const doneSet=new Set((old?.packliste||[]).filter(x=>x.done).map(x=>x.t));
   const pack=[];
   CAT_PACK_STD.forEach((x,i)=>{ if(document.getElementById('cf-pk-'+i)?.checked){ const q=x[1]?parseInt(document.getElementById('cf-pq-'+i)?.value,10):NaN; const it={t:x[0],done:doneSet.has(x[0])}; if(q>0) it.q=q; pack.push(it); } });
