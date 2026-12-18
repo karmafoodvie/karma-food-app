@@ -2110,7 +2110,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.540';
+const APP_VERSION='6.99.541';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -26491,10 +26491,16 @@ Object.assign(window,{kfRailApply});
    +'@media (min-width:1100px){.kr-kp{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.kr-ch{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}';
   document.head.appendChild(st); })();
 // ==== Organisation: Report-Seite (Mengen · Crew-Bewertung · Gäste-Bewertung; Woche / Monat) ====
-const ORGR={tab:'gerichte',sub:'crew',per:'woche'};
+const ORGR={tab:'gerichte',sub:'crew',per:'woche',von:null,bis:null,store:'alle'};
 function kfRepRange(per){
   const heute=new Date();
   const iso=d=>isoLocal(d);
+  if(per==='custom' && ORGR.von && ORGR.bis){ // frei gewählter Zeitraum (18.12.26, Wunsch Tini); Vorperiode = gleich lang direkt davor
+    let a=new Date(ORGR.von+'T12:00:00'), b=new Date(ORGR.bis+'T12:00:00'); if(b<a){ const t=a; a=b; b=t; }
+    const tage=Math.round((b-a)/86400000)+1; const pb=new Date(a); pb.setDate(pb.getDate()-1); const pa=new Date(pb); pa.setDate(pa.getDate()-(tage-1));
+    let n=0; for(let d=new Date(a); d<=b; d.setDate(d.getDate()+1)){ const w=d.getDay(); if(w>=1&&w<=5) n++; }
+    const f=d=>d.toLocaleDateString('de-AT',{day:'2-digit',month:'2-digit',year:'numeric'});
+    return {von:iso(a),bis:iso(b),prevVon:iso(pa),prevBis:iso(pb),label:f(a)+' – '+f(b),werktage:n}; }
   if(per==='woche'){ const wd=getWeekdayDates(-1); const pv=getWeekdayDates(-2);
     return {von:wd[1],bis:wd[5],prevVon:pv[1],prevBis:pv[5],label:'KW '+getIsoWeekNumber(wd[1])+' · letzte Woche',werktage:5}; }
   const monatsName=d=>d.toLocaleDateString('de-AT',{month:'long',year:'numeric'});
@@ -26536,7 +26542,7 @@ async function kfRepGerichte(R){
     apiAllPages(`disposal?disposal_date=gte.${von}&disposal_date=lte.${R.bis}&select=store_id,disposal_date,dish_name,leftover_qty,sold_out_time&order=disposal_date.asc,id.asc`),
     apiAllPages(`forecast_qty?forecast_date=gte.${von}&forecast_date=lte.${R.bis}&select=store_id,forecast_date,dish_name,qty,groesse`).catch(()=>[])
   ]);
-  const ST=['3400','lb','1020','boerse'];
+  const ST=(ORGR.store&&ORGR.store!=='alle')?[ORGR.store]:['3400','lb','1020','boerse'];
   const nm=x=>String(x||'').replace(/\s+/g,' ').trim().toLowerCase();
   // Gesandte Menge in Portionen: Behälter (qty, auch 1,5) x 20; Lasagne nach Blechgröße. Bällchen-/Behälter-Zeilen (Meatballs) werden übersprungen.
   const plan={};
@@ -26621,7 +26627,7 @@ async function kfRepGerichte(R){
     +'</div></details>';
 
   return matrix+kpis+empfHtml+details
-    +'<div style="font-size:12px;color:#666;margin-top:6px;">Basis: Entsorgung und Forecast-Mengen der 4 Filialen (gesandt = Behälter x 20, Lasagne nach Blechgröße). Einträge ohne Forecast-Menge (z. B. Meatballs in Bällchen) fehlen beim Rest-%.</div>';
+    +'<div style="font-size:12px;color:#666;margin-top:6px;">Basis: Entsorgung und Forecast-Mengen '+(ST.length>1?'der 4 Filialen':'dieser Filiale')+' (gesandt = Behälter x 20, Lasagne nach Blechgröße). Einträge ohne Forecast-Menge (z. B. Meatballs in Bällchen) fehlen beim Rest-%.</div>';
 }
 
 // ---- Tab Mengen (Ausverkauft-Regel + Rest)
@@ -26754,22 +26760,37 @@ async function kfRepGaeste(R){
 async function renderOrgReport(){
   const el=document.getElementById('v-orgReport'); if(!el) return;
   const tabs=tabBarHtml([{key:'gerichte',label:'🍽️ Gerichte'},{key:'mengen',label:'📦 Mengen'},{key:'feedback',label:'💬 Feedback'}],ORGR.tab,'orgReportTab','#0F6E56');
-  const per=[['woche','Letzte Woche'],['monat','Dieser Monat'],['vormonat','Letzter Monat'],['jahr','Jahr '+new Date().getFullYear()]].map(([k,t])=>'<button type="button" onclick="orgReportPer(\''+k+'\')" style="flex:1;min-height:44px;border-radius:10px;border:'+(ORGR.per===k?'2px solid #0F6E56':'1.5px solid var(--border)')+';background:'+(ORGR.per===k?'#E1F5EE':'#fff')+';color:#1a1a18;font-weight:'+(ORGR.per===k?'700':'500')+';font-size:13px;font-family:inherit;cursor:pointer;">'+t+'</button>').join('');
+  const per=[['woche','Letzte Woche'],['monat','Dieser Monat'],['vormonat','Letzter Monat'],['jahr','Jahr '+new Date().getFullYear()],['custom','📅 Zeitraum']].map(([k,t])=>'<button type="button" onclick="orgReportPer(\''+k+'\')" style="flex:1 1 30%;min-height:44px;border-radius:10px;border:'+(ORGR.per===k?'2px solid #0F6E56':'1.5px solid var(--border)')+';background:'+(ORGR.per===k?'#E1F5EE':'#fff')+';color:#1a1a18;font-weight:'+(ORGR.per===k?'700':'500')+';font-size:13px;font-family:inherit;cursor:pointer;">'+t+'</button>').join('');
   const R=kfRepRange(ORGR.per);
-  el.innerHTML=backToHomeHtml()+pageHeaderHtml('📊','Report',R.label,'#0F6E56')+tabs+'<div style="display:flex;gap:6px;margin:-4px 0 10px;">'+per+'</div><div id="orgr-body"><div style="padding:30px;text-align:center;color:var(--muted);">Wird geladen…</div></div>';
+  el.innerHTML=backToHomeHtml()+pageHeaderHtml('📊','Report',R.label,'#0F6E56')+tabs+'<div style="display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 10px;">'+per+'</div>'+orgReportZeitraumHtml()+'<div id="orgr-body"><div style="padding:30px;text-align:center;color:var(--muted);">Wird geladen…</div></div>';
   const tab=ORGR.tab;
   let html='';
   const sub=ORGR.sub; try{ html= tab==='feedback'?(sub==='gaeste'?await kfRepGaeste(R):await kfRepCrew(R)): (tab==='mengen'?await kfRepMengen(R):await kfRepGerichte(R)); }catch(e){ console.error('Report',e); html='<div class="kr-c">Der Report konnte nicht erstellt werden.</div>'; }
   const body=document.getElementById('orgr-body');
   if(body && ORGR.tab===tab){
     const subBar=tab==='feedback'?tabBarHtml([{key:'crew',label:'👩‍🍳 Crew'},{key:'gaeste',label:'😋 Gäste'}],ORGR.sub,'orgReportSub','#0F6E56'):'';
-    body.innerHTML=subBar+html;
+    const ST_OPT=[['alle','Alle'],['3400','Stadtplatz'],['lb','Laurenzerberg'],['1020','Ausstellungsstr.'],['boerse','Börse']];
+    const stBar=tab==='gerichte'?'<div style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;">'+ST_OPT.map(([k,t])=>'<button type="button" onclick="orgReportStore(\''+k+'\')" style="min-height:36px;padding:0 12px;border-radius:18px;border:'+(ORGR.store===k?'2px solid #0F6E56':'1.5px solid var(--border)')+';background:'+(ORGR.store===k?'#E1F5EE':'#fff')+';font-weight:'+(ORGR.store===k?'700':'500')+';font-size:12.5px;font-family:inherit;cursor:pointer;" data-no-translate>'+t+'</button>').join('')+'</div>':'';
+    body.innerHTML=subBar+stBar+html;
   }
 }
 function orgReportTab(t){ ORGR.tab=t; renderOrgReport(); }
 function orgReportSub(t){ ORGR.sub=t; renderOrgReport(); }
-function orgReportPer(p){ ORGR.per=p; renderOrgReport(); }
-Object.assign(window,{renderOrgReport,orgReportTab,orgReportSub,orgReportPer});
+function orgReportPer(p){
+  if(p==='custom' && !(ORGR.von&&ORGR.bis)){ const b=new Date(); const a=new Date(); a.setDate(a.getDate()-27); ORGR.von=isoLocal(a); ORGR.bis=isoLocal(b); }
+  ORGR.per=p; renderOrgReport(); }
+function orgReportStore(k){ ORGR.store=k; renderOrgReport(); }
+function orgReportZeitraumHtml(){
+  if(ORGR.per!=='custom') return '';
+  const inp=(id,v)=>'<input type="date" id="'+id+'" value="'+(v||'')+'" style="flex:1;min-width:0;min-height:44px;padding:0 8px;border:1.5px solid var(--border);border-radius:10px;font-size:14px;font-family:inherit;">';
+  return '<div style="display:flex;gap:6px;align-items:center;margin:0 0 10px;">'+inp('orgr-von',ORGR.von)+'<span>–</span>'+inp('orgr-bis',ORGR.bis)
+    +'<button type="button" onclick="orgReportZeitraum()" style="min-height:44px;padding:0 14px;border:none;border-radius:10px;background:#0F6E56;color:#fff;font-weight:700;font-size:13px;font-family:inherit;cursor:pointer;">Anzeigen</button></div>';
+}
+function orgReportZeitraum(){
+  const v=document.getElementById('orgr-von')?.value, b=document.getElementById('orgr-bis')?.value;
+  if(!v||!b){ showToast('Bitte Von und Bis wählen',true); return; }
+  ORGR.von=v; ORGR.bis=b; renderOrgReport(); }
+Object.assign(window,{renderOrgReport,orgReportTab,orgReportSub,orgReportPer,orgReportStore,orgReportZeitraum});
 
 
 // Öffentliche Kundenfeedback-Route (?feedback=1): initLogin() bewusst NICHT aufrufen — sonst
