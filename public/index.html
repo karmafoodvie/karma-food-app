@@ -2109,7 +2109,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.527';
+const APP_VERSION='6.99.528';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -13806,15 +13806,10 @@ async function updateForecastQtyOrg(inputEl, silent, auto){
   const suggested=inputEl.dataset.sugg!==undefined&&inputEl.dataset.sugg!==''?parseFloat(inputEl.dataset.sugg):null;
   const isConfirm=suggested!=null && qty!=null && Math.abs(qty-suggested)<0.01;
   const status=qty==null?null:((isConfirm&&!auto)?'bestaetigt':'angepasst');
-  // Bei deutlicher Abweichung vom Vorschlag (>25%) nach dem Grund fragen — optional, ein Klick.
-  // Genau diese Gründe sind später die wertvollsten Daten für den Lernprozess.
-  let reason=auto?'Reis folgt Hauptgerichten (automatisch)':null;
-  // silent=true: Zwischenspeichern während des Tippens (Debounce) — dort NICHT nach dem Grund fragen,
-  // sonst poppt die Abfrage mitten im Eintippen auf (z.B. bei "0" auf dem Weg zu "0,75"). Gefragt wird
-  // erst beim Verlassen des Feldes (change-Ereignis).
-  if(!silent && status==='angepasst' && suggested!=null && suggested>0 && Math.abs(qty-suggested)/suggested>0.25){
-    reason=await askForecastChangeReason(dish, suggested, qty);
-  }
+  // 18.12.26 (Wunsch Tini): Die Abfrage "Warum die Abweichung?" ist entfallen (wurde nie genutzt). Statt zu fragen,
+  // lernt die App aus den Daten und zeigt nach dem Anpassen einen kurzen Hinweis (kfFcHintAfterSave).
+  // Gespeichert werden weiterhin Vorschlag (suggested_qty) und Status, damit sich Anpassungen später auswerten lassen.
+  const reason=auto?'Reis folgt Hauptgerichten (automatisch)':null;
   try{
     await api(`forecast_qty?store_id=eq.${storeId}&dish_name=eq.${encodeURIComponent(dish)}&forecast_date=eq.${dateStr}`,{method:'DELETE'}).catch(()=>{});
     if(qty!=null){
@@ -13834,6 +13829,7 @@ async function updateForecastQtyOrg(inputEl, silent, auto){
     inputEl.style.color=isConfirm?'#15803D':'#B45309';
     if(!auto) showToast(isConfirm?'✓ Vorschlag bestätigt':'✓ Menge angepasst');
     if(!auto && !silent) kfReisFolgt(inputEl);
+    if(!auto && !silent && qty!=null && !isConfirm) kfFcHintAfterSave(inputEl);
   }catch(e){console.error(e);showToast('Fehler beim Speichern: '+(e?.message||String(e)).slice(0,120),true);}
 }
 window.updateForecastQtyOrg=updateForecastQtyOrg;
@@ -13872,39 +13868,70 @@ function kfReisFolgt(srcEl){
 }
 window.kfReisFolgt=kfReisFolgt;
 
-// Änderungsgrund abfragen — bewusst als schnelle Auswahlliste (ein Klick), nicht als Freitextfeld.
-const FORECAST_CHANGE_REASONS=[
-  'Erwarte mehr Nachfrage','Erwarte weniger Nachfrage','Veranstaltung in der Nähe',
-  'Besondere Situation im Store','Vorbestellung','Erfahrungswert des Teams',
-  'Wetter','Ferien / Feiertag','Letzte Woche zu viel übrig','Letzte Woche ausverkauft',
-  'Gericht beliebt / unbeliebt','Personal / Schicht','Sonstiger Grund'
-];
-function askForecastChangeReason(dish, suggested, actual){
-  return new Promise(resolve=>{
-    const diff=actual-suggested;
-    const pct=Math.round(diff/suggested*100);
-    const ov=document.createElement('div');
-    ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:9999;display:flex;align-items:flex-end;justify-content:center;';
-    ov.innerHTML=`<div style="background:#fff;border-radius:16px 16px 0 0;width:100%;max-width:520px;padding:18px 16px 22px;max-height:80vh;overflow-y:auto;">
-      <div style="font-size:14px;font-weight:700;margin-bottom:2px;">Warum die Abweichung?</div>
-      <div style="font-size:11.5px;color:var(--muted);margin-bottom:12px;" data-no-translate>${dish} · Vorschlag ${formatQty(suggested)} → ${formatQty(actual)} Bhlt (${pct>0?'+':''}${pct}%)</div>
-      <div id="fcr-list" style="display:flex;flex-direction:column;gap:6px;"></div>
-      <button id="fcr-skip" style="width:100%;margin-top:10px;padding:10px;border:1px solid var(--border);border-radius:9px;background:none;font-size:12.5px;color:var(--muted);cursor:pointer;">Ohne Grund speichern</button>
-    </div>`;
-    document.body.appendChild(ov);
-    const list=ov.querySelector('#fcr-list');
-    FORECAST_CHANGE_REASONS.forEach(r=>{
-      const b=document.createElement('button');
-      b.textContent=r;
-      b.style.cssText='width:100%;padding:11px 12px;border:1px solid var(--border);border-radius:9px;background:#fff;font-size:13px;text-align:left;cursor:pointer;';
-      b.onclick=()=>{ ov.remove(); resolve(r); };
-      list.appendChild(b);
-    });
-    ov.querySelector('#fcr-skip').onclick=()=>{ ov.remove(); resolve(null); };
-    ov.onclick=(e)=>{ if(e.target===ov){ ov.remove(); resolve(null); } };
-  });
+// ---- Lern-Hinweis beim Anpassen der Mengen (18.12.26) ----
+// Ersetzt die Abfrage "Warum die Abweichung?". Die App lernt selbst aus den Daten: gleiche Filiale + gleiche
+// Kategorie + gleicher Wochentag, letzte ~16 Wochen (Forecast gegen Entsorgung). Reiner Hinweis, ändert keine Menge.
+// Anlass: Veggie Bolognese Laurenzerberg (8 Termine) — Groß 3 allein war dienstags 3x ausverkauft (12:40-13:28),
+// mit Zusatzbehälter (Mittel/Klein) blieb 3 von 4x mehr übrig (7/10/20 Port.).
+let _kfFcLearn=null;
+async function kfFcLearnLoad(){
+  if(_kfFcLearn && Date.now()-_kfFcLearn.t<600000) return _kfFcLearn.ev;
+  const to=todayISO(), from=dateMinusDays(to,112);
+  const [fc,dp]=await Promise.all([
+    apiAllPages('forecast_qty?forecast_date=gte.'+from+'&forecast_date=lt.'+to+'&select=store_id,forecast_date,dish_name,qty,groesse,source').catch(()=>[]),
+    apiAllPages('disposal?disposal_date=gte.'+from+'&disposal_date=lt.'+to+'&select=store_id,disposal_date,dish_name,slot,leftover_qty,sold_out_time').catch(()=>[])
+  ]);
+  // Wirksame Menge je Filiale/Tag/Gericht/Größe: Filiale > Organisation > übertragen
+  const RANK={store:3,manual:3,org:2,copied:1}, eff={};
+  (fc||[]).forEach(r=>{ const k=r.store_id+'|'+r.forecast_date+'|'+r.dish_name+'|'+(r.groesse||'gross'); const rk=RANK[r.source]||1; if(!eff[k]||rk>=eff[k].rk) eff[k]={r:r,rk:rk}; });
+  const ev={};
+  const get=(st,cat,d)=>{ if(!ev[st]) ev[st]={}; if(!ev[st][cat]) ev[st][cat]={}; if(!ev[st][cat][d]) ev[st][cat][d]={date:d,sizes:{},leftover:0,time:null,disp:false}; return ev[st][cat][d]; };
+  Object.keys(eff).forEach(k=>{ const r=eff[k].r, q=Number(r.qty); if(!(q>0)) return; const e=get(r.store_id,mapDishNameToCategory(r.dish_name),r.forecast_date); const g=r.groesse||'gross'; e.sizes[g]=Math.max(e.sizes[g]||0,q); });
+  (dp||[]).forEach(d=>{ const e=get(d.store_id,mapDishNameToCategory(d.dish_name,d.slot),d.disposal_date); e.disp=true; e.leftover+=Number(d.leftover_qty)||0; if(d.sold_out_time) e.time=String(d.sold_out_time).slice(0,5); });
+  _kfFcLearn={t:Date.now(),ev:ev};
+  return ev;
 }
-window.askForecastChangeReason=askForecastChangeReason;
+function kfFcHint(ev,storeId,dish,dateStr){
+  const cat=mapDishNameToCategory(dish);
+  const wd=new Date(dateStr+'T12:00:00').getDay();
+  const list=Object.values((ev[storeId]||{})[cat]||{}).filter(e=>e.disp && Object.keys(e.sizes).length && new Date(e.date+'T12:00:00').getDay()===wd)
+    .sort((a,b)=>b.date.localeCompare(a.date)).slice(0,8);
+  if(list.length<3) return null;
+  const avgTime=a=>{ const m=a.map(e=>{ const p=e.time.split(':'); return +p[0]*60+ +p[1]; }); if(!m.length) return ''; const v=Math.round(m.reduce((x,y)=>x+y,0)/m.length); return String(Math.floor(v/60)).padStart(2,'0')+':'+String(v%60).padStart(2,'0'); };
+  const avgRest=a=>a.length?Math.round(a.reduce((x,e)=>x+e.leftover,0)/a.length):0;
+  const stat=a=>{ const sold=a.filter(e=>e.time), rest=a.filter(e=>!e.time && e.leftover>4);
+    return {n:a.length,sold:sold.length,rest:rest.length,t:avgTime(sold),r:avgRest(rest)}; };
+  const fmt=x=>x.sold+'× ausverkauft'+(x.sold&&x.t?' (Ø '+x.t+')':'')+', '+x.rest+'× Rest'+(x.rest?' (Ø '+x.r+' Port.)':'');
+  const WT=['So','Mo','Di','Mi','Do','Fr','Sa'][wd];
+  const st=stat(list);
+  const lines=['<b>'+(STORE_SHORT[storeId]||storeId)+' · '+WT+' · letzte '+st.n+'×:</b> '+fmt(st)];
+  const extra=list.filter(e=>Object.keys(e.sizes).some(k=>k!=='gross'&&e.sizes[k]>0));
+  if(extra.length>=2){
+    const sx=stat(extra);
+    lines.push('Mit Zusatzbehälter (Mittel/Klein), '+sx.n+'×: '+fmt(sx));
+    if(sx.rest>sx.sold) lines.push('<span style="color:#B45309;">💡 Zusatzbehälter führten hier öfter zu Rest als zu mehr Verkauf.</span>');
+  }
+  lines.push('<span style="opacity:.7;">Nur ein Hinweis aus '+st.n+' Terminen, kein Beweis.</span>');
+  return lines.join('<br>');
+}
+function kfFcHintShow(html){
+  let el=document.getElementById('kf-fc-hint');
+  if(!el){ el=document.createElement('div'); el.id='kf-fc-hint'; el.setAttribute('data-no-translate','1'); el.setAttribute('role','status');
+    el.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));width:calc(100% - 24px);max-width:480px;background:#1a1a18;color:#fff;border-radius:12px;padding:10px 34px 10px 12px;font-size:12px;line-height:1.45;z-index:9000;box-shadow:0 4px 18px rgba(0,0,0,.3);';
+    el.onclick=function(){ el.remove(); };
+    document.body.appendChild(el); }
+  el.innerHTML='<div style="position:absolute;top:6px;right:10px;font-size:14px;opacity:.7;">✕</div>'+html;
+  clearTimeout(el._t); el._t=setTimeout(function(){ el.remove(); },14000);
+}
+async function kfFcHintAfterSave(inputEl){
+  try{
+    if(document.activeElement===inputEl) return; // noch beim Tippen (Zwischenspeichern) → kein Hinweis
+    const ev=await kfFcLearnLoad();
+    const t=kfFcHint(ev,inputEl.dataset.store,inputEl.dataset.dish,inputEl.dataset.date);
+    if(t) kfFcHintShow(t);
+  }catch(e){ console.error('Lern-Hinweis:',e); }
+}
+window.kfFcHintAfterSave=kfFcHintAfterSave;
 window.renderOrgForecast=renderOrgForecast;
 
 // Auto-Fill: holt die zuletzt bekannten Mengen aus forecast_qty und befüllt alle leeren Inputs
@@ -14075,6 +14102,7 @@ async function _updateForecastQtyOrgGroesseInner(inputEl, storeId, dish, dateStr
     inputEl.style.borderColor=wasStoreSet?'#F97316':'#2B3A67';
     inputEl.style.background=wasStoreSet?'#FFF7ED':'#EEF1F8';
     showToast('✔ Gespeichert');
+    if(qty!=null) kfFcHintAfterSave(inputEl);
   }catch(e){console.error(e);showToast('Fehler beim Speichern: '+(e?.message||String(e)).slice(0,120),true);}
 }
 window.updateForecastQtyOrgGroesse=updateForecastQtyOrgGroesse;
