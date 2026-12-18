@@ -2110,7 +2110,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.537';
+const APP_VERSION='6.99.540';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -26531,48 +26531,97 @@ function kfRepAvg(a){ return a.length?a.reduce((x,y)=>x+y,0)/a.length:null; }
 // ---- Tab Gerichte (18.12.26, Wunsch Tini): die Fragen, die am häufigsten kommen — welche Gerichte sind früh weg,
 // wo bleibt viel Rest, wie performen Gruppen (Bowls, Biryani, Dal ...) und welcher Wochentag. Quelle: disposal.
 async function kfRepGerichte(R){
-  const disp=await apiAllPages(`disposal?disposal_date=gte.${R.von}&disposal_date=lte.${R.bis}&select=store_id,disposal_date,dish_name,leftover_qty,sold_out_time&order=disposal_date.asc,id.asc`);
+  const von=R.prevVon&&R.prevVon<R.von?R.prevVon:R.von;
+  const [disp,fc]=await Promise.all([
+    apiAllPages(`disposal?disposal_date=gte.${von}&disposal_date=lte.${R.bis}&select=store_id,disposal_date,dish_name,leftover_qty,sold_out_time&order=disposal_date.asc,id.asc`),
+    apiAllPages(`forecast_qty?forecast_date=gte.${von}&forecast_date=lte.${R.bis}&select=store_id,forecast_date,dish_name,qty,groesse`).catch(()=>[])
+  ]);
   const ST=['3400','lb','1020','boerse'];
-  const rows=disp.filter(r=>ST.includes(r.store_id)&&r.dish_name&&r.leftover_qty!=null);
+  const nm=x=>String(x||'').replace(/\s+/g,' ').trim().toLowerCase();
+  // Gesandte Menge in Portionen: Behälter (qty, auch 1,5) x 20; Lasagne nach Blechgröße. Bällchen-/Behälter-Zeilen (Meatballs) werden übersprungen.
+  const plan={};
+  (fc||[]).forEach(f=>{ if(!ST.includes(f.store_id)||!f.dish_name) return; const g=f.groesse; if(g==='baellchen'||g==='behaelter') return;
+    const q=Number(f.qty)||0; if(q<=0) return; const lasagne=/lasagn/i.test(f.dish_name);
+    const por=lasagne?q*(LASAGNE_SIZE_YIELD[g]||LASAGNE_SIZE_YIELD.gross):q*20;
+    const k=f.store_id+'|'+f.forecast_date+'|'+nm(f.dish_name); plan[k]=(plan[k]||0)+por; });
+  const seen=new Set();
+  const alle=disp.filter(r=>{ if(!ST.includes(r.store_id)||!r.dish_name||r.leftover_qty==null) return false; const k=r.store_id+'|'+r.disposal_date+'|'+nm(r.dish_name); if(seen.has(k)) return false; seen.add(k); r._plan=plan[k]||0; return true; });
+  const rows=alle.filter(r=>r.disposal_date>=R.von);
+  const prevRows=(R.prevVon&&R.prevBis)?alle.filter(r=>r.disposal_date>=R.prevVon&&r.disposal_date<=R.prevBis&&r.disposal_date<R.von):[];
   if(!rows.length) return '<div class="kr-c" style="color:#666">Für diesen Zeitraum gibt es keine Einträge zur Entsorgung.</div>';
-  const agg=(keyFn)=>{ const m={}; rows.forEach(r=>{ const k=keyFn(r); if(!k) return; const o=m[k]=m[k]||{name:k,n:0,rest:0,frueh:0};
-    o.n++; o.rest+=Number(r.leftover_qty)||0; if(r.sold_out_time && kfZuFrueh(r.store_id,r.sold_out_time)) o.frueh++; });
-    return Object.values(m).map(o=>({name:o.name,n:o.n,restAvg:o.rest/o.n,fruehPct:o.frueh/o.n*100,frueh:o.frueh})); };
+  const agg=(src,keyFn)=>{ const m={}; src.forEach(r=>{ const k=keyFn(r); if(!k) return; const o=m[k]=m[k]||{name:k,n:0,rest:0,frueh:0,pn:0,plan:0,restP:0};
+    const rest=Number(r.leftover_qty)||0; o.n++; o.rest+=rest; if(r.sold_out_time && kfZuFrueh(r.store_id,r.sold_out_time)) o.frueh++;
+    if(r._plan>0){ o.pn++; o.plan+=r._plan; o.restP+=Math.min(rest,r._plan); } });
+    return Object.values(m).map(o=>({name:o.name,n:o.n,restAvg:o.rest/o.n,fruehPct:o.frueh/o.n*100,frueh:o.frueh,pn:o.pn,planAvg:o.pn?o.plan/o.pn:0,restAvgP:o.pn?o.restP/o.pn:0,restPct:o.plan>0?o.restP/o.plan*100:null})); };
   const norm=r=>String(r.dish_name).replace(/\s+/g,' ').trim();
-  const dishes=agg(norm).filter(o=>o.n>=3);
-  const gruppen=agg(r=>mapDishNameToCategory(r.dish_name)).filter(o=>o.n>=3);
+  const dishes=agg(rows,norm).filter(o=>o.n>=3);
+  const prevMap={}; agg(prevRows,norm).filter(o=>o.n>=3).forEach(o=>prevMap[o.name]=o);
+  const gruppen=agg(rows,r=>mapDishNameToCategory(r.dish_name)).filter(o=>o.n>=3);
   const WT=['So','Mo','Di','Mi','Do','Fr','Sa'];
-  const tage=agg(r=>{ const d=new Date(r.disposal_date+'T12:00:00'); const w=d.getDay(); return (w>=1&&w<=5)?WT[w]:null; });
+  const tage=agg(rows,r=>{ const d=new Date(r.disposal_date+'T12:00:00'); const w=d.getDay(); return (w>=1&&w<=5)?WT[w]:null; });
   const ordT=['Mo','Di','Mi','Do','Fr']; tage.sort((a,b)=>ordT.indexOf(a.name)-ordT.indexOf(b.name));
-  const pct=o=>({name:o.name+'  ('+o.n+'×)',wert:o.fruehPct,n:o.n});
-  const rst=o=>({name:o.name+'  ('+o.n+'×)',wert:o.restAvg,n:o.n});
-  const topF=dishes.filter(o=>o.fruehPct>0).sort((a,b)=>b.fruehPct-a.fruehPct||b.n-a.n).slice(0,6);
-  const topR=dishes.slice().sort((a,b)=>b.restAvg-a.restAvg).slice(0,6);
-  const grF=gruppen.slice().sort((a,b)=>b.fruehPct-a.fruehPct);
-  const grR=gruppen.slice().sort((a,b)=>b.restAvg-a.restAvg);
+  const mitPlan=a=>a.filter(o=>o.restPct!=null&&o.pn>=3);
   const mx=(arr,f)=>Math.max(1,...arr.map(f));
-  const card=(titel,inh,hint)=>'<div class="kr-c"><div class="kr-ct">'+titel+'</div>'+(inh||'<div style="font-size:12px;color:#666;">noch zu wenig Daten (mind. 3 Einträge pro Gericht)</div>')+(hint?'<div style="font-size:11px;color:#666;margin-top:6px;">'+hint+'</div>':'')+'</div>';
-  const fB=(arr)=>arr.length?kfRepBalken(arr.map(pct),100,'#B3261E'):'';
-  const rB=(arr)=>arr.length?kfRepBalken(arr.map(rst),mx(arr,o=>o.restAvg),'#C2410C'):'';
-  const best=topF[0], viel=topR[0];
-  return '<div class="kr-kp">'
-    +'<div class="kr-k" style="border:1.5px solid #B3261E"><div class="kr-kl">AM ÖFTESTEN ZU FRÜH WEG</div><div class="kr-ks" style="font-size:14px;font-weight:700;margin-top:6px;">'+(best?escAttr(best.name)+'<br>'+Math.round(best.fruehPct)+' % der Tage':'–')+'</div></div>'
-    +'<div class="kr-k" style="border:1.5px solid #C2410C"><div class="kr-kl">GRÖSSTER REST (Ø)</div><div class="kr-ks" style="font-size:14px;font-weight:700;margin-top:6px;">'+(viel?escAttr(viel.name)+'<br>Ø '+kfRepNum(viel.restAvg)+' Portionen':'–')+'</div></div>'
-    +'<div class="kr-k"><div class="kr-kl">AUSGEWERTET</div><div class="kr-kz">'+rows.length+'</div><div class="kr-ks">Einträge · '+dishes.length+' Gerichte (mind. 3×)</div></div>'
-    +'</div>'
-    +'<div class="kr-ch">'
-    +card('ZU FRÜH AUSVERKAUFT · % der Tage',fB(topF),'Früh = mehr als die Puffer-Zeit vor Schluss weg. Hohe Werte: Gericht ist beliebt oder die Menge zu knapp.')
-    +card('VIEL REST · Ø Portionen pro Tag',rB(topR),'Hohe Werte: eher weniger einplanen oder anders anbieten.')
-    +'</div>'
-    +'<div class="kr-ch">'
-    +card('GRUPPEN · zu früh ausverkauft in %',fB(grF))
-    +card('GRUPPEN · Ø Rest in Portionen',rB(grR))
-    +'</div>'
-    +'<div class="kr-ch">'
+  const card=(titel,inh,hint)=>'<div class="kr-c"><div class="kr-ct">'+titel+'</div>'+(inh||'<div style="font-size:12px;color:#666;">noch zu wenig Daten (mind. 3 Einträge)</div>')+(hint?'<div style="font-size:11px;color:#666;margin-top:6px;">'+hint+'</div>':'')+'</div>';
+  const fB=(arr)=>arr.length?kfRepBalken(arr.map(o=>({name:o.name+'  ('+o.n+'×)',wert:o.fruehPct,n:o.n})),100,'#B3261E'):'';
+  const rB=(arr)=>arr.length?kfRepBalken(arr.map(o=>({name:o.name+'  ('+o.pn+'×, Ø '+Math.round(o.planAvg)+' gesandt)',wert:o.restPct,n:o.pn})),mx(arr,o=>o.restPct),'#C2410C'):'';
+
+  // Gesamt + Trend gegenüber Vorperiode
+  const sumUp=src=>{ const g=src.filter(r=>r._plan>0); const P=g.reduce((a,r)=>a+r._plan,0), Rr=g.reduce((a,r)=>a+Math.min(Number(r.leftover_qty)||0,r._plan),0);
+    const fr=src.filter(r=>r.sold_out_time&&kfZuFrueh(r.store_id,r.sold_out_time)).length;
+    return {P,Rr,n:g.length,sell:P>0?(1-Rr/P)*100:null,frueh:src.length?fr/src.length*100:null}; };
+  const cur=sumUp(rows), prv=sumUp(prevRows);
+  const trend=(a,b,gutHoch)=>{ if(a==null||b==null) return '<span style="color:#666">keine Vorperiode</span>'; const d=Math.round(a-b); if(Math.abs(d)<2) return '<span style="color:#666">→ gleich wie Vorperiode</span>';
+    const gut=gutHoch?d>0:d<0; return '<span style="color:'+(gut?'#0F6E56':'#B3261E')+';font-weight:700">'+(d>0?'▲ +':'▼ −')+Math.abs(d)+' Pkt.</span> <span style="color:#666">ggü. Vorperiode</span>'; };
+  const kpis='<div class="kr-kp">'
+    +'<div class="kr-k" style="border:1.5px solid #0F6E56"><div class="kr-kl">VERKAUFT VON GESANDT</div><div class="kr-kz" style="color:#0F6E56">'+(cur.sell==null?'–':Math.round(cur.sell)+' %')+'</div><div class="kr-ks">'+trend(cur.sell,prv.sell,true)+'<br>'+Math.round(cur.P)+' Portionen gesandt, '+Math.round(cur.Rr)+' Rest</div></div>'
+    +'<div class="kr-k" style="border:1.5px solid #B3261E"><div class="kr-kl">ZU FRÜH LEER</div><div class="kr-kz" style="color:#B3261E">'+(cur.frueh==null?'–':Math.round(cur.frueh)+' %')+'</div><div class="kr-ks">'+trend(cur.frueh,prv.frueh,false)+'<br>der Gericht-Tage</div></div>'
+    +'</div>';
+
+  // Menü-Matrix (Menu Engineering): Beliebtheit (oft zu früh weg) × Rest (in % der gesandten Menge)
+  const BEL=30, REST=15;
+  const vielRest=o=>o.restPct!=null?o.restPct>=REST:o.restAvg>10;
+  const Q={renner:[],schwank:[],stabil:[],laden:[]};
+  dishes.forEach(o=>{ const b=o.fruehPct>=BEL, v=vielRest(o); Q[b?(v?'schwank':'renner'):(v?'laden':'stabil')].push(o); });
+  const chip=o=>{ const p=prevMap[o.name]; let tr='';
+    if(p&&o.restPct!=null&&p.restPct!=null){ const d=Math.round(o.restPct-p.restPct); if(Math.abs(d)>=5) tr=' <span style="color:'+(d<0?'#0F6E56':'#B3261E')+'">'+(d<0?'▼':'▲')+'</span>'; }
+    return '<div style="font-size:12px;line-height:1.35;padding:5px 0;border-top:1px solid rgba(0,0,0,.06)"><b>'+escAttr(o.name)+'</b>'+tr+'<br><span style="color:#555">früh weg '+Math.round(o.fruehPct)+' % · Rest '+(o.restPct!=null?Math.round(o.restPct)+' %':kfRepNum(o.restAvg)+' Port.')+'</span></div>'; };
+  const feld=(key,icon,titel,tun,farbe,bg)=>{ const l=Q[key].slice().sort((a,b)=>b.fruehPct-a.fruehPct||(b.restPct||0)-(a.restPct||0));
+    return '<div style="background:'+bg+';border:1.5px solid '+farbe+';border-radius:12px;padding:10px 11px;min-width:0"><div style="font-weight:800;color:'+farbe+';font-size:13.5px">'+icon+' '+titel+' <span style="font-weight:600">('+l.length+')</span></div><div style="font-size:11px;color:#444;margin:2px 0 4px">'+tun+'</div>'+(l.length?l.map(chip).join(''):'<div style="font-size:12px;color:#888;padding-top:4px">–</div>')+'</div>'; };
+  const matrix='<div class="kr-c" style="margin-bottom:10px"><div class="kr-ct">MENÜ-MATRIX · BELIEBTHEIT × REST</div>'
+    +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">'
+    +feld('renner','🔥','Renner','Oft zu früh weg, kaum Rest → mehr schicken','#0F6E56','#E8F5EF')
+    +feld('schwank','⚠️','Schwankend','Mal zu früh weg, mal viel Rest → Filiale/Tag einzeln prüfen','#C2410C','#FFF4EA')
+    +feld('stabil','✓','Stabil','Selten zu früh weg, wenig Rest → so lassen','#4B5563','#F5F5F3')
+    +feld('laden','💤','Ladenhüter','Nie zu früh weg, viel Rest → weniger schicken oder im Menü ersetzen','#B3261E','#FDEEEC')
+    +'</div><div style="font-size:11px;color:#666;margin-top:6px">Beliebt = an mind. '+BEL+' % der Tage zu früh ausverkauft. Viel Rest = mind. '+REST+' % der gesandten Menge übrig. ▲/▼ = Rest im Vergleich zur Vorperiode (grün = weniger Rest). Nur Gerichte mit mind. 3 Einträgen.</div></div>';
+
+  // Angebot & Nachfrage: Empfehlung pro Gericht (Schritte in 5 Portionen = 1/4 Behälter)
+  const r5=v=>Math.max(5,Math.round(v/5)*5), beh=p=>String(Math.round(p/20*100)/100).replace('.',',');
+  const empf=dishes.filter(o=>o.pn>=3).map(o=>{ let art='ok', pt=0;
+    if(o.fruehPct>=BEL&&vielRest(o)){ art='pruefen'; }
+    else if(o.fruehPct>=BEL){ art='mehr'; pt=r5(o.planAvg*(o.fruehPct>=60?0.2:0.1)); }
+    else if(o.restAvgP>10){ art='weniger'; pt=r5(o.restAvgP-5); }
+    return Object.assign({art,pt},o); }).sort((a,b)=>({mehr:0,weniger:1,pruefen:2,ok:3}[a.art]-{mehr:0,weniger:1,pruefen:2,ok:3}[b.art])||b.fruehPct-a.fruehPct||b.restAvgP-a.restAvgP);
+  const empfRow=o=>{ const farbe=o.art==='mehr'?'#B3261E':(o.art==='weniger'?'#C2410C':(o.art==='pruefen'?'#C2410C':'#0F6E56'));
+    const txt=o.art==='mehr'?'▲ +'+o.pt+' Port. (+'+beh(o.pt)+' Beh.)':(o.art==='weniger'?'▼ −'+o.pt+' Port. (−'+beh(o.pt)+' Beh.)':(o.art==='pruefen'?'⚠️ Filiale/Tag prüfen':'✓ passt'));
+    return '<tr><td style="text-align:left;font-size:12.5px;font-weight:600;">'+escAttr(o.name)+'</td><td>'+Math.round(o.planAvg)+'</td><td>'+kfRepNum(o.restAvgP)+'</td><td>'+Math.round(o.fruehPct)+' %</td><td style="text-align:left;font-weight:700;color:'+farbe+';white-space:nowrap;">'+txt+'</td></tr>'; };
+  const empfHtml=empf.length?'<details class="kr-c" style="margin-bottom:10px"><summary style="cursor:pointer;font-weight:700;font-size:12.5px;letter-spacing:.03em">ANGEBOT &amp; NACHFRAGE · Empfehlung pro Gericht ('+empf.filter(o=>o.art==='mehr'||o.art==='weniger').length+' Änderungen)</summary><div style="overflow-x:auto;margin-top:8px"><table class="pack-table"><thead><tr><th style="text-align:left;">Gericht</th><th>Ø gesandt</th><th>Ø Rest</th><th>früh weg</th><th style="text-align:left;">pro Tag</th></tr></thead><tbody>'+empf.map(empfRow).join('')+'</tbody></table></div><div style="font-size:11px;color:#666;margin-top:6px;">▲ mehr: an mind. 30 % der Tage zu früh weg (+10 %, ab 60 % +20 % der Menge). ▼ weniger: Ø Rest über 10 Portionen. Richtwert aus der Vergangenheit, keine Garantie.</div></details>':'';
+
+  const details='<details class="kr-c"><summary style="cursor:pointer;font-weight:700;font-size:12.5px;letter-spacing:.03em">DETAILS · Gerichte, Gruppen, Wochentage</summary>'
+    +'<div class="kr-ch" style="margin-top:8px">'
+    +card('ZU FRÜH AUSVERKAUFT · % der Tage',fB(dishes.filter(o=>o.fruehPct>0).sort((a,b)=>b.fruehPct-a.fruehPct||b.n-a.n).slice(0,8)))
+    +card('REST IN % DER GESANDTEN MENGE',rB(mitPlan(dishes).sort((a,b)=>b.restPct-a.restPct).slice(0,8)))
+    +'</div><div class="kr-ch">'
+    +card('GRUPPEN · zu früh ausverkauft in %',fB(gruppen.slice().sort((a,b)=>b.fruehPct-a.fruehPct)))
+    +card('GRUPPEN · Rest in % der gesandten Menge',rB(mitPlan(gruppen).sort((a,b)=>b.restPct-a.restPct)))
+    +'</div><div class="kr-ch">'
     +card('WOCHENTAG · zu früh ausverkauft in %',fB(tage))
-    +card('WOCHENTAG · Ø Rest in Portionen',rB(tage))
-    +'</div>'
-    +'<div style="font-size:12px;color:#666;margin-top:6px;">Basis: Entsorgungs-Einträge der 4 Filialen. Umsatz-Zahlen aus Odoo sind hier noch nicht eingerechnet.</div>';
+    +card('WOCHENTAG · Rest in % der gesandten Menge',rB(mitPlan(tage)))
+    +'</div></details>';
+
+  return matrix+kpis+empfHtml+details
+    +'<div style="font-size:12px;color:#666;margin-top:6px;">Basis: Entsorgung und Forecast-Mengen der 4 Filialen (gesandt = Behälter x 20, Lasagne nach Blechgröße). Einträge ohne Forecast-Menge (z. B. Meatballs in Bällchen) fehlen beim Rest-%.</div>';
 }
 
 // ---- Tab Mengen (Ausverkauft-Regel + Rest)
