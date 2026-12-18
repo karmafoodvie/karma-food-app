@@ -2110,7 +2110,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.536';
+const APP_VERSION='6.99.537';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -6219,7 +6219,7 @@ async function renderHome(){
     `:''}
     ${currentStore?.id==='zentrale'?`
     <div id="kf-braucht"></div>
-    <div onclick="goTo('orgReport')" style="display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin:0 0 12px;cursor:pointer;"><span style="font-size:20px;">📊</span><div style="flex:1;"><div style="font-size:13px;font-weight:700;">Report</div><div style="font-size:11px;color:var(--muted);">Mengen und Feedback (Crew, Gäste)</div></div><span style="color:var(--muted);">→</span></div>
+    <div onclick="goTo('orgReport')" style="display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin:0 0 12px;cursor:pointer;"><span style="font-size:20px;">📊</span><div style="flex:1;"><div style="font-size:13px;font-weight:700;">Report</div><div style="font-size:11px;color:var(--muted);">Gerichte, Mengen und Feedback</div></div><span style="color:var(--muted);">→</span></div>
     <div onclick="goTo('hygieneauswertung')" style="display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin:0 0 12px;cursor:pointer;"><span style="font-size:20px;">🌡️</span><div style="flex:1;"><div style="font-size:13px;font-weight:700;">Hygiene-Auswertung</div><div style="font-size:11px;color:var(--muted);">Temperatur-Abweichungen und Auswertung</div></div><span style="color:var(--muted);">→</span></div>
     <div class="kf-org-cols"><div class="kf-org-l">
     <div id="zm-org-host"></div>
@@ -26491,7 +26491,7 @@ Object.assign(window,{kfRailApply});
    +'@media (min-width:1100px){.kr-kp{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.kr-ch{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}';
   document.head.appendChild(st); })();
 // ==== Organisation: Report-Seite (Mengen · Crew-Bewertung · Gäste-Bewertung; Woche / Monat) ====
-const ORGR={tab:'mengen',sub:'crew',per:'woche'};
+const ORGR={tab:'gerichte',sub:'crew',per:'woche'};
 function kfRepRange(per){
   const heute=new Date();
   const iso=d=>isoLocal(d);
@@ -26526,6 +26526,54 @@ function kfRepBalken(zeilen,max,farbe){ // zeilen: [{name,wert,n}]
   return zeilen.map(z=>'<div class="kr-r" style="grid-template-columns:150px minmax(0,1fr)"><b style="font-size:13px;line-height:1.2">'+escAttr(z.name)+'</b><div class="kr-b"><span class="kr-s" style="width:'+Math.max(8,z.wert/max*100)+'%;background:'+farbe+'">'+kfRepNum(z.wert)+' <span style="font-weight:400;margin-left:6px;opacity:.9">n='+z.n+'</span></span></div></div>').join('');
 }
 function kfRepAvg(a){ return a.length?a.reduce((x,y)=>x+y,0)/a.length:null; }
+
+
+// ---- Tab Gerichte (18.12.26, Wunsch Tini): die Fragen, die am häufigsten kommen — welche Gerichte sind früh weg,
+// wo bleibt viel Rest, wie performen Gruppen (Bowls, Biryani, Dal ...) und welcher Wochentag. Quelle: disposal.
+async function kfRepGerichte(R){
+  const disp=await apiAllPages(`disposal?disposal_date=gte.${R.von}&disposal_date=lte.${R.bis}&select=store_id,disposal_date,dish_name,leftover_qty,sold_out_time&order=disposal_date.asc,id.asc`);
+  const ST=['3400','lb','1020','boerse'];
+  const rows=disp.filter(r=>ST.includes(r.store_id)&&r.dish_name&&r.leftover_qty!=null);
+  if(!rows.length) return '<div class="kr-c" style="color:#666">Für diesen Zeitraum gibt es keine Einträge zur Entsorgung.</div>';
+  const agg=(keyFn)=>{ const m={}; rows.forEach(r=>{ const k=keyFn(r); if(!k) return; const o=m[k]=m[k]||{name:k,n:0,rest:0,frueh:0};
+    o.n++; o.rest+=Number(r.leftover_qty)||0; if(r.sold_out_time && kfZuFrueh(r.store_id,r.sold_out_time)) o.frueh++; });
+    return Object.values(m).map(o=>({name:o.name,n:o.n,restAvg:o.rest/o.n,fruehPct:o.frueh/o.n*100,frueh:o.frueh})); };
+  const norm=r=>String(r.dish_name).replace(/\s+/g,' ').trim();
+  const dishes=agg(norm).filter(o=>o.n>=3);
+  const gruppen=agg(r=>mapDishNameToCategory(r.dish_name)).filter(o=>o.n>=3);
+  const WT=['So','Mo','Di','Mi','Do','Fr','Sa'];
+  const tage=agg(r=>{ const d=new Date(r.disposal_date+'T12:00:00'); const w=d.getDay(); return (w>=1&&w<=5)?WT[w]:null; });
+  const ordT=['Mo','Di','Mi','Do','Fr']; tage.sort((a,b)=>ordT.indexOf(a.name)-ordT.indexOf(b.name));
+  const pct=o=>({name:o.name+'  ('+o.n+'×)',wert:o.fruehPct,n:o.n});
+  const rst=o=>({name:o.name+'  ('+o.n+'×)',wert:o.restAvg,n:o.n});
+  const topF=dishes.filter(o=>o.fruehPct>0).sort((a,b)=>b.fruehPct-a.fruehPct||b.n-a.n).slice(0,6);
+  const topR=dishes.slice().sort((a,b)=>b.restAvg-a.restAvg).slice(0,6);
+  const grF=gruppen.slice().sort((a,b)=>b.fruehPct-a.fruehPct);
+  const grR=gruppen.slice().sort((a,b)=>b.restAvg-a.restAvg);
+  const mx=(arr,f)=>Math.max(1,...arr.map(f));
+  const card=(titel,inh,hint)=>'<div class="kr-c"><div class="kr-ct">'+titel+'</div>'+(inh||'<div style="font-size:12px;color:#666;">noch zu wenig Daten (mind. 3 Einträge pro Gericht)</div>')+(hint?'<div style="font-size:11px;color:#666;margin-top:6px;">'+hint+'</div>':'')+'</div>';
+  const fB=(arr)=>arr.length?kfRepBalken(arr.map(pct),100,'#B3261E'):'';
+  const rB=(arr)=>arr.length?kfRepBalken(arr.map(rst),mx(arr,o=>o.restAvg),'#C2410C'):'';
+  const best=topF[0], viel=topR[0];
+  return '<div class="kr-kp">'
+    +'<div class="kr-k" style="border:1.5px solid #B3261E"><div class="kr-kl">AM ÖFTESTEN ZU FRÜH WEG</div><div class="kr-ks" style="font-size:14px;font-weight:700;margin-top:6px;">'+(best?escAttr(best.name)+'<br>'+Math.round(best.fruehPct)+' % der Tage':'–')+'</div></div>'
+    +'<div class="kr-k" style="border:1.5px solid #C2410C"><div class="kr-kl">GRÖSSTER REST (Ø)</div><div class="kr-ks" style="font-size:14px;font-weight:700;margin-top:6px;">'+(viel?escAttr(viel.name)+'<br>Ø '+kfRepNum(viel.restAvg)+' Portionen':'–')+'</div></div>'
+    +'<div class="kr-k"><div class="kr-kl">AUSGEWERTET</div><div class="kr-kz">'+rows.length+'</div><div class="kr-ks">Einträge · '+dishes.length+' Gerichte (mind. 3×)</div></div>'
+    +'</div>'
+    +'<div class="kr-ch">'
+    +card('ZU FRÜH AUSVERKAUFT · % der Tage',fB(topF),'Früh = mehr als die Puffer-Zeit vor Schluss weg. Hohe Werte: Gericht ist beliebt oder die Menge zu knapp.')
+    +card('VIEL REST · Ø Portionen pro Tag',rB(topR),'Hohe Werte: eher weniger einplanen oder anders anbieten.')
+    +'</div>'
+    +'<div class="kr-ch">'
+    +card('GRUPPEN · zu früh ausverkauft in %',fB(grF))
+    +card('GRUPPEN · Ø Rest in Portionen',rB(grR))
+    +'</div>'
+    +'<div class="kr-ch">'
+    +card('WOCHENTAG · zu früh ausverkauft in %',fB(tage))
+    +card('WOCHENTAG · Ø Rest in Portionen',rB(tage))
+    +'</div>'
+    +'<div style="font-size:12px;color:#666;margin-top:6px;">Basis: Entsorgungs-Einträge der 4 Filialen. Umsatz-Zahlen aus Odoo sind hier noch nicht eingerechnet.</div>';
+}
 
 // ---- Tab Mengen (Ausverkauft-Regel + Rest)
 async function kfRepMengen(R){
@@ -26656,13 +26704,13 @@ async function kfRepGaeste(R){
 
 async function renderOrgReport(){
   const el=document.getElementById('v-orgReport'); if(!el) return;
-  const tabs=tabBarHtml([{key:'mengen',label:'📦 Mengen'},{key:'feedback',label:'💬 Feedback'}],ORGR.tab,'orgReportTab','#0F6E56');
+  const tabs=tabBarHtml([{key:'gerichte',label:'🍽️ Gerichte'},{key:'mengen',label:'📦 Mengen'},{key:'feedback',label:'💬 Feedback'}],ORGR.tab,'orgReportTab','#0F6E56');
   const per=[['woche','Letzte Woche'],['monat','Dieser Monat'],['vormonat','Letzter Monat'],['jahr','Jahr '+new Date().getFullYear()]].map(([k,t])=>'<button type="button" onclick="orgReportPer(\''+k+'\')" style="flex:1;min-height:44px;border-radius:10px;border:'+(ORGR.per===k?'2px solid #0F6E56':'1.5px solid var(--border)')+';background:'+(ORGR.per===k?'#E1F5EE':'#fff')+';color:#1a1a18;font-weight:'+(ORGR.per===k?'700':'500')+';font-size:13px;font-family:inherit;cursor:pointer;">'+t+'</button>').join('');
   const R=kfRepRange(ORGR.per);
   el.innerHTML=backToHomeHtml()+pageHeaderHtml('📊','Report',R.label,'#0F6E56')+tabs+'<div style="display:flex;gap:6px;margin:-4px 0 10px;">'+per+'</div><div id="orgr-body"><div style="padding:30px;text-align:center;color:var(--muted);">Wird geladen…</div></div>';
   const tab=ORGR.tab;
   let html='';
-  const sub=ORGR.sub; try{ html= tab==='feedback'?(sub==='gaeste'?await kfRepGaeste(R):await kfRepCrew(R)): await kfRepMengen(R); }catch(e){ console.error('Report',e); html='<div class="kr-c">Der Report konnte nicht erstellt werden.</div>'; }
+  const sub=ORGR.sub; try{ html= tab==='feedback'?(sub==='gaeste'?await kfRepGaeste(R):await kfRepCrew(R)): (tab==='mengen'?await kfRepMengen(R):await kfRepGerichte(R)); }catch(e){ console.error('Report',e); html='<div class="kr-c">Der Report konnte nicht erstellt werden.</div>'; }
   const body=document.getElementById('orgr-body');
   if(body && ORGR.tab===tab){
     const subBar=tab==='feedback'?tabBarHtml([{key:'crew',label:'👩‍🍳 Crew'},{key:'gaeste',label:'😋 Gäste'}],ORGR.sub,'orgReportSub','#0F6E56'):'';
