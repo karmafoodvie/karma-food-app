@@ -2110,7 +2110,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.550';
+const APP_VERSION='6.99.551';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -26084,17 +26084,21 @@ async function kfsGate(){
 const KFS_STANDORTE=['Börse','Laurenzerberg','Ausstellungsstraße','Stadtplatz','Kitchen','Organisation','Sonstiges'];
 function kfsAngabenHtml(){
   let v={s:'',n:''}; try{ v=JSON.parse(localStorage.getItem('kf_dev_info')||'{}')||v; }catch(e){}
-  return '<div id="kfs-ang" style="text-align:left;margin:8px 0 2px;"><div style="font-size:12px;color:#555;margin-bottom:4px;">Wo bist du? (hilft der Organisation beim Freischalten)</div>'
-    +'<select id="kfs-standort" aria-label="Standort" style="width:100%;box-sizing:border-box;padding:11px;border:1.5px solid #D4D4CF;border-radius:10px;font-size:15px;font-family:inherit;background:#fff;"><option value="">Standort wählen …</option>'+KFS_STANDORTE.map(x=>'<option'+(v.s===x?' selected':'')+'>'+x+'</option>').join('')+'</select>'
-    +'<input id="kfs-person" placeholder="Dein Vorname" maxlength="40" value="'+kfsEsc(v.n||'')+'" autocomplete="given-name" style="width:100%;box-sizing:border-box;margin-top:6px;padding:11px;border:1.5px solid #D4D4CF;border-radius:10px;font-size:15px;font-family:inherit;">'
-    +'<button type="button" onclick="kfsAngabenSenden()" style="width:100%;min-height:44px;margin-top:6px;border:0;border-radius:10px;background:#0F6E56;color:#fff;font-weight:700;font-size:14px;font-family:inherit;">An Organisation senden</button>'
-    +'<div id="kfs-ang-msg" style="font-size:12px;min-height:14px;text-align:center;margin-top:4px;"></div></div>';
+  const lab='font-size:12.5px;font-weight:700;color:#333;margin:8px 0 4px;';
+  return '<div id="kfs-ang" style="text-align:left;margin:8px 0 2px;"><div style="'+lab+'">① Wo bist du? <span style="color:#A32D2D;">*</span></div>'
+    +'<select id="kfs-standort" aria-label="Standort" style="width:100%;box-sizing:border-box;padding:12px;border:1.5px solid #D4D4CF;border-radius:10px;font-size:16px;font-family:inherit;background:#fff;"><option value="">Standort wählen …</option>'+KFS_STANDORTE.map(x=>'<option'+(v.s===x?' selected':'')+'>'+x+'</option>').join('')+'</select>'
+    +'<div style="'+lab+'">② Wie heißt du? <span style="color:#A32D2D;">*</span></div>'
+    +'<input id="kfs-person" placeholder="Vorname" maxlength="40" value="'+kfsEsc(v.n||'')+'" autocomplete="given-name" style="width:100%;box-sizing:border-box;padding:12px;border:1.5px solid #D4D4CF;border-radius:10px;font-size:16px;font-family:inherit;">'
+    +'<button type="button" onclick="kfsAngabenSenden()" style="width:100%;min-height:48px;margin-top:10px;border:0;border-radius:10px;background:#0F6E56;color:#fff;font-weight:700;font-size:15px;font-family:inherit;">'+(v.sent?'Angaben ändern und neu senden':'Freischaltung anfragen')+'</button>'
+    +'<div id="kfs-ang-msg" style="font-size:12.5px;min-height:14px;text-align:center;margin-top:6px;"></div></div>';
 }
 async function kfsAngabenSenden(){
   const so=document.getElementById('kfs-standort'), pe=document.getElementById('kfs-person'), m=document.getElementById('kfs-ang-msg'); if(!so||!pe) return;
-  if(!so.value){ m.style.color='#A32D2D'; m.textContent='Bitte den Standort wählen.'; return; }
-  try{ await kfsRpc('geraet_angaben',{p_token:kfsToken(),p_standort:so.value,p_name:pe.value}); try{ localStorage.setItem('kf_dev_info',JSON.stringify({s:so.value,n:pe.value})); }catch(e){}
-    m.style.color='#0F6E56'; m.textContent='✓ Gesendet: '+so.value+(pe.value?' · '+pe.value:''); }
+  if(!so.value){ m.style.color='#A32D2D'; m.textContent='Bitte zuerst den Standort wählen.'; return; }
+  if(!pe.value.trim()){ m.style.color='#A32D2D'; m.textContent='Bitte deinen Vornamen eingeben.'; return; }
+  try{ await kfsRpc('geraet_angaben',{p_token:kfsToken(),p_standort:so.value,p_name:pe.value.trim()}); try{ localStorage.setItem('kf_dev_info',JSON.stringify({s:so.value,n:pe.value.trim(),sent:true})); }catch(e){}
+    m.style.color='#0F6E56'; m.textContent='✓ Angefragt: '+so.value+' · '+pe.value.trim();
+    const w=document.getElementById('kfs-wait'); if(w) w.style.display='block'; }
   catch(e){ m.style.color='#A32D2D'; m.textContent='Hat nicht geklappt. Bitte nochmal.'; }
 }
 function kfsWer(a){ const w=[a.standort,a.person].filter(Boolean).join(' · '); return w||(a.letzte_filiale?'zuletzt '+a.letzte_filiale:'Standort unbekannt'); }
@@ -26139,13 +26143,13 @@ function kfsShowGate(st){
   const s=st.status, sek=st.gesperrt_sekunden||0;
   let h='<div style="font-size:17px;font-weight:700;text-align:center;">🔐 Gerät freischalten</div>';
   if(s==='wartet'){
-    h+='<div style="font-size:13px;color:#555;text-align:center;">Dieses Gerät ist noch nicht freigeschaltet. Gib diesen Code der Organisation durch — sie schaltet dich frei, auch aus der Ferne:</div>'
-      +'<div style="font-size:34px;font-weight:800;letter-spacing:8px;text-align:center;margin:4px 0;" data-no-translate>'+kfsEsc(st.anfrage_code)+'</div>'
-      +'<div style="font-size:12px;color:#777;text-align:center;">Diese Seite aktualisiert sich selbst, sobald du freigeschaltet bist.</div>'
+    let _sent=false; try{ _sent=!!(JSON.parse(localStorage.getItem('kf_dev_info')||'{}')||{}).sent; }catch(e){}
+    h+='<div style="font-size:14px;color:#333;text-align:center;line-height:1.4;">Dieses Gerät ist neu. Damit dich die Organisation freischalten kann, sag uns bitte kurz, <b>wo du bist</b> und <b>wie du heißt</b>.</div>'
       +kfsAngabenHtml()
-      +'<div style="border-top:1px solid #eee;margin-top:6px;padding-top:10px;font-size:12px;color:#555;">Oder Freischalt-Code von der Organisation:</div>'
-      +'<input class="pin-input" id="kfs-code" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="CODE" style="letter-spacing:3px;text-transform:uppercase;" aria-label="Freischalt-Code">'
-      +'<button class="login-btn" onclick="kfsCode()">Freischalten</button>'
+      +'<div id="kfs-wait" style="display:'+(_sent?'block':'none')+';text-align:center;margin-top:4px;"><div style="font-size:13px;color:#0F6E56;font-weight:700;">⏳ Warten auf die Organisation</div><div style="font-size:12px;color:#777;margin-top:2px;">Diese Seite lädt von selbst weiter, sobald du freigeschaltet bist.</div><div style="font-size:11.5px;color:#999;margin-top:8px;">Gerätecode (nur falls die Organisation danach fragt): <b style="letter-spacing:3px;font-size:14px;color:#555;" data-no-translate>'+kfsEsc(st.anfrage_code)+'</b></div></div>'
+      +'<details style="border-top:1px solid #eee;margin-top:10px;padding-top:8px;"><summary style="cursor:pointer;font-size:12.5px;color:#555;min-height:36px;">Ich habe einen Freischalt-Code von der Organisation</summary>'
+      +'<input class="pin-input" id="kfs-code" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="CODE" style="letter-spacing:3px;text-transform:uppercase;margin-top:6px;" aria-label="Freischalt-Code">'
+      +'<button class="login-btn" onclick="kfsCode()">Freischalten</button></details>'
       +'<div id="kfs-msg" style="color:#A32D2D;font-size:12px;text-align:center;min-height:14px;"></div>'
       +'<button class="back-btn" id="kfs-urgent" onclick="kfsUrgent()">🚨 Dringend — bitte schnell freigeben</button>';
   }else if(s==='gesperrt_zeit'){
