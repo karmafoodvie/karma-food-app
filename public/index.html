@@ -2110,7 +2110,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.561';
+const APP_VERSION='6.99.562';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -27152,7 +27152,8 @@ async function kfRepDispStats(R){
     if(so/a.length>=0.75) knapp.push({txt:nm+': '+so+' von '+a.length+' Terminen ausverkauft → mehr schicken',w:so/a.length+a.length/100});
     else if(re.length/a.length>=0.6){ const o=Math.round(re.reduce((s,x)=>s+x.lo,0)/re.length); viel.push({txt:nm+': '+re.length+' von '+a.length+' Terminen mit Rest (Ø '+o+' Port.) → weniger schicken',w:re.length/a.length+a.length/100}); } });
   knapp.sort((a,b)=>b.w-a.w); viel.sort((a,b)=>b.w-a.w);
-  return {total,byStore,byCat,knapp,viel};
+  const byWd=[1,2,3,4,5].map(w=>Object.assign({wd:w,name:WD[w]},agg(cur.filter(x=>new Date(x.d+'T12:00:00').getDay()===w)))).filter(x=>x.n>=8);
+  return {total,byStore,byCat,byWd,knapp,viel};
 }
 function kfRepPct(a,b){ return b?Math.round(100*a/b)+' %':'–'; }
 async function kfRepKern(R){
@@ -27165,6 +27166,7 @@ async function kfRepKern(R){
   const knappSt=S.byStore.slice().sort((a,b)=>b.so/b.n-a.so/a.n)[0], restSt=S.byStore.slice().sort((a,b)=>b.port-a.port)[0];
   if(knappSt&&knappSt.so) L.push('Am knappsten: <b>'+knappSt.name+'</b> ('+knappSt.so+' von '+knappSt.n+' ausverkauft, '+knappSt.fr+' früh)');
   if(restSt&&restSt.port) L.push('Meiste Reste: <b>'+restSt.name+'</b> ('+restSt.port+' Port. übrig)');
+  if(S.byWd&&S.byWd.length>=3){ const wk=S.byWd.slice().sort((a,b)=>b.so/b.n-a.so/a.n)[0], wr=S.byWd.slice().sort((a,b)=>b.port/b.n-a.port/a.n)[0]; if(wk.so) L.push('📅 Tag zählt mehr als Gericht: <b>'+wk.name+'</b> am knappsten ('+kfRepPct(wk.so,wk.n)+' ausverkauft)'+(wr&&wr.port&&wr.wd!==wk.wd?', <b>'+wr.name+'</b> mit den meisten Resten (Ø '+(Math.round(10*wr.port/wr.n)/10).toString().replace('.',',')+' Port. je Eintrag)':'')); }
   S.knapp.slice(0,3).forEach(x=>L.push('🔥 '+escAttr(x.txt)));
   S.viel.slice(0,2).forEach(x=>L.push('📦 '+escAttr(x.txt)));
   return head+'<ul style="margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.55;">'+L.map(l=>'<li>'+l+'</li>').join('')+'</ul>'+foot;
