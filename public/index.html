@@ -2110,7 +2110,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.548';
+const APP_VERSION='6.99.549';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -6368,6 +6368,142 @@ window.markMonthlyCleaningDone=markMonthlyCleaningDone;
 
 
 // ---- HELP-MENÜ (17.12.26, Wunsch Tini): ersetzt das "?" — Gut zu wissen im Store + Store Guide + Hilfe/Ansprechpartner ----
+// ---- FILIALE & ZUGÄNGE (21.12.26, Wunsch Tini) ----
+// Infos je Standort aus store_infos. Die Tabelle ist für den Anon-Key gesperrt; Codes kommen nur über
+// store_geheimnisse_lesen (Filial-PIN oder Organisations-Sitzung). Keine Codes im Quelltext.
+const KF_FIL_STORES=[['lb','Laurenzerberg'],['boerse','Börse'],['1020','Ausstellungsstr.'],['3400','Stadtplatz'],['kitchen','Küche']];
+let _kfFil={store:null,rows:[],sec:null,shown:{},timers:{},edit:null,ask:false,msg:'',del:null};
+function kfFilIsOrg(){ return !!(currentStore&&currentStore.id==='zentrale'); }
+async function kfFilOpen(){
+  const old=document.getElementById('kf-fil-ov'); if(old){ kfFilClose(); return; }
+  _kfFil={store:kfFilIsOrg()?'boerse':(currentStore&&currentStore.id),rows:[],sec:null,shown:{},timers:{},edit:null,ask:false,msg:'',del:null};
+  const ov=document.createElement('div'); ov.id='kf-fil-ov';
+  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:9999;display:flex;align-items:flex-start;justify-content:center;padding:56px 12px 12px;overflow-y:auto;';
+  ov.onclick=function(e){ if(e.target===ov) kfFilClose(); };
+  document.body.appendChild(ov);
+  await kfFilLoad();
+}
+function kfFilClose(){ Object.keys(_kfFil.timers).forEach(function(k){ clearTimeout(_kfFil.timers[k]); }); _kfFil.sec=null; const o=document.getElementById('kf-fil-ov'); if(o) o.remove(); }
+async function kfFilLoad(){
+  let rows=null;
+  try{ rows=(await api('rpc/store_infos_lesen',{method:'POST',body:JSON.stringify({p_store:_kfFil.store})}))||[]; }catch(e){ rows=null; }
+  _kfFil.rows=rows; _kfFil.sec=null; _kfFil.shown={}; _kfFil.edit=null; _kfFil.ask=false; _kfFil.msg='';
+  if(kfFilIsOrg()&&kfsAdmSess()) await kfFilFetch(null,true);
+  kfFilRender();
+}
+async function kfFilFetch(pin,silent){
+  try{
+    const r=await api('rpc/store_geheimnisse_lesen',{method:'POST',body:JSON.stringify({p_store:_kfFil.store,p_pin:pin||null,p_sitzung:kfFilIsOrg()?(kfsAdmSess()||null):null})});
+    const m={}; (r||[]).forEach(function(x){ m[x.id]=x.wert; }); _kfFil.sec=m; _kfFil.ask=false; _kfFil.msg=''; return true;
+  }catch(e){
+    const t=String((e&&e.message)||e);
+    if(kfFilIsOrg()&&/nicht_berechtigt/i.test(t)) kfsAdmSet(null);
+    if(!silent) _kfFil.msg=/gesperrt/i.test(t)?'Zu viele Versuche — bitte 5 Minuten warten.':'PIN stimmt nicht.';
+    return false;
+  }
+}
+async function kfFilStore(id){ _kfFil.store=id; await kfFilLoad(); }
+async function kfFilUnlock(){
+  const i=document.getElementById('kf-fil-pin'); const pin=i?i.value:''; if(!pin) return;
+  if(kfFilIsOrg()){
+    const r=await kfsLogin('zentrale',pin);
+    if(r&&r.status==='ok'&&r.sitzung){ kfsAdmSet(r.sitzung); await kfFilFetch(null); }
+    else _kfFil.msg=(r&&r.status==='gesperrt')?'Gesperrt für '+kfsFmtSek(r.sekunden)+' Min.':'PIN stimmt nicht.';
+  } else { await kfFilFetch(pin); }
+  kfFilRender();
+}
+function kfFilTap(id){
+  if(!_kfFil.sec){ _kfFil.ask=true; kfFilRender(); setTimeout(function(){ const i=document.getElementById('kf-fil-pin'); if(i) i.focus(); },50); return; }
+  const row=_kfFil.rows.find(function(r){ return r.id===id; }); const v=_kfFil.sec[id];
+  if(v==null) return;
+  _kfFil.shown[id]=true; clearTimeout(_kfFil.timers[id]);
+  _kfFil.timers[id]=setTimeout(function(){ delete _kfFil.shown[id]; kfFilRender(); },30000);
+  try{ navigator.clipboard&&navigator.clipboard.writeText(String(v)); }catch(e){}
+  kfFilRender();
+}
+function kfFilHide(id){ delete _kfFil.shown[id]; clearTimeout(_kfFil.timers[id]); kfFilRender(); }
+function kfFilRender(){
+  const ov=document.getElementById('kf-fil-ov'); if(!ov) return;
+  const org=kfFilIsOrg(), rows=_kfFil.rows, e=escHtml;
+  const sn=(KF_FIL_STORES.find(function(s){ return s[0]===_kfFil.store; })||[0,_kfFil.store])[1];
+  let h='<div style="background:#F5F5F3;border-radius:16px;padding:14px;max-width:460px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.25);">'
+    +'<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;"><div><div style="font-size:16px;font-weight:800;">🏠 Filiale &amp; Zugänge</div><div style="font-size:11.5px;color:var(--muted);" data-no-translate>'+e(sn)+'</div></div><button onclick="kfFilClose()" aria-label="Schließen" style="background:none;border:none;font-size:22px;cursor:pointer;min-width:44px;min-height:44px;">✕</button></div>';
+  if(org) h+='<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">'+KF_FIL_STORES.map(function(s){ const on=s[0]===_kfFil.store; return '<button onclick="kfFilStore(\''+s[0]+'\')" style="padding:7px 10px;border-radius:16px;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid #1a1a18;background:'+(on?'#1a1a18':'#fff')+';color:'+(on?'#D4FF3F':'#1a1a18')+';" data-no-translate>'+e(s[1])+'</button>'; }).join('')+'</div>';
+  if(rows===null){ h+='<div style="font-size:12.5px;color:var(--muted);padding:10px 0;">Konnte nicht geladen werden. Bitte später nochmal.</div></div>'; ov.innerHTML=h; return; }
+  const of=function(b){ return rows.filter(function(r){ return r.bereich===b; }); };
+  const card='background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px 12px;';
+  const lbl=function(t){ return '<div style="font-size:10.5px;font-weight:700;letter-spacing:.05em;color:var(--muted);margin:12px 0 6px;">'+t+'</div>'; };
+  const pen=function(r){ return (org&&_kfFil.sec)?'<button onclick="kfFilEdit('+r.id+')" aria-label="Bearbeiten" style="background:none;border:none;cursor:pointer;font-size:14px;min-width:36px;min-height:36px;">✏️</button>':''; };
+  // Filiale
+  const fi=of('filiale');
+  h+=lbl('📍 FILIALE');
+  if(!fi.length) h+='<div style="'+card+'font-size:12.5px;color:var(--muted);">Noch nicht eingetragen — bitte bei der Organisation melden.</div>';
+  else h+='<div style="'+card+'">'+fi.map(function(r){
+    let v=e(r.wert||''); const L=String(r.label||'').toLowerCase();
+    if(/adress/.test(L)) v='<a href="https://www.google.com/maps/search/?api=1&amp;query='+encodeURIComponent(r.wert||'')+'" target="_blank" rel="noopener" style="color:#0F6E56;font-weight:700;text-decoration:none;">'+v+' ↗</a>';
+    else if(/tel|handy|nummer/.test(L)) v='<a href="tel:'+e(String(r.wert||'').replace(/[^\d+]/g,''))+'" style="color:#0F6E56;font-weight:700;text-decoration:none;">'+v+' 📞</a>';
+    return '<div style="display:flex;align-items:center;gap:10px;padding:6px 0;font-size:13.5px;"><span style="font-size:18px;">'+e(r.icon||'')+'</span><span style="flex:1;" data-no-translate>'+v+'</span>'+pen(r)+'</div>';
+  }).join('')+'</div>';
+  // Wo ist was
+  const orte=of('ort');
+  h+=lbl('🚪 WO IST WAS?');
+  if(!orte.length) h+='<div style="'+card+'font-size:12.5px;color:var(--muted);">Noch nicht eingetragen.</div>';
+  else h+='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;">'+orte.map(function(r){
+    return '<div style="'+card+'position:relative;"><div style="font-size:20px;">'+e(r.icon||'')+'</div><div style="font-size:12px;font-weight:700;margin-top:2px;">'+e(r.label)+'</div><div style="font-size:12.5px;color:#444;margin-top:2px;line-height:1.35;" data-no-translate>'+e(r.wert||'')+'</div>'+(r.hinweis?'<div style="font-size:11px;color:var(--muted);margin-top:3px;">'+e(r.hinweis)+'</div>':'')+'<div style="position:absolute;top:0;right:0;">'+pen(r)+'</div></div>';
+  }).join('')+'</div>';
+  // Zugänge
+  const zug=of('zugang');
+  h+=lbl('🔐 ZUGÄNGE');
+  if(_kfFil.ask&&!_kfFil.sec) h+='<div style="'+card+'margin-bottom:8px;"><div style="font-size:12.5px;margin-bottom:6px;">Zur Sicherheit bitte '+(org?'die PIN der Organisation':'den PIN eurer Filiale')+' eingeben:</div><div style="display:flex;gap:8px;"><input id="kf-fil-pin" class="pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off" aria-label="PIN" onkeydown="if(event.key===\'Enter\')kfFilUnlock()" style="flex:1;"><button onclick="kfFilUnlock()" style="background:#1a1a18;color:#D4FF3F;border:none;border-radius:10px;padding:0 16px;font-weight:700;cursor:pointer;min-height:44px;">OK</button></div>'+(_kfFil.msg?'<div style="color:#A32D2D;font-size:12px;margin-top:6px;">'+e(_kfFil.msg)+'</div>':'')+'</div>';
+  if(!zug.length) h+='<div style="'+card+'font-size:12.5px;color:var(--muted);">Noch nicht eingetragen.</div>';
+  else h+=zug.map(function(r){
+    let val;
+    if(!r.geheim) val='<div style="font-size:14px;font-weight:700;" data-no-translate>'+e(r.wert||'')+'</div>';
+    else if(_kfFil.shown[r.id]) val='<div style="display:flex;align-items:center;gap:8px;"><span style="font-family:monospace;font-size:20px;font-weight:800;letter-spacing:1px;background:#D4FF3F;border-radius:8px;padding:2px 10px;" data-no-translate>'+e(_kfFil.sec[r.id]||'')+'</span><span style="font-size:11px;color:#166534;">kopiert ✓</span><button onclick="event.stopPropagation();kfFilHide('+r.id+')" style="background:none;border:none;color:var(--muted);font-size:12px;cursor:pointer;min-height:36px;">verbergen</button></div>';
+    else val='<div style="font-size:18px;letter-spacing:3px;color:#666;">•••••• <span style="font-size:11px;letter-spacing:0;color:var(--muted);">tippen zum Anzeigen</span></div>';
+    return '<div '+(r.geheim&&!_kfFil.shown[r.id]?'onclick="kfFilTap('+r.id+')" role="button" tabindex="0" ':'')+'style="'+card+'margin-bottom:8px;display:flex;align-items:center;gap:10px;min-height:56px;'+(r.geheim?'cursor:pointer;':'')+'"><span style="font-size:22px;">'+e(r.icon||'')+'</span><div style="flex:1;min-width:0;"><div style="font-size:12px;font-weight:700;color:#444;">'+e(r.label)+'</div>'+val+(r.hinweis?'<div style="font-size:11px;color:var(--muted);margin-top:2px;" data-no-translate>'+e(r.hinweis)+'</div>':'')+'</div>'+pen(r)+'</div>';
+  }).join('');
+  if(org&&_kfFil.sec) h+='<button onclick="kfFilEdit(0)" style="width:100%;margin-top:6px;background:#fff;border:1.5px dashed #0F6E56;color:#0F6E56;border-radius:12px;padding:10px;font-weight:700;cursor:pointer;min-height:44px;">+ Eintrag</button>';
+  if(org&&!_kfFil.sec&&!_kfFil.ask) h+='<button onclick="kfFilTap(0)" style="width:100%;margin-top:6px;background:#fff;border:1.5px solid #1a1a18;border-radius:12px;padding:10px;font-weight:700;cursor:pointer;min-height:44px;">🔓 Bearbeiten &amp; Codes freischalten</button>';
+  if(_kfFil.edit) h+=kfFilFormHtml();
+  h+='</div>';
+  ov.innerHTML=h;
+  if(!_kfFil.ask&&typeof translateEl==='function'&&lang!=='de') translateEl(ov);
+}
+function kfFilFormHtml(){
+  const x=_kfFil.edit, e=escHtml, inp='width:100%;padding:9px;border:1px solid var(--border);border-radius:8px;font-size:13px;margin-bottom:6px;box-sizing:border-box;';
+  return '<div style="position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10000;display:flex;align-items:flex-start;justify-content:center;padding:56px 12px;overflow-y:auto;"><div style="background:#fff;border-radius:14px;padding:14px;max-width:420px;width:100%;">'
+    +'<div style="font-weight:800;font-size:15px;margin-bottom:8px;">'+(x.id?'Eintrag ändern':'Neuer Eintrag')+'</div>'
+    +'<select id="kfe-bereich" style="'+inp+'"><option value="filiale"'+(x.bereich==='filiale'?' selected':'')+'>📍 Filiale</option><option value="ort"'+(x.bereich==='ort'?' selected':'')+'>🚪 Wo ist was</option><option value="zugang"'+(x.bereich==='zugang'?' selected':'')+'>🔐 Zugang</option></select>'
+    +'<input id="kfe-icon" placeholder="Icon (z. B. 🔑)" value="'+e(x.icon||'')+'" style="'+inp+'"><input id="kfe-label" placeholder="Name (z. B. WLAN)" value="'+e(x.label||'')+'" style="'+inp+'"><input id="kfe-wert" placeholder="Wert / Code" value="'+e(x.wert||'')+'" style="'+inp+'"><input id="kfe-hinweis" placeholder="Hinweis (optional)" value="'+e(x.hinweis||'')+'" style="'+inp+'">'
+    +'<label style="display:flex;align-items:center;gap:8px;font-size:13px;margin:4px 0 8px;"><input type="checkbox" id="kfe-geheim"'+(x.geheim?' checked':'')+' style="width:20px;height:20px;"> Geheim (verdeckt, nur mit PIN sichtbar)</label>'
+    +'<input id="kfe-sort" type="number" placeholder="Reihenfolge" value="'+(x.sort_order||0)+'" style="'+inp+'">'
+    +(_kfFil.msg?'<div style="color:#A32D2D;font-size:12px;margin-bottom:6px;">'+e(_kfFil.msg)+'</div>':'')
+    +'<div style="display:flex;gap:8px;"><button onclick="kfFilSave()" style="flex:1;background:#1a1a18;color:#D4FF3F;border:none;border-radius:10px;padding:11px;font-weight:700;cursor:pointer;min-height:44px;">Speichern</button><button onclick="_kfFil.edit=null;_kfFil.msg=\'\';kfFilRender()" style="background:#eee;border:none;border-radius:10px;padding:11px 14px;cursor:pointer;min-height:44px;">Abbrechen</button></div>'
+    +(x.id?'<button onclick="kfFilDelete()" style="width:100%;margin-top:8px;background:none;border:none;color:#B91C1C;font-size:12.5px;cursor:pointer;min-height:40px;">'+(_kfFil.del===x.id?'Wirklich löschen? Nochmal tippen':'🗑 Löschen')+'</button>':'')
+    +'</div></div>';
+}
+function kfFilEdit(id){
+  _kfFil.msg=''; _kfFil.del=null;
+  if(!id){ _kfFil.edit={id:0,bereich:'zugang',icon:'',label:'',wert:'',hinweis:'',geheim:true,sort_order:(_kfFil.rows.length+1)}; }
+  else { const r=_kfFil.rows.find(function(q){ return q.id===id; }); if(!r) return; _kfFil.edit={id:r.id,bereich:r.bereich,icon:r.icon,label:r.label,wert:r.geheim?(_kfFil.sec&&_kfFil.sec[r.id]):r.wert,hinweis:r.hinweis,geheim:r.geheim,sort_order:r.sort_order}; }
+  kfFilRender();
+}
+async function kfFilSave(){
+  const g=function(i){ const el=document.getElementById(i); return el?el.value:''; };
+  const label=g('kfe-label').trim(); if(!label){ _kfFil.msg='Bitte einen Namen eingeben.'; kfFilRender(); return; }
+  try{
+    await api('rpc/store_info_speichern',{method:'POST',body:JSON.stringify({p_sitzung:kfsAdmSess(),p_id:_kfFil.edit.id||null,p_store:_kfFil.store,p_bereich:g('kfe-bereich'),p_icon:g('kfe-icon').trim()||null,p_label:label,p_wert:g('kfe-wert').trim()||null,p_hinweis:g('kfe-hinweis').trim()||null,p_geheim:document.getElementById('kfe-geheim').checked,p_sort:parseInt(g('kfe-sort'))||0})});
+    showToast('✔ Gespeichert'); await kfFilLoad();
+  }catch(err){ _kfFil.msg='Hat nicht geklappt — bitte nochmal Org-PIN eingeben.'; if(/nicht_berechtigt/i.test(String(err&&err.message))) kfsAdmSet(null); kfFilRender(); }
+}
+async function kfFilDelete(){
+  if(_kfFil.del!==_kfFil.edit.id){ _kfFil.del=_kfFil.edit.id; kfFilRender(); return; }
+  try{ await api('rpc/store_info_loeschen',{method:'POST',body:JSON.stringify({p_sitzung:kfsAdmSess(),p_id:_kfFil.edit.id})}); showToast('Gelöscht'); await kfFilLoad(); }
+  catch(err){ _kfFil.msg='Hat nicht geklappt.'; kfFilRender(); }
+}
+window.kfFilOpen=kfFilOpen; window.kfFilClose=kfFilClose; window.kfFilTap=kfFilTap; window.kfFilHide=kfFilHide; window.kfFilUnlock=kfFilUnlock; window.kfFilStore=kfFilStore; window.kfFilEdit=kfFilEdit; window.kfFilSave=kfFilSave; window.kfFilDelete=kfFilDelete;
+
 async function kfHelpOpen(){
   const old=document.getElementById('kf-help-ov'); if(old){ old.remove(); return; }
   let ent=window._kfHelpEntries;
@@ -6378,7 +6514,7 @@ async function kfHelpOpen(){
   const warn=ent.filter(e=>String(e.titel||'').indexOf('⚠️')===0), rest=ent.filter(e=>String(e.titel||'').indexOf('⚠️')!==0);
   const sn=escHtml(String((currentStore&&currentStore.name)||'').replace(/^Karma Food\s*/i,''));
   const row=(e,open)=>'<details '+(open?'open ':'')+'style="border-top:0.5px solid #B5D4F4;padding:7px 0;"><summary style="cursor:pointer;font-size:13.5px;font-weight:700;">'+escHtml(e.titel)+'</summary><div style="font-size:12.5px;color:var(--sub);white-space:pre-wrap;margin-top:4px;">'+escHtml(e.inhalt||'')+'</div></details>';
-  const btn=(ic,t,sub,go)=>'<button onclick="document.getElementById(\'kf-help-ov\').remove();goTo(\''+go+'\')" style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-top:8px;cursor:pointer;"><span style="font-size:20px;">'+ic+'</span><span style="flex:1;"><span style="display:block;font-size:13.5px;font-weight:700;color:#1a1a18;">'+t+'</span><span style="display:block;font-size:11.5px;color:var(--muted);">'+sub+'</span></span><span style="color:var(--muted);">›</span></button>';
+  const btn=(ic,t,sub,go)=>'<button onclick="document.getElementById(\'kf-help-ov\').remove();'+(go==='kfFilOpen'?'kfFilOpen()':'goTo(\''+go+'\')')+'" style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-top:8px;cursor:pointer;"><span style="font-size:20px;">'+ic+'</span><span style="flex:1;"><span style="display:block;font-size:13.5px;font-weight:700;color:#1a1a18;">'+t+'</span><span style="display:block;font-size:11.5px;color:var(--muted);">'+sub+'</span></span><span style="color:var(--muted);">›</span></button>';
   const ov=document.createElement('div'); ov.id='kf-help-ov';
   ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:9998;display:flex;align-items:flex-start;justify-content:center;padding:56px 12px 12px;overflow-y:auto;';
   ov.onclick=e=>{ if(e.target===ov) ov.remove(); };
@@ -6386,7 +6522,8 @@ async function kfHelpOpen(){
     +'<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;"><div style="font-size:16px;font-weight:800;">Help</div><button onclick="document.getElementById(\'kf-help-ov\').remove()" aria-label="Schließen" style="border:none;background:transparent;font-size:22px;color:var(--muted);cursor:pointer;line-height:1;">×</button></div>'
     +((currentStore&&currentStore.id!=='zentrale'&&currentStore.id!=='kitchen')?'<div style="background:#EFF6FF;border:1px solid #B5D4F4;border-radius:12px;padding:10px 12px;"><div style="font-size:12.5px;font-weight:800;color:#185FA5;margin-bottom:4px;">📍 Gut zu wissen in '+sn+'</div>'
       +(ent.length?warn.map(e=>row(e,true)).join('')+rest.map(e=>row(e,false)).join(''):'<div style="font-size:12px;color:var(--muted);">Noch keine Einträge für diesen Store.</div>')+'</div>':'')
-    +btn('📖','Store Guide','Geräte, Abläufe, Zugänge, Besonderheiten','guide')
+    +btn('🏠','Filiale & Zugänge','Adresse, Wo ist was, Codes','kfFilOpen')
+    +btn('📖','Store Guide','Geräte, Abläufe, Besonderheiten','guide')
     +btn('🙋','Hilfe & Ansprechpartner','Wen fragen?','hilfe')
     +'</div>';
   document.body.appendChild(ov);
