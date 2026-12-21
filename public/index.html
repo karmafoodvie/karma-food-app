@@ -2110,7 +2110,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.546';
+const APP_VERSION='6.99.547';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -25090,7 +25090,7 @@ async function kaLoad(){
   d.maps=maps; d.sentAt=(nf&&nf[0])?new Date(nf[0].am).toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Vienna'}):null;
   const menu=(getTodayMenu()||[]).filter(x=>x.name&&!x.name.startsWith('ÖL')&&!x.name.startsWith('ZUTATEN'));
   const dishes=menu.map(x=>({name:x.name,slot:x.slot})); dishes.push({name:REIS_DISH_NAME,slot:'reis'});
-  dishes.forEach(x=>{ const cat=mapDishNameToCategory(x.name,x.slot); const sum=(fc||[]).filter(f=>mapDishNameToCategory(f.dish_name)===cat).reduce((a,f)=>qn(a+qn(f.qty)),0); x.plan=Math.ceil(sum-0.0001); });
+  dishes.forEach(x=>{ const cat=mapDishNameToCategory(x.name,x.slot); const sum=(fc||[]).filter(f=>mapDishNameToCategory(f.dish_name)===cat).reduce((a,f)=>qn(a+qn(f.qty)),0); x.plan=Math.round(sum*100)/100; });
   d.dishes=dishes;
   await Promise.all([kaLoadOrders(d),kaLoadSweets(d)]);
   return d;
@@ -25138,11 +25138,12 @@ function kaViewSchicht(){
     +'<button class="ka-chk" onclick="goTo(\'maengel\')"><span class="ka-ico">🛠️</span><span class="ka-lbl">Etwas ist kaputt (Schaden melden)</span></button></div>'
     +kaNext(0,'Weiter zu Zahlen',true,'');
 }
+function kaFmt(n){ return String(Math.round(n*100)/100).replace('.',','); }
 function kaStp(i,field){
   const z=kaZ(i), x=KA.d.dishes[i];
   if(field==='recv'){
     const v=z.behaelter_erhalten, set=v!=null;
-    return '<div class="ka-stp'+(set?' set':'')+'"><div class="ka-lr"><label>📦 Behälter erhalten (ganze)</label><span class="ka-plan">Plan: '+x.plan+'</span></div><div class="ka-ctl"><button onclick="kaChg('+i+',\'recv\',-1)" aria-label="weniger">−</button><div class="ka-val'+(set?'':' prop')+'">'+(set?v:x.plan)+'</div><button onclick="kaChg('+i+',\'recv\',1)" aria-label="mehr">+</button>'
+    return '<div class="ka-stp'+(set?' set':'')+'"><div class="ka-lr"><label>📦 Behälter erhalten</label><span class="ka-plan">Plan: '+kaFmt(x.plan)+'</span></div><div class="ka-ctl"><button onclick="kaChg('+i+',\'recv\',-0.25)" aria-label="weniger">−</button><div class="ka-val'+(set?'':' prop')+'">'+kaFmt(set?v:x.plan)+'</div><button onclick="kaChg('+i+',\'recv\',0.25)" aria-label="mehr">+</button>'
       +(set?'<div class="ka-okl">✓ eingetragen</div>':'<button class="ka-ok" onclick="kaSet('+i+',\'recv\','+x.plan+')">✓ Stimmt</button>')+'</div></div>';
   }
   const v=z.uebrig_portionen, set=v!=null;
@@ -25153,7 +25154,7 @@ function kaStp(i,field){
 function kaViewZahlen(){
   const ds=KA.d.dishes; const offen=ds.filter((x,i)=>{ const z=kaZ(i); return z.behaelter_erhalten==null||z.uebrig_portionen==null; }).length;
   return kaHero('Zahlen eintragen','Pflicht für jedes Gericht. Bitte ehrlich nachsehen, damit wir morgen richtig planen können.','<div class="ka-count">'+(ds.length-offen)+' / '+ds.length+'</div>')
-    +'<div class="ka-how"><div><b>📦 Behälter erhalten:</b> Wie viele <u>ganze</u> Behälter wurden geliefert? Die Zahl kommt aus unserer Planung. Stimmt sie, tippe „Stimmt“. Sonst ändere sie mit + und −.</div>'
+    +'<div class="ka-how"><div><b>📦 Behälter erhalten:</b> Wie viele Behälter wurden geliefert (z. B. 1,5)? Die Zahl kommt genau aus unserer Planung. Stimmt sie, tippe „Stimmt“. Sonst ändere sie mit + und − (¼-Schritte).</div>'
     +'<div><b>🍽️ Übrig geblieben:</b> Was ist am Ende <u>übrig</u>? Zähle in <b>Portionen</b>, nicht in Behältern. <b>1 Behälter = 20 Portionen.</b></div>'
     +'<button class="ka-btn" onclick="showContainerInfo()">ⓘ Umrechnung ansehen</button></div>'
     +'<div class="ka-bar"><i style="width:'+((ds.length-offen)/Math.max(1,ds.length)*100)+'%"></i></div>'
@@ -25271,7 +25272,7 @@ async function kaSet(i,field,v){
   const x=KA.d.dishes[i]; const z=Object.assign({},kaZ(i)); if(field==='recv') z.behaelter_erhalten=v; else z.uebrig_portionen=v; KA.d.zahlen[x.name]=z; kaRender();
   try{ await kaSaveZahl(i); }catch(e){ console.error(e); showToast('Fehler beim Speichern — bitte nochmal tippen',true); }
 }
-function kaChg(i,field,d){ const z=kaZ(i), x=KA.d.dishes[i]; const base=field==='recv'?(z.behaelter_erhalten==null?x.plan:z.behaelter_erhalten):(z.uebrig_portionen==null?0:z.uebrig_portionen); kaSet(i,field,Math.max(0,Math.min(field==='recv'?99:400,base+d))); }
+function kaChg(i,field,d){ const z=kaZ(i), x=KA.d.dishes[i]; const base=field==='recv'?(z.behaelter_erhalten==null?x.plan:z.behaelter_erhalten):(z.uebrig_portionen==null?0:z.uebrig_portionen); kaSet(i,field,Math.round(Math.max(0,Math.min(field==='recv'?99:400,base+d))*100)/100); }
 async function kaSwTog(aid,sid){
   const cell=(KA.d.sw[aid]||{})[sid]; if(!cell) return; cell.p=!cell.p; kaRender();
   try{ await api('orders?article_id=eq.'+aid+'&store_id=eq.'+encodeURIComponent(sid)+'&order_date=eq.'+todayISO(),{method:'PATCH',body:JSON.stringify({eingepackt:cell.p})}); }
