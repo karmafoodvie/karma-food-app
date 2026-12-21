@@ -2110,7 +2110,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.558';
+const APP_VERSION='6.99.559';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -13285,12 +13285,13 @@ async function renderOrgStoreForecast(){
         const dcCats=[...new Set(Object.keys(catIndex).map(k=>k.slice(k.indexOf('|')+1)))].filter(c=>!KF_REL_OHNE.includes(c));
         const dc=dcCats.reduce((sum,c)=>sum+(catIndex[dateStr+'|'+c]||[]).reduce((a,x)=>a+(Number(x.qty)||0),0),0);
         if(dc>0){
-          const fac=rfAll.n>=4?rfAll.f:0.5; const rf=rfAll;
+          const rf=kfReisFaktor(catIndex, dispByDateCat, todayStr, new Date(dateStr+'T12:00:00').getDay()); const fac=rf.n>=4?rf.f:0.5;
+          window._reisFacTag=window._reisFacTag||{}; window._reisFacTag[orgPlanStore+'|'+dateStr]=fac;
           const floorQ=Math.max(0.25,Math.round(dc*fac*4)/4);
           if(cur!=null && cur>0 && cur<floorQ*0.8) reisWarn=`<div style="font-size:9px;color:#DC2626;font-weight:700;line-height:1.2;">⚠ wenig Reis<br>sonst ≈ ${formatQty(floorQ)}</div>`;
           { const old=suggRegQty;
             suggRegQty=floorQ;
-            suggRegReason=`Reis ≈ ${(Math.round(fac*100)/100).toString().replace('.',',')} × Hauptgerichte (${formatQty(dc)})`+(rf.n>=4?` · gelernt aus ${rf.n} Terminen`:' · Standard, zu wenig Daten')+(old!=null&&old!==floorQ?` (statt Ø ${formatQty(old)})`:''); }
+            suggRegReason=`Reis ≈ ${(Math.round(fac*100)/100).toString().replace('.',',')} × Hauptgerichte (${formatQty(dc)})`+(rf.n>=4?` · gelernt aus ${rf.n} ${rf.wd?'gleichen Wochentagen':'Terminen'}`:' · Standard, zu wenig Daten')+(old!=null&&old!==floorQ?` (statt Ø ${formatQty(old)})`:''); }
         }
       }
       if(suggRegQty!=null && dateStr>todayStr) orgEstLogRows.push({store_id:orgPlanStore, forecast_date:dateStr, dish_name:dish, category:cat, suggested_qty:suggRegQty, suggestion_reason:suggRegReason.slice(0,500)});
@@ -13348,9 +13349,20 @@ window.toggleOrgDetail=toggleOrgDetail;
 const KF_REL_OHNE=['Reis','Salat','Lasagne','Samosas','Meatballs','MixPortion']; // Meatballs = Stück, keine Behälter
 // Lernender Reis-Faktor (Wunsch 04.12.26): aus den Terminen DIESER Filiale wird fortlaufend gelernt, wie viel Reis je Behälter Hauptgericht passt.
 // Start 0,5; ausverkauft -> Faktor steigt, viel entsorgt (>2) -> sinkt, sonst Richtung beobachtete Relation. Nur Termine vor 'bisDatum'.
-function kfReisFaktor(catIndex, dispByDateCat, bisDatum){
+function kfReisFaktor(catIndex, dispByDateCat, bisDatum, wd){
   const cats=[...new Set(Object.keys(catIndex).map(k=>k.slice(k.indexOf('|')+1)))].filter(c=>!KF_REL_OHNE.includes(c));
-  const dates=[...new Set(Object.keys(catIndex).map(k=>k.slice(0,10)))].filter(d=>d<bisDatum).sort();
+  let dates=[...new Set(Object.keys(catIndex).map(k=>k.slice(0,10)))].filter(d=>d<bisDatum).sort();
+  // Wochentags-Faktor (21.12.26): Montag ist bei Börse/LB oft schon mittags ausverkauft, Reis braucht dort mehr als Di–Do.
+  // Mit Wochentag (wd 0–6) wird nur aus Terminen dieses Wochentags gelernt — erst ab 4 gewerteten Terminen, sonst Gesamtfaktor.
+  if(wd!=null){
+    const dw=dates.filter(d=>new Date(d+'T12:00:00').getDay()===wd);
+    const r=kfReisFaktor(catIndex, dispByDateCat, bisDatum, null);
+    const rw=kfReisFaktorCalc(catIndex, dispByDateCat, dw, cats);
+    return rw.n>=4?Object.assign(rw,{wd:true}):r;
+  }
+  return kfReisFaktorCalc(catIndex, dispByDateCat, dates, cats);
+}
+function kfReisFaktorCalc(catIndex, dispByDateCat, dates, cats){
   let f=0.5, n=0;
   dates.forEach(d=>{
     const rl=catIndex[d+'|Reis']; if(!rl||!rl.length) return;
@@ -13359,8 +13371,9 @@ function kfReisFaktor(catIndex, dispByDateCat, bisDatum){
     if(!(m>0)) return;
     const dp=dispByDateCat[d+'|Reis']; if(!dp) return; // ohne Ergebnis (Entsorgung/ausverkauft) nichts zu lernen
     const ratio=reis/m; let target;
-    if(dp.soldOutTime) target=ratio*1.15;
-    else if((dp.leftover||0)>2) target=ratio*((dp.leftover||0)>6?0.85:0.92);
+    // leftover_qty sind PORTIONEN (nicht Behälter) — Schwellen wie die Ampel (>4 etwas zu viel, >10 zu viel). Ausverkauft wiegt stärker (verlorener Umsatz).
+    if(dp.soldOutTime) target=ratio*1.3;
+    else if((dp.leftover||0)>4) target=ratio*((dp.leftover||0)>10?0.9:0.96);
     else target=ratio;
     f=0.75*f+0.25*target; n++;
   });
@@ -14115,7 +14128,7 @@ function kfReisFolgt(srcEl){
     const store=srcEl.dataset.store, date=srcEl.dataset.date;
     const sc=mapDishNameToCategory(srcEl.dataset.dish);
     if(KF_REL_OHNE.includes(sc)) return;
-    const rf=(window._reisFac||{})[store]; const fac=rf&&rf.n>=4?rf.f:0.5;
+    const rf=(window._reisFac||{})[store]; const fac=((window._reisFacTag||{})[store+'|'+date])||(rf&&rf.n>=4?rf.f:0.5);
     const inputs=[...document.querySelectorAll('input[data-dish][data-date="'+date+'"][data-store="'+store+'"]')];
     let reisEl=null, m=0;
     inputs.forEach(el=>{
