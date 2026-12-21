@@ -2110,7 +2110,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.572';
+const APP_VERSION='6.99.573';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -27232,64 +27232,90 @@ function kfWrappedBtnHtml(compact){
   return '<div class="kfw-anim" onclick="kfWrappedOpen()" role="button" tabindex="0" style="margin:8px 0 10px;border-radius:14px;padding:12px 14px;cursor:pointer;display:flex;align-items:center;gap:10px;"><div style="font-family:Boldonse,sans-serif;font-size:13px;color:#1a1a18;flex:1;">KARMA FOOD WRAPPED 2026</div><div style="font-size:20px;">▶️</div></div>';
 }
 async function kfWrappedLoad(sid){
-  const SN={lb:'Laurenzerberg',boerse:'Börse','1020':'Ausstellungsstraße','3400':'Stadtplatz'};
-  const WD=['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
-  const mgP=apiAllPages('maengel?gemeldet_am=gte.2026-01-01&select=id,store_id').catch(()=>[]);
-  const [dp,fb,gf]=await Promise.all([
-    apiAllPages('disposal?disposal_date=gte.2026-01-01&disposal_date=lte.2026-12-31&select=store_id,disposal_date,dish_name,slot,leftover_qty,sold_out_time&order=disposal_date.asc,id.asc'),
-    apiAllPages('essen_feedback?datum=gte.2026-01-01&datum=lte.2026-12-31&select=ratings').catch(()=>[]),
-    apiAllPages('gaeste_feedback?menu_date=gte.2026-01-01&menu_date=lte.2026-12-31&select=menu_date,dish_name,location,rating,comment').catch(()=>[])]);
-  if(dp===null) return null;
-  const E=dp.filter(r=>SN[r.store_id]&&(r.sold_out_time||r.leftover_qty!=null)).map(r=>({st:r.store_id,d:r.disposal_date,cat:mapDishNameToCategory(r.dish_name,r.slot),so:!!r.sold_out_time,lo:Number(r.leftover_qty)||0}));
-  const mine=sid==='alle'?E:E.filter(x=>x.st===sid);
-  const tage=a=>new Set(a.map(x=>x.d)).size;
-  const pct=(a,b)=>b?Math.round(100*a/b):null;
-  const S=[]; const nm=sid==='alle'?'alle Standorte':SN[sid];
-  const pal=[['#D4FF3F','#1a1a18','#E94E1B'],['#E94E1B','#FFF8E7','#1a1a18'],['#1a1a18','#D4FF3F','#FFF8E7'],['#FFF8E7','#1a1a18','#E94E1B']];
-  const add=o=>{ const p=pal[S.length%4]; S.push(Object.assign({bg:p[0],fg:p[1],acc:p[2]},o)); };
-  add({kick:'KARMA FOOD WRAPPED 2026',big:'2026',text:'Euer Jahr in Zahlen: '+nm+'.',sub:'Tippen zum Weiterklicken →'});
-  if(mine.length>=20){
-    const so=mine.filter(x=>x.so).length;
-    add({kick:'DABEI GEWESEN',big:String(tage(mine)),text:'Tage, an denen '+nm+' dieses Jahr Gerichte eingetragen hat – insgesamt '+mine.length+' Einträge.',sub:'Seit Jänner 2026'});
-    const cats={}; mine.forEach(x=>{ (cats[x.cat]=cats[x.cat]||[]).push(x); });
-    const cl=Object.keys(cats).filter(c=>cats[c].length>=20).map(c=>({c,n:cats[c].length,p:pct(cats[c].filter(x=>x.so).length,cats[c].length)})).sort((a,b)=>b.p-a.p);
-    if(cl.length&&cl[0].p>0) add({kick:'AM SCHNELLSTEN WEG',big:escAttr(cl[0].c),text:cl[0].p+' % aller '+escAttr(cl[0].c)+'-Einträge waren ausverkauft. Das mögen die Gäste bei '+nm+' am liebsten.',sub:'Nur Kategorien mit mind. 20 Einträgen'});
-    const wd=[1,2,3,4,5].map(w=>{ const a=mine.filter(x=>new Date(x.d+'T12:00:00').getDay()===w); return {w,n:a.length,p:pct(a.filter(x=>x.so).length,a.length)}; }).filter(x=>x.n>=15).sort((a,b)=>b.p-a.p);
-    if(wd.length>=3&&wd[0].p>0) add({kick:'EUER STÄRKSTER TAG',big:WD[wd[0].w],text:'Am '+WD[wd[0].w]+' war am häufigsten ausverkauft ('+wd[0].p+' % der Einträge). Am ruhigsten: '+WD[wd[wd.length-1].w]+' ('+wd[wd.length-1].p+' %).',sub:'Gezählt über das ganze Jahr'});
-    const ohne=mine.filter(x=>x.so||x.lo<=4).length;
-    add({kick:'GRÜNER DAUMEN',big:pct(ohne,mine.length)+' %',text:'der Einträge: ausverkauft oder mit höchstens 4 Portionen übrig. Gut geplant, wenig weggeworfen.',sub:so+' Mal restlos ausverkauft'});
-  }
-  // Feedback: bestes Gericht (Crew + Gäste, alle Standorte, mind. 3 Bewertungen)
-  const by={}, add2=(k,v)=>{ if(k&&v>=1&&v<=5) (by[k]=by[k]||[]).push(v); };
-  let nC=0,nG=0;
-  (fb||[]).forEach(f=>{ const r=f.ratings||{}; Object.keys(r).forEach(g=>{ const v=typeof r[g]==='object'&&r[g]?Number(r[g].v):Number(r[g]); if(v>=1&&v<=5){ add2(String(g).trim(),v); nC++; } }); });
-  (gf||[]).forEach(x=>{ if(x.rating>=1&&x.rating<=5){ add2(String(x.dish_name||'').trim(),Number(x.rating)); nG++; } });
-  const dl=Object.keys(by).filter(k=>by[k].length>=3).map(k=>({k,v:kfRepAvg(by[k]),n:by[k].length})).sort((a,b)=>b.v-a.v||b.n-a.n);
-  if(dl.length) add({kick:'DAS GERICHT, DAS ALLE LIEBTEN',big:kfRepNum(dl[0].v)+' ★',text:escAttr(dl[0].k)+' – im Schnitt '+kfRepNum(dl[0].v)+' von 5 aus '+dl[0].n+' Bewertungen von Crew und Gästen.',sub:'Alle Standorte, mind. 3 Bewertungen'});
-  // Gäste-Zitate: nur positive, kurze, ohne Kritik/Personenbezug
-  const gut=/lecker|super|liebe|fantastisch|toll|schmeckt|top\b|danke|sehr gut|unfassbar|authentisch/i, schlecht=/leider|könnte|wäre|aber|manchmal|mitarbeiter|bedienung|esserin|eintönig|hunger/i;
-  const qs=(gf||[]).filter(x=>x.rating>=4&&x.comment).map(x=>({t:String(x.comment).trim(),l:x.location})).filter(q=>q.t.length>=12&&q.t.length<=90&&gut.test(q.t)&&!schlecht.test(q.t));
-  if(qs.length>=2) add({kick:'GÄSTE SAGEN',big:'“”',text:'<div style="text-align:left;font-size:17px;line-height:1.45;">'+qs.slice(0,4).map(q=>'<div style="margin:0 0 12px;">„'+escAttr(q.t)+'“<div style="font-size:11px;opacity:.7;">'+escAttr(q.l||'Gast')+'</div></div>').join('')+'</div>',sub:'Anonym, seit Oktober 2026'});
-  // Karma gesamt
-  const allSo=E.filter(x=>x.so).length;
-  add({kick:'KARMA GESAMT',big:String(E.length),text:'Gerichte-Einträge an allen Wiener Standorten und am Stadtplatz, '+allSo+' Mal ausverkauft. Dazu '+(nC+nG)+' Bewertungen von Crew und Gästen.',sub:'Danke an jede einzelne Schicht'});
-  add({kick:'DAS JAHR IN ZAHLEN',big:'rund 68.000',text:'Gerichte verkauft: Hauptgerichte plus Lunch Combos, an allen Standorten. Das sind rund 280 pro Öffnungstag und ca. 300 Gäste pro Tag in allen Filialen zusammen.',sub:'241 Tage für euch da (Stand 18.12.)'});
-  add({kick:'UNSER WOCHENRHYTHMUS',big:'Dienstag',text:'ist unser Samstag: im Schnitt 312 Bons pro Tag, alle Standorte zusammen. Der Freitag zum Durchatmen: 188. Rekordtag: 8. Jänner mit 387 Bons.',sub:''});
-  add({kick:'GOOGLE SAGT: WOW',big:'4,8 ★',text:'69 neue Bewertungen 2026, 88 % davon mit 5 Sternen, insgesamt 756.<br><br>„Man bekommt da nicht nur das Mittagessen, sondern auch eine Portion positive Energie.“',sub:'Google-Bewertung, Laurenzerberg'});
-  let mg=[]; try{ mg=(await mgP)||[]; }catch(e){}
-  if(mg.length>=5){ const mine2=sid==='alle'?0:mg.filter(x=>String(x.store_id)===sid).length; add({kick:'LIEBER ADI, WIR SIND\'S WIEDER',big:String(mg.length),text:'Mal ist bei uns etwas kaputtgegangen und wurde gemeldet'+(mine2?' (davon '+mine2+' bei '+nm+')':'')+'.<br><br>Highlight: Wasserschaden Laurenzerberg. Dauerbrenner: Armatur Ausstellungsstraße, 70 Tage vom Melden bis zum Tausch.',sub:'Seit Mitte Juli über die App gemeldet'}); }
-  add({kick:'WAS UNS DEN PULS HEBT',big:'Nerven-Bingo',text:'Um 12:32 ist die Lasagne aus. Wieder.<br><br>Montag, 12:15: Alle wollen dasselbe Curry. Zu Recht.<br><br>Freitag, 14:55: Vier Portionen übrig. Wer hilft uns beim Essen?',sub:'Nie gegen unsere Gäste. Wir lieben es trotzdem.'});
-  add({kick:'UNSERE LIEBLINGSSTICKER IM GRUPPENCHAT',big:'',text:'<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">'+[1,2,3,4,5,6].map(n=>'<div style="background:#FFF8E7;border-radius:14px;padding:6px;display:flex;align-items:center;justify-content:center;"><img src="/images/wrapped/sticker-'+n+'.png" alt="" style="width:100%;height:96px;object-fit:contain;"></div>').join('')+'</div>',sub:'Offizielle Gefühlslage der Crew'});
-  add({kick:'DANKE, KARMA CREW',big:'❤️',text:'Ihr macht die Erfahrung in unseren Lunch-Locations unvergleichbar: das Lächeln hinter der Theke, der Spruch zur richtigen Zeit, die Portion mit extra Liebe. Das kann man nicht kopieren, und ohne euch wäre es nicht möglich.<br><br>Danke für ein ganzes Jahr. Wir sind stolz auf euch.<br><br>Adi &amp; Simone',sub:''});
-  const fin=[]; if(mine.length>=20) fin.push([String(tage(mine)),'Tage']); if(mine.length>=20) fin.push([pct(mine.filter(x=>x.so||x.lo<=4).length,mine.length)+' %','Grüner Daumen']); if(dl.length) fin.push([kfRepNum(dl[0].v)+' ★','Lieblingsgericht']);
-  add({kick:'KARMA FOOD WRAPPED 2026',big:'',text:'<div style="font-size:15px;margin-bottom:10px;">'+escAttr(nm)+'</div>'+fin.map(f=>'<div style="margin:0 0 10px;"><span style="font-family:Boldonse,sans-serif;font-size:30px;">'+f[0]+'</span><br><span style="font-size:13px;opacity:.8;">'+f[1]+'</span></div>').join(''),sub:'📸 Screenshot machen und teilen'});
+  // 22.12.26 (Wunsch Tini): Wrapped für alle gleich, 1:1 wie das Design "Karma Food Wrapped 2026" (Stand 18.12.). Keine Standort-Auswertung mehr.
+  const INK='#1B1B14', NEON='#D4FF3F', OR='#E94E1B', CR='#FAF6EA', MUT='#4A4A3F';
+  const B='font-family:Boldonse,sans-serif;';
+  const S=[];
+  const add=o=>S.push(Object.assign({bg:CR,fg:INK,acc:OR,big:'',sub:''},o));
+  const num=(n,c,fs)=>'<span style="'+B+'font-size:'+(fs||24)+'px;color:'+c+';">'+n+'</span>';
+  const box=(t,c)=>'<div style="border:2px solid '+c+';border-radius:14px;padding:10px 12px;font-size:14px;font-weight:700;line-height:1.3;margin-top:10px;">'+t+'</div>';
+  const card=(t,w)=>'<div style="background:'+CR+';color:'+INK+';border-radius:12px;padding:9px 12px;margin-top:8px;"><div style="font-size:14px;font-weight:700;line-height:1.3;">'+t+'</div><div style="font-size:11px;margin-top:3px;color:'+MUT+';">'+w+'</div></div>';
+  add({kick:'KARMA FOOD',bg:INK,fg:CR,acc:OR,big:'<span style="color:'+OR+';">Wrapped</span><br><span style="color:'+NEON+';">2026</span>',bigFs:'54px',text:'Unser Jahr 2026 in Zahlen, Currys und Lachern. Schaut durch, es zahlt sich aus 🌶️',sub:'Tippen zum Weiterklicken →'});
+  add({kick:'DAS JAHR IN ZAHLEN 🍛',bg:CR,fg:INK,acc:OR,fs:15,
+    text:'<div style="margin-bottom:12px;">'+num('rund 68.000',OR,30)+'<br><b>Gerichte verkauft 🍽️</b><br><span style="font-size:12px;color:'+MUT+';">Hauptgerichte plus Lunch Combos, rund 280 pro Öffnungstag</span></div>'
+     +'<div style="margin-bottom:12px;">'+num('ca. 300',OR,30)+'<br><b>Gäste pro Tag, alle Standorte zusammen</b><br><span style="font-size:12px;color:'+MUT+';">Das sind rund 270 Bons an jedem Öffnungstag</span></div>'
+     +'<div style="margin-bottom:12px;">'+num('241',OR,30)+'<br><b>Tage offen 💚</b></div>'
+     +'<div style="'+B+'font-size:13px;line-height:1.3;">Das habt ihr gestemmt 💪</div>'});
+  const wd=[['Dienstag',312,OR],['Donnerstag',303,NEON],['Montag',281,NEON],['Mittwoch',266,NEON],['Freitag',188,NEON]];
+  add({kick:'UNSER WOCHENRHYTHMUS 📅',bg:INK,fg:CR,acc:OR,big:'Dienstag ist unser Samstag.',bigFs:'24px',fs:14,
+    text:'Dienstag ist am meisten los: im Schnitt 312 Bons pro Tag, alle Standorte zusammen. Freitag ist ruhiger, da sind es nur 188.'
+     +'<div style="margin-top:10px;">'+wd.map(x=>'<div style="margin-bottom:7px;"><div style="display:flex;justify-content:space-between;font-weight:700;font-size:13px;"><span>'+x[0]+'</span><span>'+x[1]+'</span></div><div style="height:8px;border-radius:4px;background:#3A3A30;margin-top:3px;"><div style="height:8px;border-radius:4px;width:'+Math.round(x[1]/312*100)+'%;background:'+x[2]+';"></div></div></div>').join('')+'</div>'
+     +box('Rekordtag: 8. Jänner mit 387 Bons. Gleich am Jahresanfang 🎉',NEON).replace('border:2px solid '+NEON,'border:2px solid '+NEON+';color:'+NEON)});
+  const lr=(n,t)=>'<div style="display:flex;gap:10px;align-items:center;margin-top:8px;"><div style="width:62px;flex-shrink:0;'+B+'font-size:17px;color:'+CR+';">'+n+'</div><div style="font-size:13px;font-weight:700;line-height:1.25;">'+t+'</div></div>';
+  add({kick:'LUNCH COMBOS 🥭',bg:OR,fg:INK,acc:CR,big:'7.559',bigFs:'52px',fs:15,
+    text:'<b>Lunch Combos verkauft. Davon:</b>'+lr('4.240','Mango Lassi oder Masala Chai + Hauptgericht')+lr('2.329','Pona + Hauptgericht')+lr('807','Mix/Special, 344 davon mit Pona')+lr('183','Espresso + Hauptgericht')
+     +'<div style="font-size:13px;line-height:1.35;margin-top:12px;">56 % nehmen Lassi oder Chai dazu 🥤 Und 925 Mango Lassi im Flascherl.</div>'
+     +box('Dazu 912 Cappuccino und 1.545 Choco Cocos Cake 🍰',INK)});
+  add({kick:'TOP-GERICHT DES JAHRES 🏆',bg:NEON,fg:INK,acc:OR,big:'Curry',bigFs:'54px',fs:15,
+    text:'<b style="font-size:19px;">14.527 Mal verkauft.</b><br>Dahinter: Lasagne (12.818) und Dal (10.536).'
+     +box('Bestbewertet: South Indian Dal mit Kürbis, 5,0 ★',INK)
+     +'<div style="border:2px solid '+INK+';border-radius:14px;padding:10px 12px;margin-top:10px;"><div style="'+B+'font-size:10px;">Fun Fact</div><div style="font-size:15px;font-weight:700;line-height:1.3;margin-top:5px;">Veggie-Bolognese-Lasagne: mal um 12:32 Uhr ausverkauft, mal 20 Portionen übrig.</div><div style="font-size:12px;margin-top:5px;">Die Lasagne ist halt unser Sorgenkind 😅</div></div>'});
+  add({kick:'LACHER 😂',bg:INK,fg:CR,acc:NEON,big:'ca. 1.200',bigFs:'46px',text:'Gäste hat unsere Crew 2026 zum Lachen gebracht.',sub:'Geschätzt, aber sicher nicht weit weg 😄'});
+  const bing=t=>'<div style="border:2px solid '+INK+';border-radius:14px;padding:10px 12px;margin-top:9px;font-size:15px;font-weight:700;line-height:1.25;">'+t+'</div>';
+  add({kick:'KENNT IHR ALLE 😅',bg:CR,fg:INK,acc:OR,big:'Nerven-Bingo 😅',bigFs:'30px',fs:15,
+    text:bing('Um 12:32 ist die Lasagne aus. Wieder. 🍝')+bing('Montag, 12:15: Alle wollen dasselbe Curry. Zu Recht. 🔥')+bing('Freitag, 14:55: Vier Portionen übrig. Wer hilft uns beim Essen? 🙋')+'<div style="margin-top:12px;">Wir lieben es trotzdem 😄</div>'});
+  add({kick:'DER LIMETTEN-KRIMI 🍋',bg:OR,fg:INK,acc:CR,big:'7×',bigFs:'60px',fs:16,
+    text:'<b>hieß es im Support-Chat: „Ich hab keine Limetten bekommen.“</b><div style="font-size:14px;margin-top:10px;">16 Nachrichten nur wegen Limetten. Bestellt, vergessen, nachbestellt 🍋🍋🍋</div>'
+     +'<div style="background:'+CR+';border-radius:12px;padding:10px 12px;margin-top:12px;font-size:14px;font-weight:700;line-height:1.3;">Fürs neue Jahr: Limetten für alle, und zwar pünktlich 🙏</div>'});
+  const chip=(n,v)=>'<span style="display:inline-block;background:'+CR+';border-radius:9px;padding:4px 8px;margin:3px 3px 0 0;font-size:12px;font-weight:700;">'+n+' <span style="color:#B53A12;">'+v+'</span></span>';
+  const hl=(h,t)=>'<div style="background:'+CR+';border-radius:12px;padding:9px 12px;margin-top:8px;"><div style="'+B+'font-size:9.5px;">'+h+'</div><div style="font-size:13px;font-weight:700;line-height:1.3;margin-top:4px;">'+t+'</div></div>';
+  add({kick:'LIEBER ADI, WIR SIND\'S WIEDER 🔧',bg:OR,fg:INK,acc:CR,big:'49',bigFs:'54px',fs:15,
+    text:'<b>Mal ist was kaputt gegangen. Seit Mitte Juli gemeldet, 32 davon als Task in Asana.</b><div style="margin-top:6px;">'+chip('Stadtplatz',17)+chip('Laurenzerberg',11)+chip('Börse',11)+chip('Ausstellungsstraße',9)+'</div>'
+     +hl('HIGHLIGHT: WASSERSCHADEN LAURENZERBERG','„Ist glaub ich größer geworden.“ Dazu zweimal kein Warmwasser. Wir kennen uns jetzt mit Rohren aus 🚿')
+     +hl('DAUERBRENNER: ARMATUR AUSSTELLUNGSSTRASSE','70 Tage vom Melden bis zum Tausch. Länger als mancher Urlaub 🏖️')});
+  const sr=(n,nm,t,c)=>'<div style="display:flex;gap:10px;align-items:center;margin-top:11px;"><div style="width:62px;flex-shrink:0;'+B+'font-size:'+(c||21)+'px;color:'+OR+';">'+n+'</div><div style="min-width:0;"><div style="'+B+'font-size:10.5px;">'+nm+'</div><div style="font-size:12.5px;line-height:1.25;margin-top:2px;">'+t+'</div></div></div>';
+  add({kick:'JEDER STANDORT HAT SEIN HIGHLIGHT 📍',bg:CR,fg:INK,acc:OR,fs:14,
+    text:sr('74','Laurenzerberg · 4,7 ★','Bons pro Tag. Hier ist am meisten los.')+sr('52','Börse · 4,8 ★','Bons pro Tag. Montags heißt: früh kommen, sonst ist das Curry weg.')+sr('48','Ausstellungsstraße · 4,7 ★','Lunch Combos an einem Messe-Tag. Sonst sind es 3 bis 12.')+sr('67 %','Stadtplatz · 4,7 ★','der Curry-Einträge waren ausverkauft.',17)+sr('42','Inkustraße · 4,8 ★','Bons pro Tag. Die meisten Stammkund:innen: seit über 10 Jahren, jeden Tag.')
+     +'<div style="font-size:10.5px;color:'+MUT+';margin-top:12px;">Bons pro Öffnungstag 2026 · Sterne: Google-Bewertungen</div>'});
+  add({kick:'UNSERE LIEBLINGSPLAYLIST 🎧',bg:INK,fg:CR,acc:NEON,fs:14,
+    text:'<img src="/images/wrapped/playlist.jpg" alt="" style="display:block;width:150px;height:150px;object-fit:cover;border-radius:14px;margin:0 auto 10px;">'
+     +'<div style="'+B+'font-size:15px;color:'+NEON+';">Indian Night Canteen</div><div style="font-weight:600;margin-top:4px;">Dole &amp; Kom · Magou · Bellaire · Eli Escobar</div>'
+     +'<div style="font-size:15px;font-weight:700;line-height:1.3;margin-top:9px;">Ihr habt sicher eure eigenen Favorites. Die hier läuft bei uns und bringt die Gäste in Stimmung 🎶</div>',sub:'Auf Spotify: open.spotify.com/playlist/6l1cK2juzpFbkq7cy4TD5G'});
+  add({kick:'GERETTET STATT WEGGEWORFEN ♻️',bg:NEON,fg:INK,acc:INK,big:'2.429',bigFs:'54px',fs:15,
+    text:'<b>Mahlzeiten über Too Good To Go gerettet. Gut für den Planeten 🌍</b><div style="font-size:13px;margin-top:6px;">Jänner bis September, vier Standorte. Oktober bis Dezember: ca. 800 (Schätzung)</div>'
+     +'<div style="border:2px solid '+INK+';border-radius:14px;padding:10px 12px;margin-top:12px;"><div style="'+B+'font-size:26px;">59 %</div><div style="font-size:14px;font-weight:700;line-height:1.25;margin-top:4px;">unserer Einträge: ausverkauft oder höchstens 4 Portionen übrig.</div><div style="font-size:12.5px;margin-top:5px;">Unser Ziel bleibt: so wenig wie möglich wegwerfen.</div></div>'});
+  add({kick:'GOOGLE SAGT: WOW ⭐',bg:INK,fg:CR,acc:NEON,big:'4,8 ★',bigFs:'46px',fs:14,
+    text:'<b>im Schnitt, 2026 neu: 69 Bewertungen.</b> 88 % davon mit 5 Sternen. Insgesamt sind es schon 756 Bewertungen. Danke an alle, die uns bewerten 💚'
+     +card('„Man bekommt da nicht nur das Mittagessen, sondern auch eine Portion positive Energie.“','Google, Laurenzerberg · 5 von 5')+card('„Baba essen, baba preis, baba portionen.“','Google, Laurenzerberg · 5 von 5')+card('„Selten geöffnet – wenn, dann absolut fantastisch duftend.“','Google, Ausstellungsstraße · 4 von 5')});
+  const cap=['Montag, 6:45 Uhr','Wenn jemand Danke sagt','Wenn Adi lobt','Unser Spray gegen Stress','Alles unter Kontrolle','Freitag, 14:55 Uhr'];
+  add({kick:'CREW-CHAT 💬',bg:NEON,fg:INK,acc:OR,big:'Unsere Lieblingssticker im Gruppenchat',bigFs:'20px',fs:12,
+    text:'<div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">'+cap.map((c,i)=>'<div style="background:'+CR+';border-radius:12px;padding:5px;text-align:center;"><img src="/images/wrapped/sticker-'+(i+1)+'.png" alt="" style="width:100%;height:86px;object-fit:contain;display:block;"><div style="font-size:11px;font-weight:700;margin-top:3px;">'+c+'</div></div>').join('')+'</div>',sub:'Je nach Tag und Schicht 😅'});
+  const cr=(n,t)=>'<div style="display:flex;gap:10px;align-items:center;margin-top:9px;"><div style="width:74px;flex-shrink:0;'+B+'font-size:'+(String(n).length>5?'13':'17')+'px;color:'+OR+';">'+n+'</div><div style="font-size:13px;font-weight:700;line-height:1.25;">'+t+'</div></div>';
+  add({kick:'UNSER SUPPORT-CHAT IN ZAHLEN 💬',bg:CR,fg:INK,acc:OR,big:'Mit Herz und Humor.',bigFs:'24px',fs:14,
+    text:cr('5.745','Nachrichten seit Juni. Der Rekordmonat: September mit 1.222.')+cr('304×','Danke 🙏 und genauso oft das 🙂. Unser Lieblings-Emoji.')+cr('13 Uhr','ist die Rush-Hour im Chat. Mittagszeit, klar. 🍛')+cr('107×','fiel das Wort Reis. Curry 152, Lasagne 96, Dal 88. 🍚')+cr('56×','❤️, dazu 40× 😂 und 35× 🔥')
+     +'<div style="font-size:11px;color:'+MUT+';margin-top:12px;">Nur gezählt, nicht mitgelesen 😉</div>'});
+  const hi=(e,t,x)=>'<div style="display:flex;gap:10px;align-items:center;margin-top:9px;"><div style="font-size:26px;width:34px;text-align:center;flex-shrink:0;">'+e+'</div><div style="min-width:0;"><div style="'+B+'font-size:10px;">'+t+'</div><div style="font-size:12.5px;line-height:1.25;margin-top:2px;">'+x+'</div></div></div>';
+  add({kick:'UNSERE HIGHLIGHTS 2026 ✨',bg:CR,fg:INK,acc:OR,fs:13,
+    text:hi('🌙','Indian Night Canteen','Dal Makhani, Chana Masala, Shahi Paneer. Hat nach Indien geduftet 😍')+hi('🥭','Lassi House','Rose Lassi, Mango Lassi, Jalebi und Kulfi. Süß und kühl, wie Urlaub.')+hi('🧶','Strick-Events','Sip &amp; WIP: Chai trinken, stricken, nette Leute treffen. 2027 gleich wieder.')+hi('📱','Die Karma Food App','Unser neues Betriebs-Tool. Auch dieses Wrapped kommt daraus.')+hi('☕','Start vom Masala Chai','Kam gleich super an.')+hi('😎','Die coolsten Crew-Members','Ihr! 👏')
+     +'<div style="'+B+'font-size:12px;color:'+OR+';margin-top:12px;">Was für ein Jahr. 🎉</div>'});
+  add({kick:'UNSER KLEINES LOWLIGHT 🥲',bg:INK,fg:CR,acc:OR,big:'Tschüss, Neustiftgasse.',bigFs:'24px',fs:15,
+    text:'Im Juli haben wir dort zugesperrt. Das war traurig. Danke an alle Stammgäste 💚'
+     +'<div style="background:'+NEON+';color:'+INK+';border-radius:14px;padding:12px 14px;margin-top:14px;"><div style="'+B+'font-size:13px;line-height:1.25;">Aber: 1070, wir kommen zurück.</div><div style="font-size:14px;font-weight:700;line-height:1.3;margin-top:6px;">Neuer Standort, gleiche Töpfe. We are back! 🔥</div></div>'});
+  add({kick:'DAS SCHREIBEN UNSERE GÄSTE 💚',bg:OR,fg:INK,acc:CR,fs:13,
+    text:'<b>Das schreiben Gäste über euch:</b>'+card('„Fantastisch, authentisch und alle freundlich.“','Gast, Kitchen · 5 von 5')+card('„Super liebe Mitarbeiterin.“','Gast, Börse · 4 von 5')+card('„Selten so nett und freundlich bedient worden. Service noch besser als das eh schon fantastische Essen.“','Google, Laurenzerberg · 5 von 5')+card('„Top Essen und Mega nette Leute!!!“','Google, Laurenzerberg · 5 von 5')
+     +'<div style="font-size:13px;font-weight:600;margin-top:12px;">Ausblick 2027: neuer Standort in 1070. We are back! 💚</div>'});
+  add({kick:'FÜR UNSERE KARMA CREW 💚',bg:CR,fg:INK,acc:OR,big:'Ohne euch gäbe es das alles nicht.',bigFs:'22px',fs:14,
+    text:'<div style="margin-bottom:9px;">Ihr macht unsere Lunch-Locations zu dem, was sie sind. Danke für eure <b>Zuverlässigkeit</b>, das <b>schöne Miteinander</b> und die vielen <b>lustigen Momente</b> 😂</div>'
+     +'<div style="margin-bottom:9px;">Ohne euch würde Karma Food nicht hinaus in die Welt kommen. Ihr seid das Gesicht und die gute Laune hinter jeder Portion 🍛</div>'
+     +'<div style="font-weight:700;margin-bottom:9px;">Danke für das ganze Jahr! Wir sind stolz auf euch 🙏</div><div style="'+B+'font-size:11px;">Adi &amp; Simone ❤️</div>'});
+  add({kick:'KARMA FOOD',bg:NEON,fg:INK,acc:INK,big:'Wir sehen uns im <span style="color:'+OR+';">neuen Jahr.</span>',bigFs:'30px',text:'Mit noch mehr Spice. 🌶️',sub:'@karmafood_vie · Koch mal mit, iss mal mit'});
   return S;
 }
 function kfWrappedRender(){
   const o=document.getElementById('kfw'); if(!o) return;
   const S=KFW.slides, s=S[KFW.i]; if(!s) return;
   const bars=S.map((x,j)=>'<div style="flex:1;height:3px;border-radius:2px;background:'+(j<=KFW.i?s.fg:s.fg+'44')+';"></div>').join('');
-  const bigFs=(String(s.big).length>9)?'30px':(String(s.big).length>4?'44px':'72px');
+  const bigFs=s.bigFs||((String(s.big).length>9)?'30px':(String(s.big).length>4?'44px':'72px'));
   o.innerHTML='<div id="kfw-card" style="position:relative;isolation:isolate;width:100%;max-width:440px;height:100%;max-height:820px;background:'+s.bg+';color:'+s.fg+';display:flex;flex-direction:column;padding:16px 22px 24px;box-sizing:border-box;border-radius:0;overflow:hidden;">'
     +'<div class="kfw-blobs" aria-hidden="true"><i style="background:'+s.acc+';"></i><i style="background:'+s.fg+';"></i></div>'
     +'<div style="display:flex;gap:4px;">'+bars+'</div>'
@@ -27297,7 +27323,7 @@ function kfWrappedRender(){
     +'<div style="font-family:Boldonse,sans-serif;font-size:11px;letter-spacing:.5px;margin-top:22px;max-width:80%;">'+s.kick+'</div>'
     +'<div style="flex:1;display:flex;flex-direction:column;justify-content:center;">'
     +(s.big?'<div style="font-family:Boldonse,sans-serif;font-size:'+bigFs+';line-height:1.1;color:'+s.acc+';word-break:break-word;margin-bottom:14px;">'+s.big+'</div>':'')
-    +'<div style="font-family:Geist,sans-serif;font-size:19px;line-height:1.4;font-weight:600;">'+s.text+'</div></div>'
+    +'<div style="font-family:Geist,sans-serif;font-size:'+(s.fs||19)+'px;line-height:1.4;font-weight:600;">'+s.text+'</div></div>'
     +'<div style="font-size:12px;opacity:.75;min-height:16px;">'+(s.sub||'')+'</div></div>';
   if(lang!=='de'){ try{ translateEl(o); }catch(e){} }
 }
@@ -27377,7 +27403,7 @@ async function renderOrgReport(){
   const per=[['woche','Letzte Woche'],['monat','Dieser Monat'],['vormonat','Letzter Monat'],['jahr','Jahr '+new Date().getFullYear()],['custom','📅 Zeitraum']].map(([k,t])=>'<button type="button" onclick="orgReportPer(\''+k+'\')" style="flex:1 1 30%;min-height:44px;border-radius:10px;border:'+(ORGR.per===k?'2px solid #0F6E56':'1.5px solid var(--border)')+';background:'+(ORGR.per===k?'#E1F5EE':'#fff')+';color:#1a1a18;font-weight:'+(ORGR.per===k?'700':'500')+';font-size:13px;font-family:inherit;cursor:pointer;">'+t+'</button>').join('');
   const isW=ORGR.tab==='wrapped';
   const R=kfRepRange(isW?'wm':ORGR.per);
-  el.innerHTML=backToHomeHtml()+pageHeaderHtml('📊','Report',R.label,'#0F6E56')+kfWrappedBtnHtml()+(kfWrappedAvailable()?'<div style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;font-size:12px;align-items:center;">Wrapped für: '+[['alle','Alle'],['3400','Stadtplatz'],['lb','Laurenzerberg'],['1020','Ausstellungsstr.'],['boerse','Börse']].map(x=>'<button type="button" onclick="kfWrappedOpen(\''+x[0]+'\')" style="min-height:36px;padding:0 10px;border:1.5px solid #1a1a18;border-radius:10px;background:#fff;font-weight:700;font-size:12px;cursor:pointer;">'+x[1]+'</button>').join('')+'</div>':'')+tabs+(isW?orgReportMonatHtml():'<div style="display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 10px;">'+per+'</div>'+orgReportZeitraumHtml())+'<div id="orgr-body"><div style="padding:30px;text-align:center;color:var(--muted);">Wird geladen…</div></div>';
+  el.innerHTML=backToHomeHtml()+pageHeaderHtml('📊','Report',R.label,'#0F6E56')+kfWrappedBtnHtml()+''+tabs+(isW?orgReportMonatHtml():'<div style="display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 10px;">'+per+'</div>'+orgReportZeitraumHtml())+'<div id="orgr-body"><div style="padding:30px;text-align:center;color:var(--muted);">Wird geladen…</div></div>';
   const tab=ORGR.tab;
   let html='';
   let kern=''; const sub=ORGR.sub; try{ html= tab==='wrapped'?await kfRepWrapped(R):(tab==='feedback'?await kfRepFeedback(R): (tab==='mengen'?await kfRepMengen(R):await kfRepGerichte(R)));
