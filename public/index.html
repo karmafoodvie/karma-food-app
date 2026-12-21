@@ -2110,7 +2110,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.551';
+const APP_VERSION='6.99.552';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -5081,8 +5081,9 @@ function showEssenNotrufConfirm(){
       <button onclick="_essenNotrufSelectedDishes=[];_essenNotrufMengen={};document.getElementById('essen-notruf-confirm').innerHTML='';" style="flex:1;padding:10px;border:1px solid var(--border);border-radius:8px;background:none;font-size:13px;cursor:pointer;">Abbrechen</button>
       <button onclick="sendEssenNotruf()" style="flex:2;padding:10px;border:none;border-radius:8px;background:#DC2626;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">🆘 Ja, jetzt senden</button>
     </div>
-    ${notrufCallRowHtml()}
+    <div class="kf-call-slot" data-open="1" style="margin-top:12px;"></div>
   </div>`;
+  kfCallFill();
 }
 window.showEssenNotrufConfirm=showEssenNotrufConfirm;
 
@@ -5192,6 +5193,36 @@ async function checkEssenNotruf(){
 // Format: '+43 1 234 5678' (Leerzeichen sind ok).
 const NOTRUF_TEL={lb:'0676 9138012',boerse:'0676 9198012','1020':'0676 9148012','3400':'0676 9118012',zentrale:'',kitchen:''};
 function notrufTelLink(id,label,style){ const t=(NOTRUF_TEL[id]||'').replace(/[^\d+]/g,''); if(!t) return ''; return `<a href="tel:${t}" onclick="event.stopPropagation()" style="${style||''}">📞 ${label||NOTRUF_NAMEN[id]||id}</a>`; }
+
+// ---- ANRUFEN-LISTE (21.12.26, Wunsch Tini): wenn das Essen aus ist, direkt einen anderen Standort anrufen ----
+// Nummern kommen aus "Filiale & Zugänge" (store_infos, Eintrag Telefon, nicht geheim); NOTRUF_TEL ist der Fallback.
+let _kfTelPromise=null;
+function kfPhonesLoad(){
+  if(_kfTelPromise) return _kfTelPromise;
+  const ids=['lb','boerse','1020','3400','kitchen'];
+  _kfTelPromise=Promise.all(ids.map(function(id){
+    return api('rpc/store_infos_lesen',{method:'POST',body:JSON.stringify({p_store:id})}).then(function(rows){
+      const r=(rows||[]).find(function(x){ return x.bereich==='filiale'&&/telefon|tel\./i.test(x.label||'')&&x.wert; });
+      if(r) NOTRUF_TEL[id]=String(r.wert).trim();
+    }).catch(function(){});
+  })).then(function(){ return NOTRUF_TEL; });
+  return _kfTelPromise;
+}
+function kfCallHtml(open){
+  const me=currentStore&&currentStore.id;
+  const ids=['lb','boerse','1020','3400','kitchen','zentrale'].filter(function(id){ return id!==me&&String(NOTRUF_TEL[id]||'').trim(); });
+  if(!ids.length) return '';
+  const rows=ids.map(function(id){
+    const t=String(NOTRUF_TEL[id]).replace(/[^\d+]/g,''); const nm=id==='zentrale'?'Zentrale':(id==='kitchen'?'Küche':NOTRUF_NAMEN[id]);
+    return '<a href="tel:'+t+'" onclick="event.stopPropagation()" style="display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:48px;padding:6px 4px;border-top:1px solid var(--border);text-decoration:none;color:#1a1a18;"><span style="font-size:14px;font-weight:700;" data-no-translate>'+nm+'</span><span style="display:flex;align-items:center;gap:8px;"><span style="font-size:13px;letter-spacing:.02em;color:#444;" data-no-translate>'+String(NOTRUF_TEL[id])+'</span><span style="background:#16A34A;color:#fff;border-radius:50%;width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;font-size:16px;">📞</span></span></a>';
+  }).join('');
+  return '<details'+(open?' open':'')+' style="background:#fff;border:1.5px solid #16A34A;border-radius:12px;padding:0 12px;margin-bottom:10px;"><summary style="cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;min-height:46px;font-size:13.5px;font-weight:700;color:#166534;"><span>📞 Standort anrufen</span><span style="font-size:12px;color:var(--muted);">▾</span></summary>'+rows+'</details>';
+}
+function kfCallFill(){
+  const fill=function(){ document.querySelectorAll('.kf-call-slot').forEach(function(el){ const o=el.getAttribute('data-open')==='1'; const was=el.querySelector('details'); const wasOpen=was?was.open:o; el.innerHTML=kfCallHtml(wasOpen); }); };
+  fill(); kfPhonesLoad().then(fill);
+}
+window.kfCallFill=kfCallFill;
 function notrufCallRowHtml(){
   const me=currentStore?.id; const ids=['lb','boerse','1020','3400','zentrale'].filter(id=>id!==me&&(NOTRUF_TEL[id]||'').trim());
   if(!ids.length) return '';
@@ -6102,7 +6133,8 @@ async function renderHome(){
       if(!showN && !showQ) return '';
       const btnN=`<button onclick="showEssenNotrufConfirm()" style="flex:1;min-width:0;background:#DC2626;color:#fff;border:none;border-radius:12px;padding:9px 10px;cursor:pointer;box-shadow:0 2px 6px rgba(220,38,38,0.3);display:flex;align-items:center;gap:7px;text-align:left;"><span style="font-size:19px;">🆘</span><div style="min-width:0;"><div style="font-size:12.5px;font-weight:800;line-height:1.15;">Brauchen Essen!</div><div style="font-size:9.5px;opacity:.9;line-height:1.2;">Notruf an andere Locations</div></div></button>`;
       const btnQ=`<button onclick="altZahlenOpen()" style="flex:1;min-width:0;background:#1a1a18;color:#fff;border:none;border-radius:12px;padding:9px 10px;cursor:pointer;display:flex;align-items:center;gap:7px;text-align:left;"><span style="font-size:19px;">💳</span><div style="min-width:0;"><div style="font-size:12.5px;font-weight:800;line-height:1.15;color:#D4FF3F;">${azt('tileT')}</div><div style="font-size:9.5px;opacity:.75;line-height:1.2;">${azt('tileS')}</div></div></button>`;
-      return `<div style="display:flex;gap:8px;margin-bottom:10px;">${showN?btnN:''}${showQ?btnQ:''}</div>`;
+      if(showN) setTimeout(kfCallFill,50);
+      return `<div style="display:flex;gap:8px;margin-bottom:10px;">${showN?btnN:''}${showQ?btnQ:''}</div>${showN?'<div class="kf-call-slot" data-open="0"></div>':''}`;
     })()}
     ${currentStore?.id!=='zentrale' && currentStore?.id!=='kitchen'?`
     <div id="essen-notruf-confirm"></div>
@@ -6574,11 +6606,13 @@ async function kfHelpOpen(){
     +'<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;"><div style="font-size:16px;font-weight:800;">Help</div><button onclick="document.getElementById(\'kf-help-ov\').remove()" aria-label="Schließen" style="border:none;background:transparent;font-size:22px;color:var(--muted);cursor:pointer;line-height:1;">×</button></div>'
     +((currentStore&&currentStore.id!=='zentrale'&&currentStore.id!=='kitchen')?'<div style="background:#EFF6FF;border:1px solid #B5D4F4;border-radius:12px;padding:10px 12px;"><div style="font-size:12.5px;font-weight:800;color:#185FA5;margin-bottom:4px;">📍 Gut zu wissen in '+sn+'</div>'
       +(ent.length?warn.map(e=>row(e,true)).join('')+rest.map(e=>row(e,false)).join(''):'<div style="font-size:12px;color:var(--muted);">Noch keine Einträge für diesen Store.</div>')+'</div>':'')
+    +'<div class="kf-call-slot" data-open="1" style="margin-top:8px;"></div>'
     +btn('🏠','Filiale & Zugänge','Adresse, Wo ist was, Codes','kfFilOpen')
     +btn('📖','Store Guide','Geräte, Abläufe, Besonderheiten','guide')
     +btn('🙋','Hilfe & Ansprechpartner','Wen fragen?','hilfe')
     +'</div>';
   document.body.appendChild(ov);
+  kfCallFill();
   translateEl(ov);
 }
 window.kfHelpOpen=kfHelpOpen;
