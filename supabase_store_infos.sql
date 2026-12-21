@@ -68,3 +68,7 @@ end $$;
 create or replace function public.store_info_loeschen(p_sitzung text, p_id bigint)
 returns void language plpgsql security definer set search_path = public as $$
 begin perform kf_admin(p_sitzung); delete from store_infos where id = p_id; end $$;
+
+-- 21.12.26 (Nachtrag): Filialen dürfen ihre eigenen Einträge mit ihrem PIN ändern, Organisation per Sitzung alles.
+-- Gleiche Bremse wie beim Lesen (8 Fehlversuche / 5 Min je Filiale). Die Funktionen store_info_speichern(p_sitzung, p_pin, p_id, p_store, ...)
+-- und store_info_loeschen(p_sitzung, p_pin, p_id) ersetzen die ersten Versionen oben; Hilfsfunktion kf_store_schreibrecht ist nicht von außen aufrufbar.
