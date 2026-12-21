@@ -2110,7 +2110,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.553';
+const APP_VERSION='6.99.554';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -6461,13 +6461,9 @@ async function kfFilUnlock(){
 }
 function kfFilTap(id){
   if(!_kfFil.sec){ _kfFil.ask=true; kfFilRender(); setTimeout(function(){ const i=document.getElementById('kf-fil-pin'); if(i) i.focus(); },50); return; }
-  const row=_kfFil.rows.find(function(r){ return r.id===id; }); const v=_kfFil.sec[id];
-  if(v==null) return;
-  _kfFil.shown[id]=true; clearTimeout(_kfFil.timers[id]);
-  _kfFil.timers[id]=setTimeout(function(){ delete _kfFil.shown[id]; kfFilRender(); },30000);
-  try{ navigator.clipboard&&navigator.clipboard.writeText(String(v)); }catch(e){}
-  kfFilRender();
 }
+function kfFilCopy(id){ const v=_kfFil.sec&&_kfFil.sec[id]; if(v==null) return; try{ navigator.clipboard&&navigator.clipboard.writeText(String(v)); showToast('Kopiert'); }catch(e){} }
+window.kfFilCopy=kfFilCopy;
 function kfFilHide(id){ delete _kfFil.shown[id]; clearTimeout(_kfFil.timers[id]); kfFilRender(); }
 function kfFilRender(){
   const ov=document.getElementById('kf-fil-ov'); if(!ov) return;
@@ -6507,9 +6503,9 @@ function kfFilRender(){
   else h+=zug.map(function(r){
     let val;
     if(!r.geheim) val='<div style="font-size:14px;font-weight:700;" data-no-translate>'+e(r.wert||'')+'</div>';
-    else if(_kfFil.shown[r.id]) val='<div style="display:flex;align-items:center;gap:8px;"><span style="font-family:monospace;font-size:20px;font-weight:800;letter-spacing:1px;background:#D4FF3F;border-radius:8px;padding:2px 10px;" data-no-translate>'+e(_kfFil.sec[r.id]||'')+'</span><span style="font-size:11px;color:#166534;">kopiert ✓</span><button onclick="event.stopPropagation();kfFilHide('+r.id+')" style="background:none;border:none;color:var(--muted);font-size:12px;cursor:pointer;min-height:36px;">verbergen</button></div>';
-    else val='<div style="font-size:18px;letter-spacing:3px;color:#666;">•••••• <span style="font-size:11px;letter-spacing:0;color:var(--muted);">tippen zum Anzeigen</span></div>';
-    return '<div '+(r.geheim&&!_kfFil.shown[r.id]?'onclick="kfFilTap('+r.id+')" role="button" tabindex="0" ':'')+'style="'+card+'margin-bottom:8px;display:flex;align-items:center;gap:10px;min-height:56px;'+(r.geheim?'cursor:pointer;':'')+'"><span style="font-size:22px;">'+e(r.icon||'')+'</span><div style="flex:1;min-width:0;"><div style="font-size:12px;font-weight:700;color:#444;">'+e(r.label)+'</div>'+val+(r.hinweis?'<div style="font-size:11px;color:var(--muted);margin-top:2px;" data-no-translate>'+e(r.hinweis)+'</div>':'')+'</div>'+pen(r)+'</div>';
+    else if(_kfFil.sec&&_kfFil.sec[r.id]!=null) val='<div style="display:flex;align-items:center;gap:8px;"><span style="font-family:monospace;font-size:20px;font-weight:800;letter-spacing:1px;background:#D4FF3F;border-radius:8px;padding:2px 10px;" data-no-translate>'+e(_kfFil.sec[r.id]||'')+'</span><button onclick="event.stopPropagation();kfFilCopy('+r.id+')" aria-label="Kopieren" style="background:none;border:none;font-size:16px;cursor:pointer;min-width:40px;min-height:40px;">📋</button></div>';
+    else val='<div style="font-size:18px;letter-spacing:3px;color:#666;">•••••• <span style="font-size:11px;letter-spacing:0;color:var(--muted);">tippen, PIN eingeben</span></div>';
+    return '<div '+(r.geheim&&!(_kfFil.sec&&_kfFil.sec[r.id]!=null)?'onclick="kfFilTap('+r.id+')" role="button" tabindex="0" ':'')+'style="'+card+'margin-bottom:8px;display:flex;align-items:center;gap:10px;min-height:56px;'+(r.geheim&&!(_kfFil.sec&&_kfFil.sec[r.id]!=null)?'cursor:pointer;':'')+'"><span style="font-size:22px;">'+e(r.icon||'')+'</span><div style="flex:1;min-width:0;"><div style="font-size:12px;font-weight:700;color:#444;">'+e(r.label)+'</div>'+val+(r.hinweis?'<div style="font-size:11px;color:var(--muted);margin-top:2px;" data-no-translate>'+e(r.hinweis)+'</div>':'')+'</div>'+pen(r)+'</div>';
   }).join('');
   if(_kfFil.sec&&kfFilCanEdit()) h+='<button onclick="kfFilEdit(0)" style="width:100%;margin-top:6px;background:#fff;border:1.5px dashed #0F6E56;color:#0F6E56;border-radius:12px;padding:10px;font-weight:700;cursor:pointer;min-height:44px;">+ Eintrag</button>';
   if(!_kfFil.sec&&!_kfFil.ask) h+='<button onclick="kfFilTap(0)" style="width:100%;margin-top:6px;background:#fff;border:1.5px solid #1a1a18;border-radius:12px;padding:10px;font-weight:700;cursor:pointer;min-height:44px;">🔓 Bearbeiten &amp; Codes freischalten</button>';
@@ -6556,7 +6552,7 @@ function kfFilOverviewHtml(head){
   const e=escHtml, all=_kfFil.all||{}, hasSec=!!kfsAdmSess();
   let h=head.replace('max-width:460px','max-width:760px').replace(/(<div style="font-size:11.5px;color:var\(--muted\);" data-no-translate>)[^<]*/,'$1Alle Standorte');
   if(!hasSec) h+='<div style="background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:8px;"><div style="font-size:12.5px;margin-bottom:6px;">Org-PIN eingeben, um Codes zu sehen und alles zu ändern:</div><div style="display:flex;gap:8px;"><input id="kf-fil-pin" class="pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off" aria-label="PIN" onkeydown="if(event.key===\'Enter\')kfFilUnlock()" style="flex:1;"><button onclick="kfFilUnlock()" style="background:#1a1a18;color:#D4FF3F;border:none;border-radius:10px;padding:0 16px;font-weight:700;cursor:pointer;min-height:44px;">OK</button></div>'+(_kfFil.msg?'<div style="color:#A32D2D;font-size:12px;margin-top:6px;">'+e(_kfFil.msg)+'</div>':'')+'</div>';
-  else h+='<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;"><button onclick="kfFilShowAll()" style="background:#fff;border:1.5px solid #1a1a18;border-radius:10px;padding:8px 12px;font-weight:700;font-size:12px;cursor:pointer;min-height:40px;">'+(_kfFil.shown.__all?'🙈 Codes verbergen':'👁 Codes zeigen (30 s)')+'</button><span style="font-size:11px;color:var(--muted);">Tippen auf ein Feld = ändern. „＋“ = fehlt noch.</span></div>';
+  else h+='<div style="font-size:11px;color:var(--muted);margin-bottom:8px;">Tippen auf ein Feld = ändern. „＋“ = fehlt noch.</div>';
   let t='<div style="overflow-x:auto;"><table style="border-collapse:collapse;font-size:11.5px;min-width:100%;"><thead><tr><th style="text-align:left;padding:4px 6px 4px 0;position:sticky;left:0;background:#F5F5F3;"></th>'+KF_FIL_STORES.map(function(s){ return '<th style="text-align:left;padding:4px 6px;font-size:10.5px;white-space:nowrap;" data-no-translate>'+e(s[1])+'</th>'; }).join('')+'</tr></thead><tbody>';
   KF_FIL_STD.forEach(function(std){
     t+='<tr style="border-top:0.5px solid var(--border);"><td style="padding:6px 6px 6px 0;font-weight:700;white-space:nowrap;position:sticky;left:0;background:#F5F5F3;">'+std[0]+' '+std[1]+'</td>';
@@ -6564,7 +6560,7 @@ function kfFilOverviewHtml(head){
       const rows=(all[st[0]]||[]).filter(function(r){ return r.bereich===std[2]&&std[3].test(r.label||''); });
       if(!rows.length){ t+='<td style="padding:4px 6px;"><button onclick="kfFilCell(\''+st[0]+'\',0,\''+std[1]+'\',\''+std[2]+'\',\''+std[0]+'\')" aria-label="Eintrag ergänzen" style="background:#FFF7ED;border:1px dashed #E94E1B;color:#E94E1B;border-radius:8px;min-width:36px;min-height:32px;font-weight:700;cursor:pointer;">＋</button></td>'; return; }
       const r=rows[0]; const sec=(_kfFil.allSec[st[0]]||{})[r.id];
-      let v=r.geheim?(_kfFil.shown.__all&&sec!=null?'<span style="font-family:monospace;font-weight:800;">'+e(sec)+'</span>':'<span style="color:#888;letter-spacing:2px;">••••</span>'):'<span data-no-translate>'+e(String(r.wert||'').slice(0,28)+(String(r.wert||'').length>28?'…':''))+'</span>';
+      let v=r.geheim?(sec!=null?'<span style="font-family:monospace;font-weight:800;">'+e(sec)+'</span>':'<span style="color:#888;letter-spacing:2px;">••••</span>'):'<span data-no-translate>'+e(String(r.wert||'').slice(0,28)+(String(r.wert||'').length>28?'…':''))+'</span>';
       t+='<td style="padding:4px 6px;"><button onclick="kfFilCell(\''+st[0]+'\','+r.id+')" style="background:#fff;border:1px solid var(--border);border-radius:8px;padding:5px 8px;min-height:32px;cursor:pointer;text-align:left;max-width:150px;">'+v+(rows.length>1?' <span style="font-size:9.5px;color:var(--muted);">+'+(rows.length-1)+'</span>':'')+'</button></td>';
     });
     t+='</tr>';
