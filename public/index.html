@@ -2110,7 +2110,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.568';
+const APP_VERSION='6.99.569';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -6156,6 +6156,7 @@ async function renderHome(){
     `:''}
     ${currentStore?.id!=='zentrale' && homeMode!=='kontrolle' && (currentStore?.id!=='kitchen' || window._homeHideRoles)?`
 
+    ${kfWrappedBtnHtml()}
     ${currentStore?.id==='kitchen'?'':(()=>{ const sp1=!!(dcStatus.wek&&dcStatus.kuehl&&dcStatus.wolt); const sp3=!!(sp1 && feedbackDoneHome && sweetsDone && transporterDone && disposalDone && dcStatus.reinCount===2 && (!isKCDay||kcDone)); return kfShiftStepperHtml(sp1?'done':'now', sp3?'done':(sp1?'now':'todo'), sp3?'done':'todo'); })()}
     </div><div class="kf-cols"><div class="kf-col">
     <!-- START BUTTON -->
@@ -27199,6 +27200,106 @@ async function kfRepDispStats(R){
   const byWd=[1,2,3,4,5].map(w=>Object.assign({wd:w,name:WD[w]},agg(cur.filter(x=>new Date(x.d+'T12:00:00').getDay()===w)))).filter(x=>x.n>=8);
   return {total,byStore,byCat,byWd,knapp,viel};
 }
+// ---- Karma Wrapped 2026: Jahresrückblick im Story-Format (Spotify-Stil), 21.12.26, Wunsch Tini
+// Datenbasis: disposal (Ausverkauft/Rest je Eintrag), essen_feedback (Crew), gaeste_feedback (Gäste, erst seit Okt. 2026).
+// Keine Umsätze, keine Einzelpersonen. Fehlt eine Zahl, entfällt die Folie. Sichtbar ab 02.01.2027 (Organisation schon vorher als Vorschau).
+const KFW={i:0,slides:[],store:'alle',tx:0};
+function kfWrappedAvailable(){
+  try{ if(isoLocal(new Date())>='2027-01-02') return true; }catch(e){}
+  try{ if(localStorage.getItem('kf_wrapped_preview')==='1') return true; }catch(e){}
+  return currentStore&&currentStore.id==='zentrale';
+}
+function kfWrappedBtnHtml(){
+  if(!kfWrappedAvailable()) return '';
+  const vor=isoLocal(new Date())<'2027-01-02';
+  return '<div onclick="kfWrappedOpen()" role="button" tabindex="0" style="margin:8px 0 10px;border-radius:14px;padding:12px 14px;cursor:pointer;background:linear-gradient(135deg,#D4FF3F 0%,#E94E1B 130%);display:flex;align-items:center;gap:10px;"><div style="font-family:Boldonse,sans-serif;font-size:13px;color:#1a1a18;flex:1;">KARMA WRAPPED 2026'+(vor?' <span style="font-family:Geist,sans-serif;font-size:11px;font-weight:700;">· Vorschau</span>':'')+'</div><div style="font-size:20px;">▶️</div></div>';
+}
+async function kfWrappedLoad(sid){
+  const SN={lb:'Laurenzerberg',boerse:'Börse','1020':'Ausstellungsstraße','3400':'Stadtplatz'};
+  const WD=['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
+  const [dp,fb,gf]=await Promise.all([
+    apiAllPages('disposal?disposal_date=gte.2026-01-01&disposal_date=lte.2026-12-31&select=store_id,disposal_date,dish_name,slot,leftover_qty,sold_out_time&order=disposal_date.asc,id.asc'),
+    apiAllPages('essen_feedback?datum=gte.2026-01-01&datum=lte.2026-12-31&select=ratings').catch(()=>[]),
+    apiAllPages('gaeste_feedback?menu_date=gte.2026-01-01&menu_date=lte.2026-12-31&select=menu_date,dish_name,location,rating,comment').catch(()=>[])]);
+  if(dp===null) return null;
+  const E=dp.filter(r=>SN[r.store_id]&&(r.sold_out_time||r.leftover_qty!=null)).map(r=>({st:r.store_id,d:r.disposal_date,cat:mapDishNameToCategory(r.dish_name,r.slot),so:!!r.sold_out_time,lo:Number(r.leftover_qty)||0}));
+  const mine=sid==='alle'?E:E.filter(x=>x.st===sid);
+  const tage=a=>new Set(a.map(x=>x.d)).size;
+  const pct=(a,b)=>b?Math.round(100*a/b):null;
+  const S=[]; const nm=sid==='alle'?'alle Standorte':SN[sid];
+  const pal=[['#D4FF3F','#1a1a18','#E94E1B'],['#E94E1B','#FFF8E7','#1a1a18'],['#1a1a18','#D4FF3F','#FFF8E7'],['#FFF8E7','#1a1a18','#E94E1B']];
+  const add=o=>{ const p=pal[S.length%4]; S.push(Object.assign({bg:p[0],fg:p[1],acc:p[2]},o)); };
+  add({kick:'KARMA WRAPPED 2026',big:'2026',text:'Euer Jahr in Zahlen: '+nm+'.',sub:'Tippen zum Weiterklicken →'});
+  if(mine.length>=20){
+    const so=mine.filter(x=>x.so).length;
+    add({kick:'DABEI GEWESEN',big:String(tage(mine)),text:'Tage, an denen '+nm+' dieses Jahr Gerichte eingetragen hat – insgesamt '+mine.length+' Einträge.',sub:'Seit Jänner 2026'});
+    const cats={}; mine.forEach(x=>{ (cats[x.cat]=cats[x.cat]||[]).push(x); });
+    const cl=Object.keys(cats).filter(c=>cats[c].length>=20).map(c=>({c,n:cats[c].length,p:pct(cats[c].filter(x=>x.so).length,cats[c].length)})).sort((a,b)=>b.p-a.p);
+    if(cl.length&&cl[0].p>0) add({kick:'AM SCHNELLSTEN WEG',big:escAttr(cl[0].c),text:cl[0].p+' % aller '+escAttr(cl[0].c)+'-Einträge waren ausverkauft. Das mögen die Gäste bei '+nm+' am liebsten.',sub:'Nur Kategorien mit mind. 20 Einträgen'});
+    const wd=[1,2,3,4,5].map(w=>{ const a=mine.filter(x=>new Date(x.d+'T12:00:00').getDay()===w); return {w,n:a.length,p:pct(a.filter(x=>x.so).length,a.length)}; }).filter(x=>x.n>=15).sort((a,b)=>b.p-a.p);
+    if(wd.length>=3&&wd[0].p>0) add({kick:'EUER STÄRKSTER TAG',big:WD[wd[0].w],text:'Am '+WD[wd[0].w]+' war am häufigsten ausverkauft ('+wd[0].p+' % der Einträge). Am ruhigsten: '+WD[wd[wd.length-1].w]+' ('+wd[wd.length-1].p+' %).',sub:'Gezählt über das ganze Jahr'});
+    const ohne=mine.filter(x=>x.so||x.lo<=4).length;
+    add({kick:'GRÜNER DAUMEN',big:pct(ohne,mine.length)+' %',text:'der Einträge: ausverkauft oder mit höchstens 4 Portionen übrig. Gut geplant, wenig weggeworfen.',sub:so+' Mal restlos ausverkauft'});
+  }
+  // Feedback: bestes Gericht (Crew + Gäste, alle Standorte, mind. 3 Bewertungen)
+  const by={}, add2=(k,v)=>{ if(k&&v>=1&&v<=5) (by[k]=by[k]||[]).push(v); };
+  let nC=0,nG=0;
+  (fb||[]).forEach(f=>{ const r=f.ratings||{}; Object.keys(r).forEach(g=>{ const v=typeof r[g]==='object'&&r[g]?Number(r[g].v):Number(r[g]); if(v>=1&&v<=5){ add2(String(g).trim(),v); nC++; } }); });
+  (gf||[]).forEach(x=>{ if(x.rating>=1&&x.rating<=5){ add2(String(x.dish_name||'').trim(),Number(x.rating)); nG++; } });
+  const dl=Object.keys(by).filter(k=>by[k].length>=3).map(k=>({k,v:kfRepAvg(by[k]),n:by[k].length})).sort((a,b)=>b.v-a.v||b.n-a.n);
+  if(dl.length) add({kick:'DAS GERICHT, DAS ALLE LIEBTEN',big:kfRepNum(dl[0].v)+' ★',text:escAttr(dl[0].k)+' – im Schnitt '+kfRepNum(dl[0].v)+' von 5 aus '+dl[0].n+' Bewertungen von Crew und Gästen.',sub:'Alle Standorte, mind. 3 Bewertungen'});
+  // Gäste-Zitate: nur positive, kurze, ohne Kritik/Personenbezug
+  const gut=/lecker|super|liebe|fantastisch|toll|schmeckt|top\b|danke|sehr gut|unfassbar|authentisch/i, schlecht=/leider|könnte|wäre|aber|manchmal|mitarbeiter|bedienung|esserin|eintönig|hunger/i;
+  const qs=(gf||[]).filter(x=>x.rating>=4&&x.comment).map(x=>({t:String(x.comment).trim(),l:x.location})).filter(q=>q.t.length>=12&&q.t.length<=90&&gut.test(q.t)&&!schlecht.test(q.t));
+  if(qs.length>=2) add({kick:'GÄSTE SAGEN',big:'“”',text:'<div style="text-align:left;font-size:17px;line-height:1.45;">'+qs.slice(0,4).map(q=>'<div style="margin:0 0 12px;">„'+escAttr(q.t)+'“<div style="font-size:11px;opacity:.7;">'+escAttr(q.l||'Gast')+'</div></div>').join('')+'</div>',sub:'Anonym, seit Oktober 2026'});
+  // Karma gesamt
+  const allSo=E.filter(x=>x.so).length;
+  add({kick:'KARMA GESAMT',big:String(E.length),text:'Gerichte-Einträge an allen Wiener Standorten und am Stadtplatz, '+allSo+' Mal ausverkauft. Dazu '+(nC+nG)+' Bewertungen von Crew und Gästen.',sub:'Danke an jede einzelne Schicht'});
+  add({kick:'DANKE',big:'❤️',text:'Ohne euch gäbe es kein Karma Food. Danke für ein ganzes Jahr – Adi & Simone',sub:''});
+  const fin=[]; if(mine.length>=20) fin.push([String(tage(mine)),'Tage']); if(mine.length>=20) fin.push([pct(mine.filter(x=>x.so||x.lo<=4).length,mine.length)+' %','Grüner Daumen']); if(dl.length) fin.push([kfRepNum(dl[0].v)+' ★','Lieblingsgericht']);
+  add({kick:'KARMA WRAPPED 2026',big:'',text:'<div style="font-size:15px;margin-bottom:10px;">'+escAttr(nm)+'</div>'+fin.map(f=>'<div style="margin:0 0 10px;"><span style="font-family:Boldonse,sans-serif;font-size:30px;">'+f[0]+'</span><br><span style="font-size:13px;opacity:.8;">'+f[1]+'</span></div>').join(''),sub:'📸 Screenshot machen und teilen'});
+  return S;
+}
+function kfWrappedRender(){
+  const o=document.getElementById('kfw'); if(!o) return;
+  const S=KFW.slides, s=S[KFW.i]; if(!s) return;
+  const bars=S.map((x,j)=>'<div style="flex:1;height:3px;border-radius:2px;background:'+(j<=KFW.i?s.fg:s.fg+'44')+';"></div>').join('');
+  const bigFs=(String(s.big).length>9)?'30px':(String(s.big).length>4?'44px':'72px');
+  o.innerHTML='<div id="kfw-card" style="position:relative;width:100%;max-width:440px;height:100%;max-height:820px;background:'+s.bg+';color:'+s.fg+';display:flex;flex-direction:column;padding:16px 22px 24px;box-sizing:border-box;border-radius:0;overflow:hidden;">'
+    +'<div style="display:flex;gap:4px;">'+bars+'</div>'
+    +'<button type="button" onclick="kfWrappedClose()" aria-label="Schließen" style="position:absolute;top:22px;right:14px;min-width:44px;min-height:44px;background:none;border:none;color:'+s.fg+';font-size:22px;cursor:pointer;">✕</button>'
+    +'<div style="font-family:Boldonse,sans-serif;font-size:11px;letter-spacing:.5px;margin-top:22px;max-width:80%;">'+s.kick+'</div>'
+    +'<div style="flex:1;display:flex;flex-direction:column;justify-content:center;">'
+    +(s.big?'<div style="font-family:Boldonse,sans-serif;font-size:'+bigFs+';line-height:1.1;color:'+s.acc+';word-break:break-word;margin-bottom:14px;">'+s.big+'</div>':'')
+    +'<div style="font-family:Geist,sans-serif;font-size:19px;line-height:1.4;font-weight:600;">'+s.text+'</div></div>'
+    +'<div style="font-size:12px;opacity:.75;min-height:16px;">'+(s.sub||'')+'</div></div>';
+  if(lang!=='de'){ try{ translateEl(o); }catch(e){} }
+}
+function kfWrappedGo(d){
+  const n=KFW.i+d; if(n<0) return; if(n>=KFW.slides.length){ kfWrappedClose(); return; }
+  KFW.i=n; kfWrappedRender();
+}
+function kfWrappedClose(){ const o=document.getElementById('kfw'); if(o) o.remove(); document.removeEventListener('keydown',kfWrappedKey); document.body.style.overflow=''; }
+function kfWrappedKey(e){ if(e.key==='ArrowRight') kfWrappedGo(1); else if(e.key==='ArrowLeft') kfWrappedGo(-1); else if(e.key==='Escape') kfWrappedClose(); }
+async function kfWrappedOpen(sid){
+  kfWrappedClose();
+  const own=currentStore&&['lb','boerse','1020','3400'].includes(currentStore.id)?currentStore.id:'alle';
+  sid=sid||own; KFW.store=sid; KFW.i=0;
+  const o=document.createElement('div'); o.id='kfw';
+  o.style.cssText='position:fixed;inset:0;z-index:99999;background:#000;display:flex;align-items:center;justify-content:center;font-family:Geist,sans-serif;';
+  o.innerHTML='<div style="color:#D4FF3F;font-family:Boldonse,sans-serif;font-size:14px;">Wrapped lädt …</div>';
+  document.body.appendChild(o); document.body.style.overflow='hidden';
+  let S=null; try{ S=await kfWrappedLoad(sid); }catch(e){ console.error('Wrapped',e); }
+  if(!document.getElementById('kfw')) return;
+  if(!S||S.length<3){ o.innerHTML='<div style="color:#fff;padding:24px;text-align:center;">Der Wrapped konnte nicht geladen werden.<br><button onclick="kfWrappedClose()" style="margin-top:14px;min-height:44px;padding:0 18px;">Schließen</button></div>'; return; }
+  KFW.slides=S;
+  o.onclick=function(e){ if(e.target.closest('button')) return; if(KFW.sw){ KFW.sw=false; return; } const r=o.getBoundingClientRect(); const x=e.clientX-(r.left+r.width/2); kfWrappedGo(x<-100?-1:1); };
+  let tx0=null; o.ontouchstart=function(e){ tx0=e.touches[0].clientX; KFW.sw=false; }; o.ontouchend=function(e){ if(tx0==null) return; const dx=e.changedTouches[0].clientX-tx0; tx0=null; if(Math.abs(dx)>50){ KFW.sw=true; kfWrappedGo(dx<0?1:-1); setTimeout(()=>{KFW.sw=false;},350); } };
+  document.addEventListener('keydown',kfWrappedKey);
+  kfWrappedRender();
+}
+Object.assign(window,{kfWrappedOpen,kfWrappedClose,kfWrappedGo,kfWrappedBtnHtml});
+
 function kfRepPct(a,b){ return b?Math.round(100*a/b)+' %':'–'; }
 async function kfRepKern(R){
   let S=null; try{ S=await kfRepDispStats(R); }catch(e){ console.error('Kern',e); }
@@ -27250,7 +27351,7 @@ async function renderOrgReport(){
   const per=[['woche','Letzte Woche'],['monat','Dieser Monat'],['vormonat','Letzter Monat'],['jahr','Jahr '+new Date().getFullYear()],['custom','📅 Zeitraum']].map(([k,t])=>'<button type="button" onclick="orgReportPer(\''+k+'\')" style="flex:1 1 30%;min-height:44px;border-radius:10px;border:'+(ORGR.per===k?'2px solid #0F6E56':'1.5px solid var(--border)')+';background:'+(ORGR.per===k?'#E1F5EE':'#fff')+';color:#1a1a18;font-weight:'+(ORGR.per===k?'700':'500')+';font-size:13px;font-family:inherit;cursor:pointer;">'+t+'</button>').join('');
   const isW=ORGR.tab==='wrapped';
   const R=kfRepRange(isW?'wm':ORGR.per);
-  el.innerHTML=backToHomeHtml()+pageHeaderHtml('📊','Report',R.label,'#0F6E56')+tabs+(isW?orgReportMonatHtml():'<div style="display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 10px;">'+per+'</div>'+orgReportZeitraumHtml())+'<div id="orgr-body"><div style="padding:30px;text-align:center;color:var(--muted);">Wird geladen…</div></div>';
+  el.innerHTML=backToHomeHtml()+pageHeaderHtml('📊','Report',R.label,'#0F6E56')+kfWrappedBtnHtml()+(kfWrappedAvailable()?'<div style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;font-size:12px;align-items:center;">Wrapped für: '+[['alle','Alle'],['3400','Stadtplatz'],['lb','Laurenzerberg'],['1020','Ausstellungsstr.'],['boerse','Börse']].map(x=>'<button type="button" onclick="kfWrappedOpen(\''+x[0]+'\')" style="min-height:36px;padding:0 10px;border:1.5px solid #1a1a18;border-radius:10px;background:#fff;font-weight:700;font-size:12px;cursor:pointer;">'+x[1]+'</button>').join('')+'</div>':'')+tabs+(isW?orgReportMonatHtml():'<div style="display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 10px;">'+per+'</div>'+orgReportZeitraumHtml())+'<div id="orgr-body"><div style="padding:30px;text-align:center;color:var(--muted);">Wird geladen…</div></div>';
   const tab=ORGR.tab;
   let html='';
   let kern=''; const sub=ORGR.sub; try{ html= tab==='wrapped'?await kfRepWrapped(R):(tab==='feedback'?await kfRepFeedback(R): (tab==='mengen'?await kfRepMengen(R):await kfRepGerichte(R)));
