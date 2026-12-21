@@ -2110,7 +2110,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.547';
+const APP_VERSION='6.99.548';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -18364,6 +18364,12 @@ async function renderSchichtende(){
     </div>`;
   }
 
+  // Reinigung & Desinfektion immer fix ganz oben, rot bis angetippt (21.12.26, Wunsch Tini: damit es immer eingetragen ist)
+  if(!alreadySubmitted){
+    const _rr=(reinToday||[])[0], _rd=!!(_rr&&_rr.reinigung_erledigt&&_rr.desinfektion_erledigt);
+    if(_rd) html+='<div style="display:flex;align-items:center;gap:8px;background:#F0FDF4;border:1.5px solid #86EFAC;border-radius:14px;padding:10px 14px;margin-bottom:14px;font-size:13px;font-weight:600;color:#166534;">🧽 Reinigung &amp; Desinfektion erledigt ✓</div>';
+    else html+='<div onclick="toggleReinigungField(\'both\', this)" role="button" tabindex="0" style="cursor:pointer;display:flex;align-items:center;gap:12px;background:#FEF2F2;border:2px solid #DC2626;border-radius:14px;padding:14px;margin-bottom:14px;min-height:56px;"><span style="font-size:26px;">🧽</span><div style="flex:1;"><div style="font-weight:700;font-size:14px;color:#991B1B;">Reinigung &amp; Desinfektion</div><div style="font-size:12px;color:#B91C1C;margin-top:2px;">Noch nicht bestätigt — hier antippen, wenn die Endreinigung fertig ist</div></div><span style="font-size:22px;color:#DC2626;">☐</span></div>';
+  }
   // Hilfe: Kassenabschluss (Bareinnahmen verbuchen) — Schritt für Schritt mit Fotos (02.12.26)
   html+='<div onclick="anlOpen(\'kassenabschluss\')" role="button" tabindex="0" style="cursor:pointer;display:flex;align-items:center;gap:12px;background:#D4FF3F;border:1.5px solid #1a1a18;border-radius:14px;padding:12px 14px;margin-bottom:14px;"><span style="font-size:26px;">📖</span><div style="flex:1;"><div style="font-size:14.5px;font-weight:800;">Hilfe: Kassenabschluss</div><div style="font-size:12px;color:#3a3a32;">Bareinnahmen, Kassenschnitt, Sitzung schließen — Schritt für Schritt</div></div><span style="font-size:20px;font-weight:800;">→</span></div>';
 
@@ -18378,7 +18384,7 @@ async function renderSchichtende(){
     }
     const GROUP_ORDER=['kueche','bestellungen','sonstiges'];
     GROUP_ORDER.forEach(g=>{
-      const groupSteps=open.filter(s=>s.group===g && !s.optional);
+      const groupSteps=open.filter(s=>s.group===g && !s.optional && !(s.id==='reinigung_protokoll' && !alreadySubmitted));
       if(!groupSteps.length) return;
       html+=`<div class="section-lbl" style="margin-top:10px;">${GROUP_LABELS[g]}</div>`;
       groupSteps.forEach(s=>{
