@@ -2110,7 +2110,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.570';
+const APP_VERSION='6.99.571';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -6156,8 +6156,7 @@ async function renderHome(){
     `:''}
     ${currentStore?.id!=='zentrale' && homeMode!=='kontrolle' && (currentStore?.id!=='kitchen' || window._homeHideRoles)?`
 
-    ${kfWrappedBtnHtml()}
-    ${currentStore?.id==='kitchen'?'':(()=>{ const sp1=!!(dcStatus.wek&&dcStatus.kuehl&&dcStatus.wolt); const sp3=!!(sp1 && feedbackDoneHome && sweetsDone && transporterDone && disposalDone && dcStatus.reinCount===2 && (!isKCDay||kcDone)); return kfShiftStepperHtml(sp1?'done':'now', sp3?'done':(sp1?'now':'todo'), sp3?'done':'todo'); })()}
+    <div style="display:flex;gap:6px;align-items:stretch;"><div style="flex:1;min-width:0;">${currentStore?.id==='kitchen'?'':(()=>{ const sp1=!!(dcStatus.wek&&dcStatus.kuehl&&dcStatus.wolt); const sp3=!!(sp1 && feedbackDoneHome && sweetsDone && transporterDone && disposalDone && dcStatus.reinCount===2 && (!isKCDay||kcDone)); return kfShiftStepperHtml(sp1?'done':'now', sp3?'done':(sp1?'now':'todo'), sp3?'done':'todo'); })()}</div>${kfWrappedBtnHtml(true)}</div>
     </div><div class="kf-cols"><div class="kf-col">
     <!-- START BUTTON -->
     <div class="kf-start" onclick="goTo('dailycheck')" style="${currentStore?.id==='kitchen'?'display:none;':''}background:var(--green);border-radius:12px;padding:10px 14px;cursor:pointer;margin:8px 0 10px;">
@@ -27208,13 +27207,15 @@ function kfWrappedAvailable(){
   // 21.12.26: für alle Standorte freigegeben (Wunsch Tini), Stand bis 18.12.
   return !!currentStore;
 }
-function kfWrappedBtnHtml(){
+function kfWrappedBtnHtml(compact){
   if(!kfWrappedAvailable()) return '';
+  if(compact) return '<div onclick="kfWrappedOpen()" role="button" tabindex="0" aria-label="Karma Food Wrapped 2026" style="flex:0 0 84px;margin:0 0 6px;border-radius:12px;cursor:pointer;background:linear-gradient(135deg,#D4FF3F 0%,#E94E1B 130%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:48px;"><div style="font-family:Boldonse,sans-serif;font-size:9.5px;line-height:1.2;color:#1a1a18;text-align:center;">WRAPPED<br>2026</div><div style="font-size:14px;">▶️</div></div>';
   return '<div onclick="kfWrappedOpen()" role="button" tabindex="0" style="margin:8px 0 10px;border-radius:14px;padding:12px 14px;cursor:pointer;background:linear-gradient(135deg,#D4FF3F 0%,#E94E1B 130%);display:flex;align-items:center;gap:10px;"><div style="font-family:Boldonse,sans-serif;font-size:13px;color:#1a1a18;flex:1;">KARMA FOOD WRAPPED 2026</div><div style="font-size:20px;">▶️</div></div>';
 }
 async function kfWrappedLoad(sid){
   const SN={lb:'Laurenzerberg',boerse:'Börse','1020':'Ausstellungsstraße','3400':'Stadtplatz'};
   const WD=['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
+  const mgP=apiAllPages('maengel?gemeldet_am=gte.2026-01-01&select=id,store_id').catch(()=>[]);
   const [dp,fb,gf]=await Promise.all([
     apiAllPages('disposal?disposal_date=gte.2026-01-01&disposal_date=lte.2026-12-31&select=store_id,disposal_date,dish_name,slot,leftover_qty,sold_out_time&order=disposal_date.asc,id.asc'),
     apiAllPages('essen_feedback?datum=gte.2026-01-01&datum=lte.2026-12-31&select=ratings').catch(()=>[]),
@@ -27253,6 +27254,13 @@ async function kfWrappedLoad(sid){
   // Karma gesamt
   const allSo=E.filter(x=>x.so).length;
   add({kick:'KARMA GESAMT',big:String(E.length),text:'Gerichte-Einträge an allen Wiener Standorten und am Stadtplatz, '+allSo+' Mal ausverkauft. Dazu '+(nC+nG)+' Bewertungen von Crew und Gästen.',sub:'Danke an jede einzelne Schicht'});
+  add({kick:'DAS JAHR IN ZAHLEN',big:'rund 68.000',text:'Gerichte verkauft: Hauptgerichte plus Lunch Combos, an allen Standorten. Das sind rund 280 pro Öffnungstag und ca. 300 Gäste pro Tag in allen Filialen zusammen.',sub:'241 Tage für euch da (Stand 18.12.)'});
+  add({kick:'UNSER WOCHENRHYTHMUS',big:'Dienstag',text:'ist unser Samstag: im Schnitt 312 Bons pro Tag, alle Standorte zusammen. Der Freitag zum Durchatmen: 188. Rekordtag: 8. Jänner mit 387 Bons.',sub:''});
+  add({kick:'GOOGLE SAGT: WOW',big:'4,8 ★',text:'69 neue Bewertungen 2026, 88 % davon mit 5 Sternen, insgesamt 756.<br><br>„Man bekommt da nicht nur das Mittagessen, sondern auch eine Portion positive Energie.“',sub:'Google-Bewertung, Laurenzerberg'});
+  let mg=[]; try{ mg=(await mgP)||[]; }catch(e){}
+  if(mg.length>=5){ const mine2=sid==='alle'?0:mg.filter(x=>String(x.store_id)===sid).length; add({kick:'LIEBER ADI, WIR SIND\'S WIEDER',big:String(mg.length),text:'Mal ist bei uns etwas kaputtgegangen und wurde gemeldet'+(mine2?' (davon '+mine2+' bei '+nm+')':'')+'.<br><br>Highlight: Wasserschaden Laurenzerberg. Dauerbrenner: Armatur Ausstellungsstraße, 70 Tage vom Melden bis zum Tausch.',sub:'Seit Mitte Juli über die App gemeldet'}); }
+  add({kick:'WAS UNS DEN PULS HEBT',big:'Nerven-Bingo',text:'Um 12:32 ist die Lasagne aus. Wieder.<br><br>Montag, 12:15: Alle wollen dasselbe Curry. Zu Recht.<br><br>Freitag, 14:55: Vier Portionen übrig. Wer hilft uns beim Essen?',sub:'Nie gegen unsere Gäste. Wir lieben es trotzdem.'});
+  add({kick:'UNSERE LIEBLINGSSTICKER IM GRUPPENCHAT',big:'',text:'<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">'+[1,2,3,4,5,6].map(n=>'<div style="background:#FFF8E7;border-radius:14px;padding:6px;display:flex;align-items:center;justify-content:center;"><img src="/images/wrapped/sticker-'+n+'.png" alt="" style="width:100%;height:96px;object-fit:contain;"></div>').join('')+'</div>',sub:'Offizielle Gefühlslage der Crew'});
   add({kick:'DANKE, KARMA CREW',big:'❤️',text:'Ihr macht die Erfahrung in unseren Lunch-Locations unvergleichbar: das Lächeln hinter der Theke, der Spruch zur richtigen Zeit, die Portion mit extra Liebe. Das kann man nicht kopieren, und ohne euch wäre es nicht möglich.<br><br>Danke für ein ganzes Jahr. Wir sind stolz auf euch.<br><br>Adi &amp; Simone',sub:''});
   const fin=[]; if(mine.length>=20) fin.push([String(tage(mine)),'Tage']); if(mine.length>=20) fin.push([pct(mine.filter(x=>x.so||x.lo<=4).length,mine.length)+' %','Grüner Daumen']); if(dl.length) fin.push([kfRepNum(dl[0].v)+' ★','Lieblingsgericht']);
   add({kick:'KARMA FOOD WRAPPED 2026',big:'',text:'<div style="font-size:15px;margin-bottom:10px;">'+escAttr(nm)+'</div>'+fin.map(f=>'<div style="margin:0 0 10px;"><span style="font-family:Boldonse,sans-serif;font-size:30px;">'+f[0]+'</span><br><span style="font-size:13px;opacity:.8;">'+f[1]+'</span></div>').join(''),sub:'📸 Screenshot machen und teilen'});
