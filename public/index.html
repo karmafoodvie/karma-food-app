@@ -2110,7 +2110,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.562';
+const APP_VERSION='6.99.563';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -26862,7 +26862,7 @@ Object.assign(window,{kfRailApply});
    +'@media (min-width:1100px){.kr-kp{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.kr-ch{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}';
   document.head.appendChild(st); })();
 // ==== Organisation: Report-Seite (Mengen · Crew-Bewertung · Gäste-Bewertung; Woche / Monat) ====
-const ORGR={tab:'gerichte',sub:'crew',per:'woche',von:null,bis:null,store:'alle'};
+const ORGR={tab:'wrapped',sub:'crew',per:'woche',von:null,bis:null,store:'alle',wm:(()=>{ const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()-1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); })()};
 function kfRepRange(per){
   const heute=new Date();
   const iso=d=>isoLocal(d);
@@ -26872,6 +26872,10 @@ function kfRepRange(per){
     let n=0; for(let d=new Date(a); d<=b; d.setDate(d.getDate()+1)){ const w=d.getDay(); if(w>=1&&w<=5) n++; }
     const f=d=>d.toLocaleDateString('de-AT',{day:'2-digit',month:'2-digit',year:'numeric'});
     return {von:iso(a),bis:iso(b),prevVon:iso(pa),prevBis:iso(pb),label:f(a)+' – '+f(b),werktage:n}; }
+  if(per==='wm'){ // Wrapped: immer ein ganzer Monat, rückwirkend wählbar (21.12.26, Wunsch Tini)
+    const [y,m]=ORGR.wm.split('-').map(Number); const a=new Date(y,m-1,1); let b=new Date(y,m,0); if(b>heute) b=heute;
+    const pa=new Date(y,m-2,1), pb=new Date(y,m-1,0); let n=0; for(let d=new Date(a); d<=b; d.setDate(d.getDate()+1)){ const w=d.getDay(); if(w>=1&&w<=5) n++; }
+    return {von:iso(a),bis:iso(b),prevVon:iso(pa),prevBis:iso(pb),label:a.toLocaleDateString('de-AT',{month:'long',year:'numeric'}),werktage:n}; }
   if(per==='woche'){ const wd=getWeekdayDates(-1); const pv=getWeekdayDates(-2);
     return {von:wd[1],bis:wd[5],prevVon:pv[1],prevBis:pv[5],label:'KW '+getIsoWeekNumber(wd[1])+' · letzte Woche',werktage:5}; }
   const monatsName=d=>d.toLocaleDateString('de-AT',{month:'long',year:'numeric'});
@@ -26955,50 +26959,46 @@ async function kfRepGerichte(R){
     +'<div class="kr-k" style="border:1.5px solid #B3261E"><div class="kr-kl">ZU FRÜH LEER</div><div class="kr-kz" style="color:#B3261E">'+(cur.frueh==null?'–':Math.round(cur.frueh)+' %')+'</div><div class="kr-ks">'+trend(cur.frueh,prv.frueh,false)+'<br>der Gericht-Tage</div></div>'
     +'</div>';
 
-  // Menü-Matrix (Menu Engineering): Beliebtheit (oft zu früh weg) × Rest (in % der gesandten Menge)
-  const BEL=30, REST=15;
-  const vielRest=o=>o.restPct!=null?o.restPct>=REST:o.restAvg>10;
-  const Q={renner:[],schwank:[],stabil:[],laden:[]};
-  dishes.forEach(o=>{ const b=o.fruehPct>=BEL, v=vielRest(o); Q[b?(v?'schwank':'renner'):(v?'laden':'stabil')].push(o); });
-  const chip=o=>{ const p=prevMap[o.name]; let tr='';
-    if(p&&o.restPct!=null&&p.restPct!=null){ const d=Math.round(o.restPct-p.restPct); if(Math.abs(d)>=5) tr=' <span style="color:'+(d<0?'#0F6E56':'#B3261E')+'">'+(d<0?'▼':'▲')+'</span>'; }
-    return '<div style="font-size:12px;line-height:1.35;padding:5px 0;border-top:1px solid rgba(0,0,0,.06)"><b>'+escAttr(o.name)+'</b>'+tr+'<br><span style="color:#555">früh weg '+Math.round(o.fruehPct)+' % · Rest '+(o.restPct!=null?Math.round(o.restPct)+' %':kfRepNum(o.restAvg)+' Port.')+'</span></div>'; };
-  const feld=(key,icon,titel,tun,farbe,bg)=>{ const l=Q[key].slice().sort((a,b)=>b.fruehPct-a.fruehPct||(b.restPct||0)-(a.restPct||0));
-    return '<div style="background:'+bg+';border:1.5px solid '+farbe+';border-radius:12px;padding:10px 11px;min-width:0"><div style="font-weight:800;color:'+farbe+';font-size:13.5px">'+icon+' '+titel+' <span style="font-weight:600">('+l.length+')</span></div><div style="font-size:11px;color:#444;margin:2px 0 4px">'+tun+'</div>'+(l.length?l.map(chip).join(''):'<div style="font-size:12px;color:#888;padding-top:4px">–</div>')+'</div>'; };
-  const matrix='<div class="kr-c" style="margin-bottom:10px"><div class="kr-ct">MENÜ-MATRIX · BELIEBTHEIT × REST</div>'
-    +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">'
-    +feld('renner','🔥','Renner','Oft zu früh weg, kaum Rest → mehr schicken','#0F6E56','#E8F5EF')
-    +feld('schwank','⚠️','Schwankend','Mal zu früh weg, mal viel Rest → Filiale/Tag einzeln prüfen','#C2410C','#FFF4EA')
-    +feld('stabil','✓','Stabil','Selten zu früh weg, wenig Rest → so lassen','#4B5563','#F5F5F3')
-    +feld('laden','💤','Ladenhüter','Nie zu früh weg, viel Rest → weniger schicken oder im Menü ersetzen','#B3261E','#FDEEEC')
-    +'</div><div style="font-size:11px;color:#666;margin-top:6px">Beliebt = an mind. '+BEL+' % der Tage zu früh ausverkauft. Viel Rest = mind. '+REST+' % der gesandten Menge übrig. ▲/▼ = Rest im Vergleich zur Vorperiode (grün = weniger Rest). Nur Gerichte mit mind. 3 Einträgen.</div></div>';
-
-  // Angebot & Nachfrage: Empfehlung pro Gericht (Schritte in 5 Portionen = 1/4 Behälter)
+  // Empfehlung pro Gericht (Schritte in 5 Portionen = 1/4 Behälter)
+  const BEL=30;
+  const vielRest=o=>o.restPct!=null?o.restPct>=15:o.restAvg>10;
   const r5=v=>Math.max(5,Math.round(v/5)*5), beh=p=>String(Math.round(p/20*100)/100).replace('.',',');
   const empf=dishes.filter(o=>o.pn>=3).map(o=>{ let art='ok', pt=0;
     if(o.fruehPct>=BEL&&vielRest(o)){ art='pruefen'; }
     else if(o.fruehPct>=BEL){ art='mehr'; pt=r5(o.planAvg*(o.fruehPct>=60?0.2:0.1)); }
     else if(o.restAvgP>10){ art='weniger'; pt=r5(o.restAvgP-5); }
-    return Object.assign({art,pt},o); }).sort((a,b)=>({mehr:0,weniger:1,pruefen:2,ok:3}[a.art]-{mehr:0,weniger:1,pruefen:2,ok:3}[b.art])||b.fruehPct-a.fruehPct||b.restAvgP-a.restAvgP);
-  const empfRow=o=>{ const farbe=o.art==='mehr'?'#B3261E':(o.art==='weniger'?'#C2410C':(o.art==='pruefen'?'#C2410C':'#0F6E56'));
-    const txt=o.art==='mehr'?'▲ +'+o.pt+' Port. (+'+beh(o.pt)+' Beh.)':(o.art==='weniger'?'▼ −'+o.pt+' Port. (−'+beh(o.pt)+' Beh.)':(o.art==='pruefen'?'⚠️ Filiale/Tag prüfen':'✓ passt'));
-    return '<tr><td style="text-align:left;font-size:12.5px;font-weight:600;">'+escAttr(o.name)+'</td><td>'+Math.round(o.planAvg)+'</td><td>'+kfRepNum(o.restAvgP)+'</td><td>'+Math.round(o.fruehPct)+' %</td><td style="text-align:left;font-weight:700;color:'+farbe+';white-space:nowrap;">'+txt+'</td></tr>'; };
-  const empfHtml=empf.length?'<details class="kr-c" style="margin-bottom:10px"><summary style="cursor:pointer;font-weight:700;font-size:12.5px;letter-spacing:.03em">ANGEBOT &amp; NACHFRAGE · Empfehlung pro Gericht ('+empf.filter(o=>o.art==='mehr'||o.art==='weniger').length+' Änderungen)</summary><div style="overflow-x:auto;margin-top:8px"><table class="pack-table"><thead><tr><th style="text-align:left;">Gericht</th><th>Ø gesandt</th><th>Ø Rest</th><th>früh weg</th><th style="text-align:left;">pro Tag</th></tr></thead><tbody>'+empf.map(empfRow).join('')+'</tbody></table></div><div style="font-size:11px;color:#666;margin-top:6px;">▲ mehr: an mind. 30 % der Tage zu früh weg (+10 %, ab 60 % +20 % der Menge). ▼ weniger: Ø Rest über 10 Portionen. Richtwert aus der Vergangenheit, keine Garantie.</div></details>':'';
+    return Object.assign({art,pt},o); });
+  const mehr=empf.filter(o=>o.art==='mehr').sort((a,b)=>b.fruehPct-a.fruehPct||b.n-a.n);
+  const weniger=empf.filter(o=>o.art==='weniger').sort((a,b)=>b.restAvgP-a.restAvgP);
+  const pruef=empf.filter(o=>o.art==='pruefen'), passt=empf.filter(o=>o.art==='ok');
+  const zeile=(o,txt,farbe)=>'<div style="padding:8px 0;border-top:1px solid #eee;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;"><b style="font-size:13.5px;line-height:1.25">'+escAttr(o.name)+'</b><b style="color:'+farbe+';white-space:nowrap;font-size:13px">'+txt+'</b></div>'
+    +'<div style="font-size:12px;color:#555;margin-top:2px">'+(farbe==='#B3261E'?'an '+o.frueh+' von '+o.n+' Tagen zu früh weg':'Ø '+kfRepNum(o.restAvgP)+' Port. übrig bei Ø '+Math.round(o.planAvg)+' gesandt')+'</div></div>';
+  // Wochentage kompakt
+  const tageStrip='<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:6px;">'+tage.map(t=>{ const f=Math.round(t.fruehPct), r=t.restPct!=null?Math.round(t.restPct):null; const hot=tage.length&&t.fruehPct===Math.max(...tage.map(x=>x.fruehPct))&&f>0;
+    return '<div style="text-align:center;border:1.5px solid '+(hot?'#B3261E':'#E5E5E2')+';border-radius:10px;padding:6px 2px;background:'+(hot?'#FDEEEC':'#fff')+'"><div style="font-weight:800;font-size:13px">'+t.name+'</div><div style="font-size:11px;color:#B3261E;margin-top:3px">'+f+' % früh</div><div style="font-size:11px;color:#C2410C">'+(r==null?'–':r+' % Rest')+'</div></div>'; }).join('')+'</div>';
+  // Klartext-Zusammenfassung
+  const fruehT=tage.slice().sort((a,b)=>b.fruehPct-a.fruehPct)[0], restT=mitPlan(tage).sort((a,b)=>b.restPct-a.restPct)[0];
+  const S=[];
+  if(cur.sell!=null) S.push('<b>'+Math.round(cur.sell)+' %</b> der gesandten Portionen wurden verkauft, '+Math.round(cur.Rr)+' von '+Math.round(cur.P)+' blieben übrig.');
+  if(cur.frueh!=null) S.push('An <b>'+Math.round(cur.frueh)+' %</b> der Gericht-Tage war das Essen zu früh leer.');
+  if(fruehT&&fruehT.fruehPct>0) S.push('Zu früh leer ist es am häufigsten am <b>'+fruehT.name+'</b>'+(restT&&restT.name!==fruehT.name?', die meisten Reste gibt es am <b>'+restT.name+'</b>':'')+'.');
+  if(mehr.length||weniger.length) S.push('<b>'+mehr.length+'</b> Gericht'+(mehr.length===1?'':'e')+(mehr.length===1?' braucht':' brauchen')+' mehr Menge, <b>'+weniger.length+'</b> weniger'+(pruef.length?', <b>'+pruef.length+'</b> schwanken (Filiale/Tag einzeln prüfen)':'')+'. Der Rest ('+passt.length+') passt.');
+  const fazit='<div class="kr-c" style="margin-bottom:10px;border:1.5px solid #D4FF3F;background:#FBFFE9"><div class="kr-ct" style="color:#1a1a18">💡 DAS HEISST</div><ul style="margin:4px 0 0;padding-left:18px;font-size:13.5px;line-height:1.6;">'+S.map(x=>'<li>'+x+'</li>').join('')+'</ul></div>';
+  const karte=(titel,arr,fn,leer)=>'<div class="kr-c" style="margin-bottom:10px"><div class="kr-ct">'+titel+'</div>'+(arr.length?arr.slice(0,5).map(fn).join('')+(arr.length>5?'<div style="font-size:11.5px;color:#666;padding-top:6px">+ '+(arr.length-5)+' weitere in der Tabelle unten</div>':''):'<div style="font-size:12.5px;color:#666">'+leer+'</div>')+'</div>';
+  const kMehr=karte('🔥 MEHR SCHICKEN · zu oft zu früh leer',mehr,o=>zeile(o,'+'+o.pt+' Port. (+'+beh(o.pt)+' Beh.)','#B3261E'),'Aktuell kein Gericht, das auffällig oft zu früh leer ist.');
+  const kWeniger=karte('📦 WENIGER SCHICKEN · viel Rest',weniger,o=>zeile(o,'−'+o.pt+' Port. (−'+beh(o.pt)+' Beh.)','#C2410C'),'Aktuell kein Gericht mit auffällig viel Rest.');
+  const kPruef=pruef.length?'<div class="kr-c" style="margin-bottom:10px"><div class="kr-ct">⚠️ SCHWANKEN · mal zu früh leer, mal viel Rest</div><div style="font-size:13px;line-height:1.5">'+pruef.map(o=>escAttr(o.name)).join(' · ')+'</div><div style="font-size:11.5px;color:#666;margin-top:4px">Hier hilft keine pauschale Menge: je Filiale und Wochentag einzeln anschauen (Filter oben).</div></div>':'';
+  // Tabelle (eingeklappt)
+  const trow=o=>{ const farbe=o.art==='mehr'?'#B3261E':(o.art==='ok'?'#0F6E56':'#C2410C'); const txt=o.art==='mehr'?'▲ +'+o.pt:(o.art==='weniger'?'▼ −'+o.pt:(o.art==='pruefen'?'⚠️ prüfen':'✓ passt'));
+    return '<tr><td style="text-align:left;font-size:12.5px;font-weight:600;">'+escAttr(o.name)+'</td><td>'+Math.round(o.planAvg)+'</td><td>'+kfRepNum(o.restAvgP)+'</td><td>'+Math.round(o.fruehPct)+' %</td><td style="font-weight:700;color:'+farbe+';white-space:nowrap;">'+txt+'</td></tr>'; };
+  const ord={mehr:0,weniger:1,pruefen:2,ok:3};
+  const tabelle=empf.length?'<details class="kr-c" style="margin-bottom:10px"><summary style="cursor:pointer;font-weight:700;font-size:12.5px;letter-spacing:.03em">ALLE GERICHTE · Tabelle ('+empf.length+')</summary><div style="overflow-x:auto;margin-top:8px"><table class="pack-table"><thead><tr><th style="text-align:left;">Gericht</th><th>Ø gesandt</th><th>Ø Rest</th><th>früh weg</th><th>pro Tag (Port.)</th></tr></thead><tbody>'+empf.slice().sort((a,b)=>ord[a.art]-ord[b.art]||b.fruehPct-a.fruehPct).map(trow).join('')+'</tbody></table></div><div style="font-size:11px;color:#666;margin-top:6px;">▲ mehr: an mind. 30 % der Tage zu früh weg (+10 %, ab 60 % +20 % der Menge). ▼ weniger: Ø Rest über 10 Portionen. Richtwert aus der Vergangenheit, keine Garantie.</div></div></details>':'';
+  const gruppenHtml=gruppen.length?'<details class="kr-c"><summary style="cursor:pointer;font-weight:700;font-size:12.5px;letter-spacing:.03em">GRUPPEN · Bowls, Biryani, Dal …</summary><div style="margin-top:8px">'+gruppen.slice().sort((a,b)=>b.fruehPct-a.fruehPct).map(o=>'<div style="display:flex;justify-content:space-between;font-size:12.5px;padding:4px 0;border-bottom:1px solid #eee"><span>'+escAttr(o.name)+'</span><span><b>'+Math.round(o.fruehPct)+' %</b> früh · '+(o.restPct!=null?Math.round(o.restPct)+' % Rest':'–')+'</span></div>').join('')+'</div></details>':'';
 
-  const details='<details class="kr-c"><summary style="cursor:pointer;font-weight:700;font-size:12.5px;letter-spacing:.03em">DETAILS · Gerichte, Gruppen, Wochentage</summary>'
-    +'<div class="kr-ch" style="margin-top:8px">'
-    +card('ZU FRÜH AUSVERKAUFT · % der Tage',fB(dishes.filter(o=>o.fruehPct>0).sort((a,b)=>b.fruehPct-a.fruehPct||b.n-a.n).slice(0,8)))
-    +card('REST IN % DER GESANDTEN MENGE',rB(mitPlan(dishes).sort((a,b)=>b.restPct-a.restPct).slice(0,8)))
-    +'</div><div class="kr-ch">'
-    +card('GRUPPEN · zu früh ausverkauft in %',fB(gruppen.slice().sort((a,b)=>b.fruehPct-a.fruehPct)))
-    +card('GRUPPEN · Rest in % der gesandten Menge',rB(mitPlan(gruppen).sort((a,b)=>b.restPct-a.restPct)))
-    +'</div><div class="kr-ch">'
-    +card('WOCHENTAG · zu früh ausverkauft in %',fB(tage))
-    +card('WOCHENTAG · Rest in % der gesandten Menge',rB(mitPlan(tage)))
-    +'</div></details>';
-
-  return matrix+kpis+empfHtml+details
-    +'<div style="font-size:12px;color:#666;margin-top:6px;">Basis: Entsorgung und Forecast-Mengen '+(ST.length>1?'der 4 Filialen':'dieser Filiale')+' (gesandt = Behälter x 20, Lasagne nach Blechgröße). Einträge ohne Forecast-Menge (z. B. Meatballs in Bällchen) fehlen beim Rest-%.</div>';
+  return kpis+fazit+kMehr+kWeniger+kPruef
+    +'<div class="kr-c" style="margin-bottom:10px"><div class="kr-ct">📅 NACH WOCHENTAG</div>'+tageStrip+'<div style="font-size:11px;color:#666;margin-top:6px">Rot umrandet: Tag mit den meisten zu früh leeren Gerichten.</div></div>'
+    +tabelle+gruppenHtml
+    +'<div style="font-size:12px;color:#666;margin-top:6px;">Basis: Entsorgung und Forecast-Mengen '+(ST.length>1?'der 4 Filialen':'dieser Filiale')+' (gesandt = Behälter x 20, Lasagne nach Blechgröße). Nur Gerichte mit mind. 3 Einträgen.</div>';
 }
 
 // ---- Tab Mengen (Ausverkauft-Regel + Rest)
@@ -27129,6 +27129,39 @@ async function kfRepGaeste(R){
 }
 
 
+// ---- Tab Feedback gesamt (Gäste + Crew in einem Blick, 21.12.26, Wunsch Tini)
+async function kfRepFeedback(R){
+  const [g,c]=await Promise.all([
+    apiAllPages(`gaeste_feedback?menu_date=gte.${R.prevVon}&menu_date=lte.${R.bis}&select=menu_date,dish_name,rating&order=menu_date.asc`).catch(()=>[]),
+    apiAllPages(`essen_feedback?datum=gte.${R.prevVon}&datum=lte.${R.bis}&select=datum,ratings&order=datum.asc`).catch(()=>[])]);
+  const G=(g||[]).filter(x=>x.rating>=1&&x.rating<=5&&x.dish_name).map(x=>({d:x.menu_date,dish:String(x.dish_name).trim(),v:Number(x.rating),q:'g'}));
+  const C=[]; (c||[]).forEach(f=>{ const r=f.ratings||{}; Object.keys(r).forEach(k=>{ const v=typeof r[k]==='object'&&r[k]?Number(r[k].v):Number(r[k]); if(v>=1&&v<=5) C.push({d:f.datum,dish:k,v,q:'c'}); }); });
+  const inR=(x,a,b)=>x.d>=a&&x.d<=b;
+  const gc=G.filter(x=>inR(x,R.von,R.bis)), gp=G.filter(x=>inR(x,R.prevVon,R.prevBis));
+  const cc=C.filter(x=>inR(x,R.von,R.bis)), cp=C.filter(x=>inR(x,R.prevVon,R.prevBis));
+  const all=gc.concat(cc), allP=gp.concat(cp);
+  if(!all.length) return '<div class="kr-c" style="color:#666">Für diesen Zeitraum gibt es weder Gäste- noch Crew-Bewertungen.</div>';
+  const aG=kfRepAvg(gc.map(x=>x.v)), aC=kfRepAvg(cc.map(x=>x.v)), aAll=kfRepAvg(all.map(x=>x.v)), aAllP=kfRepAvg(allP.map(x=>x.v));
+  const kpi=(lbl,val,sub,col)=>'<div class="kr-k"'+(col?' style="border:1.5px solid '+col+'"':'')+'><div class="kr-kl">'+lbl+'</div><div class="kr-kz"'+(col?' style="color:'+col+'"':'')+'>'+val+'<span style="font-size:14px;color:#666"> / 5</span></div><div class="kr-ks">'+sub+'</div></div>';
+  let h='<div class="kr-kp">'+kpi('GESAMT',kfRepNum(aAll),kfRepTrend(aAll,aAllP)+'<br>'+all.length+' Bewertungen','#0F6E56')
+    +kpi('GÄSTE',kfRepNum(aG),gc.length+' Bewertungen')+kpi('CREW',kfRepNum(aC),cc.length+' Bewertungen')+'</div>';
+  // Gerichte: Gäste und Crew nebeneinander
+  const by={}; all.forEach(x=>{ const o=by[x.dish]=by[x.dish]||{name:x.dish,g:[],c:[]}; (x.q==='g'?o.g:o.c).push(x.v); });
+  const dishes=Object.values(by).map(o=>({name:o.name,g:kfRepAvg(o.g),c:kfRepAvg(o.c),n:o.g.length+o.c.length,ges:kfRepAvg(o.g.concat(o.c))})).filter(o=>o.n>=3).sort((a,b)=>b.ges-a.ges||b.n-a.n);
+  const zeile=o=>'<tr><td style="text-align:left;font-size:12.5px;font-weight:600;">'+escAttr(o.name)+'</td><td>'+kfRepNum(o.g)+'</td><td>'+kfRepNum(o.c)+'</td><td><b>'+kfRepNum(o.ges)+'</b></td></tr>';
+  if(dishes.length){
+    const top=dishes.slice(0,3), flop=dishes.slice(-3).reverse().filter(d=>!top.includes(d));
+    const tbl=(arr)=>'<table class="pack-table"><thead><tr><th style="text-align:left;">Gericht</th><th>Gäste</th><th>Crew</th><th>Ø</th></tr></thead><tbody>'+arr.map(zeile).join('')+'</tbody></table>';
+    h+='<div class="kr-c" style="margin-top:10px;"><div class="kr-ct">✓ AM BESTEN BEWERTET (mind. 3 Bewertungen)</div>'+tbl(top)+'</div>';
+    if(flop.length) h+='<div class="kr-c" style="margin-top:10px;"><div class="kr-ct">✕ AM SCHWÄCHSTEN</div>'+tbl(flop)+'</div>';
+    const diff=dishes.filter(o=>o.g!=null&&o.c!=null&&Math.abs(o.g-o.c)>=0.8).sort((a,b)=>Math.abs(b.g-b.c)-Math.abs(a.g-a.c)).slice(0,3);
+    if(diff.length) h+='<div class="kr-c" style="margin-top:10px;"><div class="kr-ct">↔ GÄSTE UND CREW SEHEN ES ANDERS</div><ul style="margin:4px 0 0;padding-left:18px;font-size:13px;line-height:1.55;">'+diff.map(o=>'<li><b>'+escAttr(o.name)+'</b>: Gäste '+kfRepNum(o.g)+', Crew '+kfRepNum(o.c)+(o.g>o.c?' (Gästen schmeckt es besser)':' (Crew findet es besser)')+'</li>').join('')+'</ul></div>';
+  }
+  h+='<details class="kr-c" style="margin-top:10px;"><summary style="cursor:pointer;font-weight:700;font-size:12.5px;letter-spacing:.03em">😋 GÄSTE IM DETAIL</summary>'+await kfRepGaeste(R)+'</details>';
+  h+='<details class="kr-c" style="margin-top:10px;"><summary style="cursor:pointer;font-weight:700;font-size:12.5px;letter-spacing:.03em">👩‍🍳 CREW IM DETAIL</summary>'+await kfRepCrew(R)+'</details>';
+  return h;
+}
+
 // ---- Kernerkenntnisse (immer oben im Report) + Karma Wrapped (21.12.26, Wunsch Tini)
 // Datenbasis: Tabelle disposal (leftover_qty = Portionen, sold_out_time). "Rest" = mehr als 4 Port., "früh" = mehr als 30 Min. vor Schluss (kfZuFrueh).
 async function kfRepDispStats(R){
@@ -27202,23 +27235,34 @@ async function kfRepWrapped(R){
 }
 async function renderOrgReport(){
   const el=document.getElementById('v-orgReport'); if(!el) return;
-  const tabs=tabBarHtml([{key:'gerichte',label:'🍽️ Gerichte'},{key:'mengen',label:'📦 Mengen'},{key:'feedback',label:'💬 Feedback'},{key:'wrapped',label:'🎁 Wrapped'}],ORGR.tab,'orgReportTab','#0F6E56');
+  const tabs=tabBarHtml([{key:'wrapped',label:'🎁 Wrapped'},{key:'gerichte',label:'🍽️ Gerichte'},{key:'mengen',label:'📦 Mengen'},{key:'feedback',label:'💬 Feedback'}],ORGR.tab,'orgReportTab','#0F6E56');
   const per=[['woche','Letzte Woche'],['monat','Dieser Monat'],['vormonat','Letzter Monat'],['jahr','Jahr '+new Date().getFullYear()],['custom','📅 Zeitraum']].map(([k,t])=>'<button type="button" onclick="orgReportPer(\''+k+'\')" style="flex:1 1 30%;min-height:44px;border-radius:10px;border:'+(ORGR.per===k?'2px solid #0F6E56':'1.5px solid var(--border)')+';background:'+(ORGR.per===k?'#E1F5EE':'#fff')+';color:#1a1a18;font-weight:'+(ORGR.per===k?'700':'500')+';font-size:13px;font-family:inherit;cursor:pointer;">'+t+'</button>').join('');
-  const R=kfRepRange(ORGR.per);
-  el.innerHTML=backToHomeHtml()+pageHeaderHtml('📊','Report',R.label,'#0F6E56')+tabs+'<div style="display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 10px;">'+per+'</div>'+orgReportZeitraumHtml()+'<div id="orgr-body"><div style="padding:30px;text-align:center;color:var(--muted);">Wird geladen…</div></div>';
+  const isW=ORGR.tab==='wrapped';
+  const R=kfRepRange(isW?'wm':ORGR.per);
+  el.innerHTML=backToHomeHtml()+pageHeaderHtml('📊','Report',R.label,'#0F6E56')+tabs+(isW?orgReportMonatHtml():'<div style="display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 10px;">'+per+'</div>'+orgReportZeitraumHtml())+'<div id="orgr-body"><div style="padding:30px;text-align:center;color:var(--muted);">Wird geladen…</div></div>';
   const tab=ORGR.tab;
   let html='';
-  let kern=''; const sub=ORGR.sub; try{ html= tab==='wrapped'?await kfRepWrapped(R):(tab==='feedback'?(sub==='gaeste'?await kfRepGaeste(R):await kfRepCrew(R)): (tab==='mengen'?await kfRepMengen(R):await kfRepGerichte(R)));
+  let kern=''; const sub=ORGR.sub; try{ html= tab==='wrapped'?await kfRepWrapped(R):(tab==='feedback'?await kfRepFeedback(R): (tab==='mengen'?await kfRepMengen(R):await kfRepGerichte(R)));
   if(tab!=='wrapped'){ try{ kern=await kfRepKern(R); }catch(e){ kern=''; } } }catch(e){ console.error('Report',e); html='<div class="kr-c">Der Report konnte nicht erstellt werden.</div>'; }
   const body=document.getElementById('orgr-body');
   if(body && ORGR.tab===tab){
-    const subBar=tab==='feedback'?tabBarHtml([{key:'crew',label:'👩‍🍳 Crew'},{key:'gaeste',label:'😋 Gäste'}],ORGR.sub,'orgReportSub','#0F6E56'):'';
+    const subBar='';
     const ST_OPT=[['alle','Alle'],['3400','Stadtplatz'],['lb','Laurenzerberg'],['1020','Ausstellungsstr.'],['boerse','Börse']];
     const stBar=tab==='gerichte'?'<div style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;">'+ST_OPT.map(([k,t])=>'<button type="button" onclick="orgReportStore(\''+k+'\')" style="min-height:36px;padding:0 12px;border-radius:18px;border:'+(ORGR.store===k?'2px solid #0F6E56':'1.5px solid var(--border)')+';background:'+(ORGR.store===k?'#E1F5EE':'#fff')+';font-weight:'+(ORGR.store===k?'700':'500')+';font-size:12.5px;font-family:inherit;cursor:pointer;" data-no-translate>'+t+'</button>').join('')+'</div>':'';
     body.innerHTML=kern+subBar+stBar+html;
   }
 }
-function orgReportTab(t){ ORGR.tab=t; if(t==='wrapped'&&ORGR.per==='woche') ORGR.per='vormonat'; renderOrgReport(); }
+function orgReportTab(t){ ORGR.tab=t; renderOrgReport(); }
+function orgReportMonatHtml(){
+  const h=new Date(), opts=[]; for(let d=new Date(2026,0,1); d<=h; d.setMonth(d.getMonth()+1)){ const v=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); opts.push([v,d.toLocaleDateString('de-AT',{month:'long',year:'numeric'})]); }
+  const idx=opts.findIndex(o=>o[0]===ORGR.wm);
+  const btn=(lbl,dir,off)=>'<button type="button" '+(off?'disabled ':'')+'onclick="orgReportMonatStep('+dir+')" aria-label="'+(dir<0?'Vormonat':'Nächster Monat')+'" style="min-width:48px;min-height:44px;border-radius:10px;border:1.5px solid var(--border);background:#fff;font-size:18px;font-family:inherit;cursor:pointer;opacity:'+(off?'.35':'1')+'">'+lbl+'</button>';
+  return '<div style="display:flex;gap:6px;align-items:center;margin:-4px 0 10px;">'+btn('◀',-1,idx<=0)
+    +'<select onchange="orgReportMonat(this.value)" style="flex:1;min-width:0;min-height:44px;padding:0 10px;border:2px solid #0F6E56;border-radius:10px;background:#E1F5EE;font-weight:700;font-size:14px;font-family:inherit;" data-no-translate>'+opts.slice().reverse().map(o=>'<option value="'+o[0]+'"'+(o[0]===ORGR.wm?' selected':'')+'>'+o[1]+(o[0]===opts[opts.length-1][0]?' (bis heute)':'')+'</option>').join('')+'</select>'
+    +btn('▶',1,idx<0||idx>=opts.length-1)+'</div>';
+}
+function orgReportMonat(v){ if(/^\d{4}-\d{2}$/.test(v)){ ORGR.wm=v; renderOrgReport(); } }
+function orgReportMonatStep(dir){ const [y,m]=ORGR.wm.split('-').map(Number); const d=new Date(y,m-1+dir,1); const h=new Date(); if(d>h||d<new Date(2026,0,1)) return; orgReportMonat(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')); }
 function orgReportSub(t){ ORGR.sub=t; renderOrgReport(); }
 function orgReportPer(p){
   if(p==='custom' && !(ORGR.von&&ORGR.bis)){ const b=new Date(); const a=new Date(); a.setDate(a.getDate()-27); ORGR.von=isoLocal(a); ORGR.bis=isoLocal(b); }
@@ -27234,7 +27278,7 @@ function orgReportZeitraum(){
   const v=document.getElementById('orgr-von')?.value, b=document.getElementById('orgr-bis')?.value;
   if(!v||!b){ showToast('Bitte Von und Bis wählen',true); return; }
   ORGR.von=v; ORGR.bis=b; renderOrgReport(); }
-Object.assign(window,{renderOrgReport,orgReportTab,orgReportSub,orgReportPer,orgReportStore,orgReportZeitraum});
+Object.assign(window,{renderOrgReport,orgReportMonat,orgReportMonatStep,orgReportTab,orgReportSub,orgReportPer,orgReportStore,orgReportZeitraum});
 
 
 // Öffentliche Kundenfeedback-Route (?feedback=1): initLogin() bewusst NICHT aufrufen — sonst
