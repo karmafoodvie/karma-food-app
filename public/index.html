@@ -2110,7 +2110,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.571';
+const APP_VERSION='6.99.572';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -6665,7 +6665,7 @@ async function xmasCardHtml(){
     const done=(rows||[]).length;
     const ok=done>=total;
     const tree='<svg width="46" height="54" viewBox="0 0 46 54" style="flex-shrink:0;" aria-hidden="true"><path d="M23 2 C25 2 26 3 27 5 L41 30 C42 32 41 34 39 34 L33 34 L40 44 C41 46 40 48 38 48 L27 48 L27 52 L19 52 L19 48 L8 48 C6 48 5 46 6 44 L13 34 L7 34 C5 34 4 32 5 30 L19 5 C20 3 21 2 23 2 Z" fill="#D4FF3F"/><text x="23" y="29" text-anchor="middle" font-family="Impact,\'Arial Narrow\',sans-serif" font-size="9" font-weight="900" fill="#1a1a18">SPICY</text><text x="23" y="39" text-anchor="middle" font-family="Impact,\'Arial Narrow\',sans-serif" font-size="9" font-weight="900" fill="#1a1a18">XMAS</text></svg>';
-    return '<div onclick="goTo(\'weihnachten\')" style="cursor:pointer;background:linear-gradient(135deg,#C81E1E,#E94E1B);border-radius:14px;padding:10px 14px;margin-bottom:8px;display:flex;align-items:center;gap:12px;box-shadow:0 2px 10px rgba(200,30,30,.3);">'
+    return '<div id="kf-xmas-card" onclick="goTo(\'weihnachten\')" style="cursor:pointer;background:linear-gradient(135deg,#C81E1E,#E94E1B);border-radius:14px;padding:10px 14px;margin-bottom:8px;display:flex;align-items:center;gap:12px;box-shadow:0 2px 10px rgba(200,30,30,.3);">'
       +tree+'<div style="flex:1;min-width:0;"><div style="font-size:14px;font-weight:800;color:#D4FF3F;">Weihnachts-Checkliste</div>'
       +'<div style="font-size:12px;color:#fff;font-weight:600;">'+(ok?'🎉 Well done! Alles erledigt':'Wichtig · Mo–Mi · '+done+' von '+total+' erledigt')+'</div>'+(ok?'':'<div style="font-size:11px;color:#fff;opacity:.92;margin-top:1px;">Teilt die Punkte untereinander auf — unterstützt einander 🙂</div>')+'</div><span style="color:#D4FF3F;font-size:20px;">›</span></div>';
   }catch(e){ return ''; }
@@ -26577,6 +26577,8 @@ function kfHomeWide(){
   if(!el || !document.body.classList.contains('kf-wide') || !el.querySelector('.kf-col')) return;
   el.querySelectorAll('#kf-hello,#kf-hw').forEach(x=>x.remove());
   const cols=el.querySelector('.kf-cols'); if(!cols) return;
+  { let row=el.querySelector('#kf-brow'); if(!row){ row=document.createElement('div'); row.id='kf-brow'; cols.parentNode.insertBefore(row,cols); }
+    ['kf-gf-slide','kf-xmas-card','kf-wrapped-tile'].forEach(id=>{ const n=el.querySelector('#'+id); if(n&&n.parentNode!==row) row.appendChild(n); }); }
   { const _st=el.querySelector('#essen-notruf-status'), _c3=cols.querySelectorAll('.kf-col')[2]; if(_st&&_c3) _c3.appendChild(_st); } // Breit: Notruf/Uber-Karte unter dem Abschluss (03.12.26)
   const g=el.querySelector('.kf-greeting'), sos=el.querySelector('.kf-top>div[style*="display:flex;gap:8px"]');
   let chip=null;
@@ -27203,14 +27205,31 @@ async function kfRepDispStats(R){
 // Datenbasis: disposal (Ausverkauft/Rest je Eintrag), essen_feedback (Crew), gaeste_feedback (Gäste, erst seit Okt. 2026).
 // Keine Umsätze, keine Einzelpersonen. Fehlt eine Zahl, entfällt die Folie. Sichtbar ab 02.01.2027 (Organisation schon vorher als Vorschau).
 const KFW={i:0,slides:[],store:'alle',tx:0};
+(function(){ // 22.12.26: bewegter Hintergrund für Wrapped (Kachel + Story), Breitansicht: Feedback, Weihnachts-Checkliste und Wrapped nebeneinander
+  const st=document.createElement('style'); st.id='kfw-css';
+  st.textContent='@keyframes kfwGrad{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}'
+   +'@keyframes kfwFloatA{from{transform:translate(-20%,-10%) scale(1)}to{transform:translate(60%,40%) scale(1.25)}}'
+   +'@keyframes kfwFloatB{from{transform:translate(80%,90%) scale(1.2)}to{transform:translate(10%,30%) scale(.9)}}'
+   +'.kfw-anim{background:linear-gradient(120deg,#D4FF3F,#E94E1B,#D4FF3F,#FFF8E7);background-size:300% 300%;animation:kfwGrad 7s ease-in-out infinite}'
+   +'.kfw-wide-only{display:none}'
+   +'.kfw-blobs{position:absolute;inset:0;overflow:hidden;z-index:-1;pointer-events:none}.kfw-blobs i{position:absolute;width:300px;height:300px;border-radius:50%;filter:blur(36px);opacity:.28;animation:kfwFloatA 9s ease-in-out infinite alternate}.kfw-blobs i:nth-child(2){width:260px;height:260px;animation-name:kfwFloatB;animation-duration:11s}'
+   +'@media (prefers-reduced-motion:reduce){.kfw-anim,.kfw-blobs i{animation:none}}'
+   +'@media (min-width:1100px){body.kf-wide .kf-stepper{display:none!important}'
+   +'body.kf-wide #kf-brow{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:0 0 10px;align-items:stretch}'
+   +'body.kf-wide #kf-brow>*{margin:0!important;min-width:0}body.kf-wide #kf-brow>:empty{display:none}'
+   +'body.kf-wide #kf-brow>#kf-gf-slide>div{margin:0!important;height:100%;box-sizing:border-box}'
+   +'body.kf-wide #kf-brow>#kf-xmas-card{box-sizing:border-box}'
+   +'body.kf-wide #kf-brow>#kf-wrapped-tile{flex-direction:row;justify-content:center;gap:12px;flex:none}body.kf-wide #kf-brow>#kf-wrapped-tile br{display:none}body.kf-wide #kf-brow .kfw-wide-only{display:inline}body.kf-wide #kf-brow>#kf-wrapped-tile>div:first-child{font-size:13px!important}}';
+  document.head.appendChild(st);
+})();
 function kfWrappedAvailable(){
   // 21.12.26: für alle Standorte freigegeben (Wunsch Tini), Stand bis 18.12.
   return !!currentStore;
 }
 function kfWrappedBtnHtml(compact){
   if(!kfWrappedAvailable()) return '';
-  if(compact) return '<div onclick="kfWrappedOpen()" role="button" tabindex="0" aria-label="Karma Food Wrapped 2026" style="flex:0 0 84px;margin:0 0 6px;border-radius:12px;cursor:pointer;background:linear-gradient(135deg,#D4FF3F 0%,#E94E1B 130%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:48px;"><div style="font-family:Boldonse,sans-serif;font-size:9.5px;line-height:1.2;color:#1a1a18;text-align:center;">WRAPPED<br>2026</div><div style="font-size:14px;">▶️</div></div>';
-  return '<div onclick="kfWrappedOpen()" role="button" tabindex="0" style="margin:8px 0 10px;border-radius:14px;padding:12px 14px;cursor:pointer;background:linear-gradient(135deg,#D4FF3F 0%,#E94E1B 130%);display:flex;align-items:center;gap:10px;"><div style="font-family:Boldonse,sans-serif;font-size:13px;color:#1a1a18;flex:1;">KARMA FOOD WRAPPED 2026</div><div style="font-size:20px;">▶️</div></div>';
+  if(compact) return '<div id="kf-wrapped-tile" class="kfw-anim" onclick="kfWrappedOpen()" role="button" tabindex="0" aria-label="Karma Food Wrapped 2026" style="flex:0 0 84px;margin:0 0 6px;border-radius:12px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:48px;"><div style="font-family:Boldonse,sans-serif;font-size:9.5px;line-height:1.2;color:#1a1a18;text-align:center;"><span class="kfw-wide-only">KARMA FOOD </span>WRAPPED<br>2026</div><div style="font-size:14px;">▶️</div></div>';
+  return '<div class="kfw-anim" onclick="kfWrappedOpen()" role="button" tabindex="0" style="margin:8px 0 10px;border-radius:14px;padding:12px 14px;cursor:pointer;display:flex;align-items:center;gap:10px;"><div style="font-family:Boldonse,sans-serif;font-size:13px;color:#1a1a18;flex:1;">KARMA FOOD WRAPPED 2026</div><div style="font-size:20px;">▶️</div></div>';
 }
 async function kfWrappedLoad(sid){
   const SN={lb:'Laurenzerberg',boerse:'Börse','1020':'Ausstellungsstraße','3400':'Stadtplatz'};
@@ -27271,7 +27290,8 @@ function kfWrappedRender(){
   const S=KFW.slides, s=S[KFW.i]; if(!s) return;
   const bars=S.map((x,j)=>'<div style="flex:1;height:3px;border-radius:2px;background:'+(j<=KFW.i?s.fg:s.fg+'44')+';"></div>').join('');
   const bigFs=(String(s.big).length>9)?'30px':(String(s.big).length>4?'44px':'72px');
-  o.innerHTML='<div id="kfw-card" style="position:relative;width:100%;max-width:440px;height:100%;max-height:820px;background:'+s.bg+';color:'+s.fg+';display:flex;flex-direction:column;padding:16px 22px 24px;box-sizing:border-box;border-radius:0;overflow:hidden;">'
+  o.innerHTML='<div id="kfw-card" style="position:relative;isolation:isolate;width:100%;max-width:440px;height:100%;max-height:820px;background:'+s.bg+';color:'+s.fg+';display:flex;flex-direction:column;padding:16px 22px 24px;box-sizing:border-box;border-radius:0;overflow:hidden;">'
+    +'<div class="kfw-blobs" aria-hidden="true"><i style="background:'+s.acc+';"></i><i style="background:'+s.fg+';"></i></div>'
     +'<div style="display:flex;gap:4px;">'+bars+'</div>'
     +'<button type="button" onclick="kfWrappedClose()" aria-label="Schließen" style="position:absolute;top:22px;right:14px;min-width:44px;min-height:44px;background:none;border:none;color:'+s.fg+';font-size:22px;cursor:pointer;">✕</button>'
     +'<div style="font-family:Boldonse,sans-serif;font-size:11px;letter-spacing:.5px;margin-top:22px;max-width:80%;">'+s.kick+'</div>'
