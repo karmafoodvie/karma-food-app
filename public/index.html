@@ -2110,7 +2110,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.559';
+const APP_VERSION='6.99.560';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -27128,24 +27128,95 @@ async function kfRepGaeste(R){
     +'<div class="kr-c"><div class="kr-ct">GÄSTE-KOMMENTARE (zuletzt)</div>'+(kommentare.length?kommentare.map(k=>'<div style="font-size:13px;padding:6px 0;border-bottom:1px solid #eee;"><b>'+'★'.repeat(k.rating)+'</b> '+escAttr(k.dish_name||'')+'<br><span style="color:#555">„'+escAttr(String(k.comment).slice(0,160))+'“</span></div>').join(''):'<span style="color:#666;font-size:13px">Keine Kommentare in diesem Zeitraum.</span>')+'</div></div>'+kfRepKritik(cur.map(x=>({dish:x.dish_name||'?',store:x.location||'Gast',datum:x.menu_date,v:x.rating,tags:x.quick_tags||[],text:x.comment&&String(x.comment).trim()?[x.comment]:[]})),id=>id,'Gäste');
 }
 
+
+// ---- Kernerkenntnisse (immer oben im Report) + Karma Wrapped (21.12.26, Wunsch Tini)
+// Datenbasis: Tabelle disposal (leftover_qty = Portionen, sold_out_time). "Rest" = mehr als 4 Port., "früh" = mehr als 30 Min. vor Schluss (kfZuFrueh).
+async function kfRepDispStats(R){
+  const t8=(()=>{ const d=new Date(); d.setDate(d.getDate()-8*7); return isoLocal(d); })();
+  const von=R.von<t8?R.von:t8;
+  const rows=await apiAllPages('disposal?disposal_date=gte.'+von+'&disposal_date=lte.'+R.bis+'&select=store_id,disposal_date,dish_name,slot,leftover_qty,sold_out_time&order=disposal_date.asc,id.asc');
+  if(rows===null) return null;
+  const SN={lb:'Laurenzerberg',boerse:'Börse','1020':'Ausstellungsstr.','3400':'Stadtplatz'};
+  const WD=['So','Mo','Di','Mi','Do','Fr','Sa'];
+  const E=rows.filter(r=>SN[r.store_id]&&(r.sold_out_time||r.leftover_qty!=null)).map(r=>({st:r.store_id,d:r.disposal_date,cat:mapDishNameToCategory(r.dish_name,r.slot),so:!!r.sold_out_time,frueh:!!(r.sold_out_time&&kfZuFrueh(r.store_id,r.sold_out_time)),lo:Number(r.leftover_qty)||0}));
+  const cur=E.filter(x=>x.d>=R.von&&x.d<=R.bis);
+  const agg=a=>({n:a.length,so:a.filter(x=>x.so).length,fr:a.filter(x=>x.frueh).length,rest:a.filter(x=>!x.so&&x.lo>4).length,port:a.reduce((s,x)=>s+(x.so?0:x.lo),0)});
+  const total=agg(cur);
+  const byStore=Object.keys(SN).map(id=>Object.assign({id,name:SN[id]},agg(cur.filter(x=>x.st===id)))).filter(x=>x.n>0);
+  const cats={}; cur.forEach(x=>{ (cats[x.cat]=cats[x.cat]||[]).push(x); });
+  const byCat=Object.keys(cats).map(c=>Object.assign({name:c},agg(cats[c]))).filter(x=>x.n>=3).sort((a,b)=>b.n-a.n);
+  // Dauerbrenner: gleiche Filiale + Kategorie + Wochentag, letzte 8 Wochen, mind. 3 Termine
+  const grp={}; E.forEach(x=>{ if(x.d<t8) return; const wd=new Date(x.d+'T12:00:00').getDay(); const k=x.st+'|'+x.cat+'|'+wd; (grp[k]=grp[k]||[]).push(x); });
+  const knapp=[], viel=[];
+  Object.keys(grp).forEach(k=>{ const a=grp[k]; if(a.length<3) return; const [st,cat,wd]=k.split('|'); const so=a.filter(x=>x.so).length, re=a.filter(x=>!x.so&&x.lo>4); const nm=SN[st]+' · '+WD[+wd]+' · '+cat;
+    if(so/a.length>=0.75) knapp.push({txt:nm+': '+so+' von '+a.length+' Terminen ausverkauft → mehr schicken',w:so/a.length+a.length/100});
+    else if(re.length/a.length>=0.6){ const o=Math.round(re.reduce((s,x)=>s+x.lo,0)/re.length); viel.push({txt:nm+': '+re.length+' von '+a.length+' Terminen mit Rest (Ø '+o+' Port.) → weniger schicken',w:re.length/a.length+a.length/100}); } });
+  knapp.sort((a,b)=>b.w-a.w); viel.sort((a,b)=>b.w-a.w);
+  return {total,byStore,byCat,knapp,viel};
+}
+function kfRepPct(a,b){ return b?Math.round(100*a/b)+' %':'–'; }
+async function kfRepKern(R){
+  let S=null; try{ S=await kfRepDispStats(R); }catch(e){ console.error('Kern',e); }
+  const head='<div class="kr-c" style="margin:0 0 10px;border:1.5px solid #D4FF3F;background:#FBFFE9;"><div class="kr-ct" style="color:#1a1a18;">💡 KERNERKENNTNISSE · '+escAttr(R.label)+'</div>';
+  const foot='<div style="margin-top:8px;"><button type="button" onclick="kfLernberichtOpen()" style="min-height:40px;padding:0 12px;border:1.5px solid #1a1a18;border-radius:10px;background:#fff;font-weight:700;font-size:12.5px;font-family:inherit;cursor:pointer;">📈 Ganzen Lernbericht lesen</button></div></div>';
+  if(!S||!S.total.n) return head+'<div style="font-size:13px;color:#666;">Für diesen Zeitraum gibt es keine Entsorgungs-Daten.</div>'+foot;
+  const T=S.total, L=[];
+  L.push('<b>'+kfRepPct(T.so,T.n)+' ausverkauft</b> ('+T.fr+' Mal früh), <b>'+kfRepPct(T.rest,T.n)+' mit Rest</b> über 4 Port. · '+T.n+' Einträge');
+  const knappSt=S.byStore.slice().sort((a,b)=>b.so/b.n-a.so/a.n)[0], restSt=S.byStore.slice().sort((a,b)=>b.port-a.port)[0];
+  if(knappSt&&knappSt.so) L.push('Am knappsten: <b>'+knappSt.name+'</b> ('+knappSt.so+' von '+knappSt.n+' ausverkauft, '+knappSt.fr+' früh)');
+  if(restSt&&restSt.port) L.push('Meiste Reste: <b>'+restSt.name+'</b> ('+restSt.port+' Port. übrig)');
+  S.knapp.slice(0,3).forEach(x=>L.push('🔥 '+escAttr(x.txt)));
+  S.viel.slice(0,2).forEach(x=>L.push('📦 '+escAttr(x.txt)));
+  return head+'<ul style="margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.55;">'+L.map(l=>'<li>'+l+'</li>').join('')+'</ul>'+foot;
+}
+// ---- Karma Wrapped: Rückblick auf den gewählten Zeitraum (Standard: letzter Monat)
+async function kfRepWrapped(R){
+  const S=await kfRepDispStats(R);
+  if(!S||!S.total.n) return '<div class="kr-c" style="color:#666">Für diesen Zeitraum gibt es keine Daten für den Wrapped.</div>';
+  const [fb,gf]=await Promise.all([
+    apiAllPages('essen_feedback?datum=gte.'+R.von+'&datum=lte.'+R.bis+'&select=ratings').catch(()=>[]),
+    apiAllPages('gaeste_feedback?menu_date=gte.'+R.von+'&menu_date=lte.'+R.bis+'&select=dish_name,rating').catch(()=>[])]);
+  const dish=(map)=>Object.entries(map).filter(([k,a])=>a.length>=3).map(([k,a])=>({name:k,wert:kfRepAvg(a),n:a.length})).sort((a,b)=>b.wert-a.wert||b.n-a.n);
+  const cm={}, gm={}, cAll=[], gAll=[];
+  (fb||[]).forEach(f=>{ const r=f.ratings||{}; Object.keys(r).forEach(g=>{ const v=typeof r[g]==='object'&&r[g]?Number(r[g].v):Number(r[g]); if(v>=1&&v<=5){ (cm[g]=cm[g]||[]).push(v); cAll.push(v); } }); });
+  (gf||[]).forEach(x=>{ if(x.rating>=1&&x.rating<=5){ (gm[x.dish_name]=gm[x.dish_name]||[]).push(x.rating); gAll.push(x.rating); } });
+  const cd=dish(cm), gd=dish(gm), T=S.total;
+  const big=(zahl,lbl,sub)=>'<div style="background:#1a1a18;border-radius:16px;padding:14px 12px;color:#fff;"><div style="font-size:11px;letter-spacing:.5px;color:#D4FF3F;font-weight:700;">'+lbl+'</div><div style="font-family:Boldonse,sans-serif;font-size:26px;color:#D4FF3F;margin:6px 0 2px;">'+zahl+'</div><div style="font-size:11.5px;color:#d9d9d4;line-height:1.35;">'+sub+'</div></div>';
+  const knappSt=S.byStore.slice().sort((a,b)=>b.so/b.n-a.so/a.n)[0], restSt=S.byStore.slice().sort((a,b)=>b.port-a.port)[0];
+  const catKnapp=S.byCat.slice().sort((a,b)=>b.so/b.n-a.so/a.n)[0], catRest=S.byCat.slice().sort((a,b)=>b.rest/b.n-a.rest/a.n)[0];
+  let h='<div style="background:linear-gradient(135deg,#D4FF3F 0%,#E94E1B 130%);border-radius:18px;padding:16px;margin:0 0 10px;"><div style="font-family:Boldonse,sans-serif;font-size:11px;color:#1a1a18;">KARMA WRAPPED</div><div style="font-family:Boldonse,sans-serif;font-size:20px;color:#1a1a18;margin-top:4px;">'+escAttr(R.label)+'</div><div style="font-size:12.5px;color:#1a1a18;margin-top:4px;">Dein Rückblick auf Mengen, Gerichte und Feedback.</div></div>';
+  h+='<div class="kr-kp">'+big(kfRepPct(T.so,T.n),'AUSVERKAUFT',T.so+' von '+T.n+' Einträgen · '+T.fr+' Mal früh')
+    +big(kfRepPct(T.rest,T.n),'MIT REST (>4 PORT.)',T.port+' Portionen insgesamt übrig')
+    +big(knappSt?knappSt.name:'–','AM KNAPPSTEN',knappSt?knappSt.so+' von '+knappSt.n+' ausverkauft':'')
+    +big(restSt?restSt.name:'–','MEISTE RESTE',restSt?restSt.port+' Portionen übrig':'')+'</div>';
+  h+='<div class="kr-ch" style="margin-top:10px;"><div class="kr-c"><div class="kr-ct">🏆 LIEBLINGE (mind. 3 Bewertungen)</div>'
+    +'<div style="font-size:12px;font-weight:700;margin:2px 0;">Gäste</div>'+(gd.length?kfRepBalken(gd.slice(0,3),5,'#0F6E56'):'<span style="font-size:12.5px;color:#666">noch keine</span>')
+    +'<div style="font-size:12px;font-weight:700;margin:8px 0 2px;">Crew</div>'+(cd.length?kfRepBalken(cd.slice(0,3),5,'#0F6E56'):'<span style="font-size:12.5px;color:#666">noch keine</span>')+'</div>'
+    +'<div class="kr-c"><div class="kr-ct">📊 NACH KATEGORIE</div>'+(S.byCat.length?S.byCat.slice(0,7).map(c=>'<div style="display:flex;justify-content:space-between;font-size:12.5px;padding:3px 0;border-bottom:1px solid #eee;"><span>'+escAttr(c.name)+'</span><span><b>'+kfRepPct(c.so,c.n)+'</b> ausverkauft · '+kfRepPct(c.rest,c.n)+' Rest</span></div>').join(''):'–')+'</div></div>';
+  h+='<div class="kr-c" style="margin-top:10px;"><div class="kr-ct">⭐ FEEDBACK IM ZEITRAUM</div><div style="font-size:13px;line-height:1.55;">Gäste: <b>'+(gAll.length?kfRepNum(kfRepAvg(gAll))+' / 5</b> aus '+gAll.length+' Bewertungen':'noch keine</b>')+'<br>Crew: <b>'+(cAll.length?kfRepNum(kfRepAvg(cAll))+' / 5</b> aus '+cAll.length+' Bewertungen':'noch keine</b>')+'</div></div>';
+  if(S.knapp.length||S.viel.length) h+='<div class="kr-c" style="margin-top:10px;"><div class="kr-ct">🔁 DAUERBRENNER (letzte 8 Wochen)</div><ul style="margin:4px 0 0;padding-left:18px;font-size:13px;line-height:1.55;">'+S.knapp.slice(0,5).map(x=>'<li>🔥 '+escAttr(x.txt)+'</li>').join('')+S.viel.slice(0,3).map(x=>'<li>📦 '+escAttr(x.txt)+'</li>').join('')+'</ul></div>';
+  h+='<div style="font-size:10.5px;color:var(--muted);margin-top:8px;">Kategorien aus den Gerichtsnamen abgeleitet. „Rest“ zählt ab 5 Portionen, „früh“ = mehr als 30 Min. vor Schluss. Kleine Fallzahlen sind Beobachtungen, keine Beweise.</div>';
+  return h;
+}
 async function renderOrgReport(){
   const el=document.getElementById('v-orgReport'); if(!el) return;
-  const tabs=tabBarHtml([{key:'gerichte',label:'🍽️ Gerichte'},{key:'mengen',label:'📦 Mengen'},{key:'feedback',label:'💬 Feedback'}],ORGR.tab,'orgReportTab','#0F6E56');
+  const tabs=tabBarHtml([{key:'gerichte',label:'🍽️ Gerichte'},{key:'mengen',label:'📦 Mengen'},{key:'feedback',label:'💬 Feedback'},{key:'wrapped',label:'🎁 Wrapped'}],ORGR.tab,'orgReportTab','#0F6E56');
   const per=[['woche','Letzte Woche'],['monat','Dieser Monat'],['vormonat','Letzter Monat'],['jahr','Jahr '+new Date().getFullYear()],['custom','📅 Zeitraum']].map(([k,t])=>'<button type="button" onclick="orgReportPer(\''+k+'\')" style="flex:1 1 30%;min-height:44px;border-radius:10px;border:'+(ORGR.per===k?'2px solid #0F6E56':'1.5px solid var(--border)')+';background:'+(ORGR.per===k?'#E1F5EE':'#fff')+';color:#1a1a18;font-weight:'+(ORGR.per===k?'700':'500')+';font-size:13px;font-family:inherit;cursor:pointer;">'+t+'</button>').join('');
   const R=kfRepRange(ORGR.per);
   el.innerHTML=backToHomeHtml()+pageHeaderHtml('📊','Report',R.label,'#0F6E56')+tabs+'<div style="display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 10px;">'+per+'</div>'+orgReportZeitraumHtml()+'<div id="orgr-body"><div style="padding:30px;text-align:center;color:var(--muted);">Wird geladen…</div></div>';
   const tab=ORGR.tab;
   let html='';
-  const sub=ORGR.sub; try{ html= tab==='feedback'?(sub==='gaeste'?await kfRepGaeste(R):await kfRepCrew(R)): (tab==='mengen'?await kfRepMengen(R):await kfRepGerichte(R)); }catch(e){ console.error('Report',e); html='<div class="kr-c">Der Report konnte nicht erstellt werden.</div>'; }
+  const sub=ORGR.sub; try{ html= tab==='wrapped'?await kfRepWrapped(R):(tab==='feedback'?(sub==='gaeste'?await kfRepGaeste(R):await kfRepCrew(R)): (tab==='mengen'?await kfRepMengen(R):await kfRepGerichte(R)));
+  let kern=''; if(tab!=='wrapped'){ try{ kern=await kfRepKern(R); }catch(e){ kern=''; } } }catch(e){ console.error('Report',e); html='<div class="kr-c">Der Report konnte nicht erstellt werden.</div>'; }
   const body=document.getElementById('orgr-body');
   if(body && ORGR.tab===tab){
     const subBar=tab==='feedback'?tabBarHtml([{key:'crew',label:'👩‍🍳 Crew'},{key:'gaeste',label:'😋 Gäste'}],ORGR.sub,'orgReportSub','#0F6E56'):'';
     const ST_OPT=[['alle','Alle'],['3400','Stadtplatz'],['lb','Laurenzerberg'],['1020','Ausstellungsstr.'],['boerse','Börse']];
     const stBar=tab==='gerichte'?'<div style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;">'+ST_OPT.map(([k,t])=>'<button type="button" onclick="orgReportStore(\''+k+'\')" style="min-height:36px;padding:0 12px;border-radius:18px;border:'+(ORGR.store===k?'2px solid #0F6E56':'1.5px solid var(--border)')+';background:'+(ORGR.store===k?'#E1F5EE':'#fff')+';font-weight:'+(ORGR.store===k?'700':'500')+';font-size:12.5px;font-family:inherit;cursor:pointer;" data-no-translate>'+t+'</button>').join('')+'</div>':'';
-    body.innerHTML=subBar+stBar+html;
+    body.innerHTML=kern+subBar+stBar+html;
   }
 }
-function orgReportTab(t){ ORGR.tab=t; renderOrgReport(); }
+function orgReportTab(t){ ORGR.tab=t; if(t==='wrapped'&&ORGR.per==='woche') ORGR.per='vormonat'; renderOrgReport(); }
 function orgReportSub(t){ ORGR.sub=t; renderOrgReport(); }
 function orgReportPer(p){
   if(p==='custom' && !(ORGR.von&&ORGR.bis)){ const b=new Date(); const a=new Date(); a.setDate(a.getDate()-27); ORGR.von=isoLocal(a); ORGR.bis=isoLocal(b); }
