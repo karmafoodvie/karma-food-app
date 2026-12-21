@@ -2110,7 +2110,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.544';
+const APP_VERSION='6.99.545';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -23646,6 +23646,56 @@ function tdTagVerlaufHtml(EA){
 }
 window.tdTagVerlaufHtml=tdTagVerlaufHtml;
 
+
+// Auf-einen-Blick-Block fürs Wochen-Feedback: 🏆 Überflieger (Gerichte mit Ø ≥ 4,6), Kategorien im Vergleich, Specials einzeln.
+function tdOverviewHtml(E,EA,from,days,D,sn,tagLbl,isNeg){
+  const f1=tdF1, avg=function(a){ return a.reduce(function(t,x){ return t+x.v; },0)/a.length; };
+  const colr=function(v){ return v>=4.3?'#16A34A':v<3.6?'#DC2626':'#D97706'; };
+  let h='';
+  // Überflieger — immer hervorheben
+  const top=D.filter(function(d){ return d.n>=TD_MIN_N&&d.avg>=4.6&&d.aktuell; }).sort(function(a,b){ return b.avg-a.avg; }).slice(0,5);
+  if(top.length){
+    h+='<div class="card" style="padding:10px 14px;margin-bottom:10px;background:#F0FDF4;border-color:#86EFAC;"><div style="font-size:10px;font-weight:700;letter-spacing:.05em;color:#166534;padding-bottom:4px;">🏆 LÄUFT RICHTIG GUT (Ø ab 4,6)</div>'
+      +top.map(function(d){ return '<div style="display:flex;gap:8px;font-size:12.5px;padding:3px 0;color:#14532D;"><span style="flex:1;font-weight:700;" data-no-translate>'+escAttr(d.name)+'</span><span style="font-size:10.5px;">'+d.n+'×</span><strong>Ø '+f1(d.avg)+'</strong></div>'; }).join('')+'</div>';
+  }
+  // Kategorien (ohne Specials)
+  const cat=function(x){ return mapDishNameToCategory(x.dish); };
+  const byC={}; E.forEach(function(x){ const c=cat(x); if(c==='Special') return; (byC[c]=byC[c]||[]).push(x); });
+  const pf=days>=9999?null:(function(){ const d=new Date(from+'T12:00:00'); d.setDate(d.getDate()-days); return d.toISOString().split('T')[0]; })();
+  const prevC={}; if(pf) EA.filter(function(x){ return x.datum>=pf&&x.datum<from; }).forEach(function(x){ const c=cat(x); if(c==='Special') return; (prevC[c]=prevC[c]||[]).push(x); });
+  const cs=Object.keys(byC).filter(function(c){ return byC[c].length>=3; }).map(function(c){
+    const a=byC[c], tg={}; a.forEach(function(x){ x.tags.forEach(function(t){ tg[t]=(tg[t]||0)+1; }); });
+    const neg=Object.keys(tg).filter(function(k){ return isNeg(k)&&tg[k]>=2; }).sort(function(x,y){ return tg[y]-tg[x]; })[0];
+    const pos=Object.keys(tg).filter(function(k){ return !isNeg(k)&&tg[k]>=2; }).sort(function(x,y){ return tg[y]-tg[x]; })[0];
+    const pv=prevC[c]&&prevC[c].length>=3?avg(prevC[c]):null;
+    return {c:c,n:a.length,v:avg(a),d:pv==null?null:avg(a)-pv,neg:neg,pos:pos,tg:tg};
+  }).sort(function(a,b){ return b.v-a.v; });
+  if(cs.length){
+    h+='<div class="section-lbl">🗂 Kategorien auf einen Blick</div><div class="card" style="padding:6px 14px;margin-bottom:10px;">'
+      +cs.map(function(x){
+        const w=Math.max(4,Math.round((x.v-1)/4*100));
+        const dl=x.d==null?'':(Math.abs(x.d)<0.15?'<span style="color:var(--muted);">▶</span>':x.d>0?'<span style="color:#16A34A;font-weight:700;">▲ +'+f1(x.d)+'</span>':'<span style="color:#DC2626;font-weight:700;">▼ −'+f1(Math.abs(x.d))+'</span>');
+        const sub=(x.pos?'<span style="color:#166534;">'+escAttr(tagLbl(x.pos))+' '+x.tg[x.pos]+'×</span>':'')+(x.pos&&x.neg?' · ':'')+(x.neg?'<span style="color:#9A3412;">'+escAttr(tagLbl(x.neg))+' '+x.tg[x.neg]+'×</span>':'');
+        return '<div style="padding:7px 0;border-bottom:0.5px solid var(--border);"><div style="display:flex;align-items:center;gap:8px;font-size:12.5px;"><span style="width:84px;flex:none;font-weight:600;" data-no-translate>'+escAttr(x.c)+'</span>'
+          +'<span style="flex:1;height:8px;background:var(--border);border-radius:4px;overflow:hidden;"><span style="display:block;height:100%;width:'+w+'%;background:'+colr(x.v)+';border-radius:4px;"></span></span>'
+          +'<strong style="width:56px;text-align:right;color:'+colr(x.v)+';">Ø '+f1(x.v)+'</strong><span style="width:52px;text-align:right;font-size:11px;">'+dl+'</span></div>'
+          +(sub?'<div style="font-size:10.5px;padding:2px 0 0 92px;" data-no-translate>'+sub+'</div>':'')+'</div>';
+      }).join('')
+      +'<div style="font-size:10.5px;color:var(--muted);padding:6px 0 2px;">Ø von 5, ab 3 Bewertungen. Pfeil = gegenüber dem gleich langen Zeitraum davor.'+(pf?'':' Bei „Alles" kein Vergleich.')+' Specials stehen unten einzeln.</div></div>';
+  }
+  // Specials einzeln
+  const sp=D.filter(function(d){ return mapDishNameToCategory(d.name)==='Special'; }).sort(function(a,b){ return b.avg-a.avg; });
+  if(sp.length){
+    h+='<div class="section-lbl">✨ Specials — einzeln</div><div class="card" style="padding:6px 14px;margin-bottom:10px;">'
+      +sp.slice(0,8).map(function(d){
+        const star=d.n>=TD_MIN_N&&d.avg>=4.6;
+        return '<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:0.5px solid var(--border);font-size:12.5px;'+(star?'background:#F0FDF4;margin:0 -14px;padding-left:14px;padding-right:14px;':'')+'"><span style="flex:1;" data-no-translate>'+(star?'🏆 ':'')+escAttr(d.name)+'</span><span style="font-size:10.5px;color:var(--muted);">'+d.n+'×</span><strong style="color:'+(d.n>=TD_MIN_N?colr(d.avg):'#9CA3AF')+';">Ø '+f1(d.avg)+'</strong></div>';
+      }).join('')+'</div>';
+  }
+  return h;
+}
+window.tdOverviewHtml=tdOverviewHtml;
+
 window._tdDays=window._tdDays||28;
 function tdSetDays(n){ window._tdDays=n; tdLoad(); }
 window.tdSetDays=tdSetDays;
@@ -23701,15 +23751,14 @@ async function tdLoad(){
         <div style="font-size:10.5px;color:var(--muted);padding:2px 0 6px;">${fmt(t30)} – heute (${A.length} Bewertungen) gegen ${fmt(t60)} – ${fmt(t30)} (${B.length})</div>
         ${row('<strong>Gesamt Ø</strong>',`${tdF1(bV)} → <strong>${tdF1(aV)}</strong> &nbsp;${pill(dlt,0.15)}`)}
         ${stT.length?`<div style="font-size:10px;font-weight:700;letter-spacing:.05em;color:var(--muted);padding:8px 0 2px;">STANDORTE</div>${stT.map(x=>row(escAttr(sn[x.id]||x.id),`${tdF1(x.b)} → <strong>${tdF1(x.a)}</strong> &nbsp;${pill(x.d,0.2)}`)).join('')}`:''}
-        ${diT.length?`<div style="font-size:10px;font-weight:700;letter-spacing:.05em;color:var(--muted);padding:8px 0 2px;">GERICHTE, DIE IN BEIDEN ZEITRÄUMEN LIEFEN (Änderung ab 0,5)</div>${diT.slice(0,6).map(x=>row(escAttr(x.n),`${tdF1(x.b)} → <strong>${tdF1(x.a)}</strong> &nbsp;${pill(x.d,0.5)}`)).join('')}`:''}
+        ${diT.length?`<details><summary style="cursor:pointer;font-size:10.5px;font-weight:700;color:var(--muted);padding:8px 0 2px;">Einzelne Gerichte im Trend (Detail)</summary>${diT.slice(0,6).map(x=>row(escAttr(x.n),`${tdF1(x.b)} → <strong>${tdF1(x.a)}</strong> &nbsp;${pill(x.d,0.5)}`)).join('')}</details>`:''}
         ${tgT.length?`<div style="font-size:10px;font-weight:700;letter-spacing:.05em;color:var(--muted);padding:8px 0 2px;">AUSSAGEN — Anteil an allen Bewertungen</div>${tgT.sort((x,y)=>Math.abs(y.d)-Math.abs(x.d)).slice(0,6).map(x=>{ const gut=ng(x.k)?x.d<0:x.d>0; return row(escAttr(tl(x.k)),`${Math.round(x.rb)}% → <strong>${Math.round(x.ra)}%</strong> &nbsp;<strong style="color:${gut?'#16A34A':'#DC2626'};">${x.d>0?'▲':'▼'} ${ps(x.d)}</strong>`); }).join('')}`:''}
         <div style="font-size:10.5px;color:var(--muted);padding:6px 0 2px;">Ø von 5. Grün = besser, rot = schlechter, grau = praktisch unverändert. Standorte ab 3 Bewertungen je Zeitraum, Gerichte ab 2.</div></div>`;
     }
   }
-  h+=trendH;
-  try{ h+=tdTagVerlaufHtml(EA); }catch(e){}
+  let trendPart=trendH; try{ trendPart+=tdTagVerlaufHtml(EA); }catch(e){}
   if(E.length<5){
-    box.innerHTML=h+`<div class="card" style="padding:14px;text-align:center;color:var(--muted);font-size:12.5px;">Zu wenig Bewertungen in diesem Zeitraum (${E.length}) für Tendenzen.</div>`; return;
+    box.innerHTML=h+trendPart+`<div class="card" style="padding:14px;text-align:center;color:var(--muted);font-size:12.5px;">Zu wenig Bewertungen in diesem Zeitraum (${E.length}) für Tendenzen.</div>`; return;
   }
   const overall=avg(E), nDays=new Set(E.map(x=>x.datum)).size;
   // Standorte
@@ -23745,6 +23794,9 @@ async function tdLoad(){
   const mixed=rated.filter(d=>d.spread>=1.0).sort((a,b)=>b.spread-a.spread).slice(0,2);
   if(mixed.length) bul.push(`↔️ Standorte uneinig: ${mixed.map(d=>`<strong data-no-translate>${escAttr(d.name)}</strong> (${escAttr(sn[d.hi.id]||d.hi.id)} Ø ${tdF1(d.hi.avg)} vs. ${escAttr(sn[d.lo.id]||d.lo.id)} Ø ${tdF1(d.lo.avg)})`).join(', ')}`);
   h+=`<div class="card" style="padding:12px 14px;margin-bottom:10px;background:#FDF2F8;border-color:#FBCFE8;">${bul.map(b=>`<div style="font-size:12.5px;color:#831843;line-height:1.55;margin-bottom:5px;">• ${b}</div>`).join('')}</div>`;
+  // ── Überflieger, Kategorien, Specials (21.12.26, Wunsch Tini): auf einen Blick statt Gericht für Gericht
+  h+=tdOverviewHtml(E,EA,from,days,D,sn,tagLbl,isNeg);
+  h+=trendPart;
   // ── Verlauf von Monat zu Monat (immer die letzten Monate, unabhängig vom Zeitraum oben)
   {
     const byM=per(EA,x=>x.datum.slice(0,7)), ms=Object.keys(byM).sort().slice(-6);
@@ -23774,7 +23826,7 @@ async function tdLoad(){
   // ── Gerichte
   const sorted=D.filter(d=>d.aktuell).sort((a,b)=>(b.n>=TD_MIN_N)-(a.n>=TD_MIN_N)||a.avg-b.avg);
   const aelter=D.filter(d=>!d.aktuell).sort((a,b)=>b.last.localeCompare(a.last));
-  h+=`<div class="section-lbl">🍛 Aktuelle Gerichte (schwächste zuerst)</div>`;
+  h+='<details style="margin-top:6px;"><summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:#DB2777;padding:10px 2px;">🍛 Einzelne Gerichte — Detail (schwächste zuerst)</summary>';
   if(!sorted.length) h+=`<div class="card" style="padding:12px;font-size:12.5px;color:var(--muted);margin-bottom:6px;">Zu aktuellen Gerichten gibt es in diesem Zeitraum keine Bewertungen.</div>`;
   const dishH=d=>{
     const enough=d.n>=TD_MIN_N, col=!enough?'#9CA3AF':d.avg>=4.3?'#16A34A':d.avg<3.6?'#DC2626':'#D97706';
@@ -23791,6 +23843,7 @@ async function tdLoad(){
   };
   h+=sorted.map(dishH).join('');
   if(aelter.length) h+=`<details style="margin-top:8px;"><summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--muted);padding:8px 2px;">🗂 Ältere Gerichte (${aelter.length}) — seit über 3 Wochen nicht mehr bewertet</summary>${aelter.map(dishH).join('')}</details>`;
+  h+='</details>';
   box.innerHTML=h; translateEl(box);
 }
 window.tdLoad=tdLoad;
