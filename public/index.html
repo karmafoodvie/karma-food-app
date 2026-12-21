@@ -2110,7 +2110,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.555';
+const APP_VERSION='6.99.556';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -6134,7 +6134,7 @@ async function renderHome(){
       const btnN=`<button onclick="showEssenNotrufConfirm()" style="flex:1;min-width:0;background:#DC2626;color:#fff;border:none;border-radius:12px;padding:9px 10px;cursor:pointer;box-shadow:0 2px 6px rgba(220,38,38,0.3);display:flex;align-items:center;gap:7px;text-align:left;"><span style="font-size:19px;">🆘</span><div style="min-width:0;"><div style="font-size:12.5px;font-weight:800;line-height:1.15;">Brauchen Essen!</div><div style="font-size:9.5px;opacity:.9;line-height:1.2;">Notruf an andere Locations</div></div></button>`;
       const btnQ=`<button onclick="altZahlenOpen()" style="flex:1;min-width:0;background:#1a1a18;color:#fff;border:none;border-radius:12px;padding:9px 10px;cursor:pointer;display:flex;align-items:center;gap:7px;text-align:left;"><span style="font-size:19px;">💳</span><div style="min-width:0;"><div style="font-size:12.5px;font-weight:800;line-height:1.15;color:#D4FF3F;">${azt('tileT')}</div><div style="font-size:9.5px;opacity:.75;line-height:1.2;">${azt('tileS')}</div></div></button>`;
       if(showN) setTimeout(kfCallFill,50);
-      return `<div style="display:flex;gap:8px;margin-bottom:10px;">${showN?btnN:''}${showQ?btnQ:''}</div>${showN?'<div class="kf-call-slot" data-open="0"></div>':''}`;
+      return `<div style="display:flex;gap:8px;margin-bottom:10px;">${showN?btnN:''}${showQ?btnQ:''}</div>`;
     })()}
     ${currentStore?.id!=='zentrale' && currentStore?.id!=='kitchen'?`
     <div id="essen-notruf-confirm"></div>
@@ -6466,6 +6466,7 @@ function kfFilCopy(id){ const v=_kfFil.sec&&_kfFil.sec[id]; if(v==null) return; 
 window.kfFilCopy=kfFilCopy;
 function kfFilHide(id){ delete _kfFil.shown[id]; clearTimeout(_kfFil.timers[id]); kfFilRender(); }
 // Icon-Feld ist nur fürs Emoji: Falls dort Text steht (Verwechslung), wird der Text als Wert gezeigt.
+function kfFilFoto(u){ const d=document.createElement('div'); d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:10001;display:flex;align-items:center;justify-content:center;padding:12px;'; d.onclick=function(){ d.remove(); }; d.innerHTML='<img src="'+escHtml(u)+'" alt="Foto" style="max-width:100%;max-height:100%;border-radius:10px;">'; document.body.appendChild(d); }
 function kfFilNorm(r){
   const o=Object.assign({},r); let ic=String(r.icon||'').trim(), rest='';
   const m=ic.match(/^(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*\uFE0F?)\s*([\s\S]*)$/u);
@@ -6487,6 +6488,7 @@ function kfFilRender(){
   const lbl=function(t){ return '<div style="font-family:\'Boldonse\',sans-serif;font-size:9.5px;letter-spacing:.6px;color:#1a1a18;margin:12px 0 6px;">'+t+'</div>'; };
   const pen=function(r){ return (_kfFil.sec&&kfFilCanEdit())?'<button onclick="kfFilEdit('+r.id+')" aria-label="Bearbeiten" style="position:absolute;top:2px;right:2px;background:none;border:none;cursor:pointer;font-size:12px;min-width:32px;min-height:32px;opacity:.7;">✏️</button>':''; };
   const head=function(r){ return '<div style="display:flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:#6b6b66;padding-right:20px;"><span style="font-size:14px;">'+e(r.ic)+'</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" data-no-translate>'+e(r.label)+'</span></div>'; };
+  const foto=function(r){ return r.foto?'<img src="'+e(r.foto)+'" alt="Foto" loading="lazy" onclick="kfFilFoto(this.src)" style="display:block;width:100%;height:64px;object-fit:cover;border-radius:8px;margin-top:6px;cursor:zoom-in;">':''; };
   const sub=function(r){ return r.hinweis?'<div style="font-size:10.5px;color:var(--muted);margin-top:2px;line-height:1.3;" data-no-translate>'+e(r.hinweis)+'</div>':''; };
   const empty='<div style="'+tile+'font-size:12px;color:var(--muted);grid-column:1/-1;">Noch nicht eingetragen.</div>';
   const grid='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;';
@@ -6496,12 +6498,12 @@ function kfFilRender(){
     let v=e(r.wert||''); const L=String(r.label||'').toLowerCase();
     if(/adress/.test(L)) v='<a href="https://www.google.com/maps/search/?api=1&amp;query='+encodeURIComponent(r.wert||'')+'" target="_blank" rel="noopener" style="color:#0F6E56;text-decoration:none;">'+v+' ↗</a>';
     else if(/tel|handy|nummer/.test(L)) v='<a href="tel:'+e(String(r.wert||'').replace(/[^\d+]/g,''))+'" style="color:#0F6E56;text-decoration:none;">'+v+'</a>';
-    return '<div style="'+tile+'">'+head(r)+'<div style="font-size:13.5px;font-weight:700;margin-top:2px;line-height:1.25;" data-no-translate>'+v+'</div>'+sub(r)+pen(r)+'</div>';
+    return '<div style="'+tile+'">'+head(r)+'<div style="font-size:13.5px;font-weight:700;margin-top:2px;line-height:1.25;" data-no-translate>'+v+'</div>'+sub(r)+foto(r)+pen(r)+'</div>';
   }).join(''):empty)+'</div>';
   // Wo ist was
   const orte=of('ort');
   h+=lbl('WO IST WAS?')+'<div style="'+grid+'">'+(orte.length?orte.map(function(r){
-    return '<div style="'+tile+'">'+head(r)+'<div style="font-size:13px;font-weight:600;margin-top:2px;line-height:1.3;" data-no-translate>'+e(r.wert||'–')+'</div>'+sub(r)+pen(r)+'</div>';
+    return '<div style="'+tile+'">'+head(r)+'<div style="font-size:13px;font-weight:600;margin-top:2px;line-height:1.3;" data-no-translate>'+e(r.wert||'–')+'</div>'+sub(r)+foto(r)+pen(r)+'</div>';
   }).join(''):empty)+'</div>';
   // Zugänge
   const zug=of('zugang');
@@ -6512,7 +6514,7 @@ function kfFilRender(){
     if(!r.geheim) val='<div style="font-size:14px;font-weight:700;margin-top:3px;" data-no-translate>'+e(r.wert||'–')+'</div>';
     else if(known) val='<div onclick="kfFilCopy('+r.id+')" title="Antippen zum Kopieren" style="display:inline-block;max-width:100%;margin-top:3px;background:#D4FF3F;color:#1a1a18;border-radius:7px;padding:2px 8px;font-family:ui-monospace,Menlo,monospace;font-size:14.5px;font-weight:800;cursor:pointer;overflow-wrap:anywhere;" data-no-translate>'+e(_kfFil.sec[r.id])+'</div>';
     else val='<div style="font-size:15px;letter-spacing:3px;color:#8a8a85;margin-top:3px;">••••••</div>';
-    return '<div '+(r.geheim&&!known?'onclick="kfFilTap('+r.id+')" role="button" tabindex="0" ':'')+'style="'+tile+(r.geheim&&!known?'cursor:pointer;':'')+'">'+head(r)+val+sub(r)+pen(r)+'</div>';
+    return '<div '+(r.geheim&&!known?'onclick="kfFilTap('+r.id+')" role="button" tabindex="0" ':'')+'style="'+tile+(r.geheim&&!known?'cursor:pointer;':'')+'">'+head(r)+val+sub(r)+foto(r)+pen(r)+'</div>';
   }).join(''):empty)+'</div>';
   if(!_kfFil.sec&&!_kfFil.ask&&zug.some(function(r){ return r.geheim; })) h+='<div style="font-size:11px;color:var(--muted);margin-top:6px;">Codes sind verdeckt — tippen und PIN eingeben.</div>';
   if(_kfFil.sec&&kfFilCanEdit()) h+='<button onclick="kfFilEdit(0)" style="width:100%;margin-top:8px;background:#fff;border:1.5px dashed #1a1a18;color:#1a1a18;border-radius:12px;padding:9px;font-weight:700;font-size:13px;cursor:pointer;min-height:44px;">+ Eintrag</button>';
