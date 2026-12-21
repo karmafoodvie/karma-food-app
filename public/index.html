@@ -2110,7 +2110,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.549';
+const APP_VERSION='6.99.550';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -6372,25 +6372,37 @@ window.markMonthlyCleaningDone=markMonthlyCleaningDone;
 // Infos je Standort aus store_infos. Die Tabelle ist für den Anon-Key gesperrt; Codes kommen nur über
 // store_geheimnisse_lesen (Filial-PIN oder Organisations-Sitzung). Keine Codes im Quelltext.
 const KF_FIL_STORES=[['lb','Laurenzerberg'],['boerse','Börse'],['1020','Ausstellungsstr.'],['3400','Stadtplatz'],['kitchen','Küche']];
-let _kfFil={store:null,rows:[],sec:null,shown:{},timers:{},edit:null,ask:false,msg:'',del:null};
+let _kfFil={store:null,rows:[],sec:null,shown:{},timers:{},edit:null,ask:false,msg:'',del:null,pin:null,view:'store',all:null,allSec:{}};
 function kfFilIsOrg(){ return !!(currentStore&&currentStore.id==='zentrale'); }
 async function kfFilOpen(){
   const old=document.getElementById('kf-fil-ov'); if(old){ kfFilClose(); return; }
-  _kfFil={store:kfFilIsOrg()?'boerse':(currentStore&&currentStore.id),rows:[],sec:null,shown:{},timers:{},edit:null,ask:false,msg:'',del:null};
+  _kfFil={store:kfFilIsOrg()?'boerse':(currentStore&&currentStore.id),rows:[],sec:null,shown:{},timers:{},edit:null,ask:false,msg:'',del:null,pin:null,view:kfFilIsOrg()?'uebersicht':'store',all:null,allSec:{}};
   const ov=document.createElement('div'); ov.id='kf-fil-ov';
   ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:9999;display:flex;align-items:flex-start;justify-content:center;padding:56px 12px 12px;overflow-y:auto;';
   ov.onclick=function(e){ if(e.target===ov) kfFilClose(); };
   document.body.appendChild(ov);
   await kfFilLoad();
 }
-function kfFilClose(){ Object.keys(_kfFil.timers).forEach(function(k){ clearTimeout(_kfFil.timers[k]); }); _kfFil.sec=null; const o=document.getElementById('kf-fil-ov'); if(o) o.remove(); }
+function kfFilClose(){ Object.keys(_kfFil.timers).forEach(function(k){ clearTimeout(_kfFil.timers[k]); }); _kfFil.sec=null; _kfFil.pin=null; _kfFil.allSec={}; const o=document.getElementById('kf-fil-ov'); if(o) o.remove(); }
 async function kfFilLoad(){
+  if(_kfFil.view==='uebersicht'){ await kfFilLoadAll(); return; }
   let rows=null;
   try{ rows=(await api('rpc/store_infos_lesen',{method:'POST',body:JSON.stringify({p_store:_kfFil.store})}))||[]; }catch(e){ rows=null; }
   _kfFil.rows=rows; _kfFil.sec=null; _kfFil.shown={}; _kfFil.edit=null; _kfFil.ask=false; _kfFil.msg='';
   if(kfFilIsOrg()&&kfsAdmSess()) await kfFilFetch(null,true);
   kfFilRender();
 }
+async function kfFilLoadAll(){
+  const all={}, sec={};
+  await Promise.all(KF_FIL_STORES.map(async function(st){
+    try{ all[st[0]]=(await api('rpc/store_infos_lesen',{method:'POST',body:JSON.stringify({p_store:st[0]})}))||[]; }catch(e){ all[st[0]]=[]; }
+    if(kfsAdmSess()){ try{ const r=await api('rpc/store_geheimnisse_lesen',{method:'POST',body:JSON.stringify({p_store:st[0],p_pin:null,p_sitzung:kfsAdmSess()})}); const m={}; (r||[]).forEach(function(x){ m[x.id]=x.wert; }); sec[st[0]]=m; }catch(e){ if(/nicht_berechtigt/i.test(String((e&&e.message)||e))) kfsAdmSet(null); } }
+  }));
+  _kfFil.all=all; _kfFil.allSec=sec; _kfFil.shown={}; _kfFil.edit=null; _kfFil.msg='';
+  kfFilRender();
+}
+async function kfFilView(v){ _kfFil.view=v; if(v==='uebersicht'){ await kfFilLoadAll(); } else { _kfFil.store=v; _kfFil.view='store'; await kfFilLoad(); } }
+function kfFilCanEdit(){ return kfFilIsOrg()?!!kfsAdmSess():!!_kfFil.pin; }
 async function kfFilFetch(pin,silent){
   try{
     const r=await api('rpc/store_geheimnisse_lesen',{method:'POST',body:JSON.stringify({p_store:_kfFil.store,p_pin:pin||null,p_sitzung:kfFilIsOrg()?(kfsAdmSess()||null):null})});
@@ -6405,11 +6417,13 @@ async function kfFilFetch(pin,silent){
 async function kfFilStore(id){ _kfFil.store=id; await kfFilLoad(); }
 async function kfFilUnlock(){
   const i=document.getElementById('kf-fil-pin'); const pin=i?i.value:''; if(!pin) return;
+  let ok=false;
   if(kfFilIsOrg()){
     const r=await kfsLogin('zentrale',pin);
-    if(r&&r.status==='ok'&&r.sitzung){ kfsAdmSet(r.sitzung); await kfFilFetch(null); }
+    if(r&&r.status==='ok'&&r.sitzung){ kfsAdmSet(r.sitzung); ok=await kfFilFetch(null); }
     else _kfFil.msg=(r&&r.status==='gesperrt')?'Gesperrt für '+kfsFmtSek(r.sekunden)+' Min.':'PIN stimmt nicht.';
-  } else { await kfFilFetch(pin); }
+  } else { ok=await kfFilFetch(pin); if(ok) _kfFil.pin=pin; }
+  if(ok&&_kfFil.view==='uebersicht'){ await kfFilLoadAll(); return; }
   kfFilRender();
 }
 function kfFilTap(id){
@@ -6428,12 +6442,13 @@ function kfFilRender(){
   const sn=(KF_FIL_STORES.find(function(s){ return s[0]===_kfFil.store; })||[0,_kfFil.store])[1];
   let h='<div style="background:#F5F5F3;border-radius:16px;padding:14px;max-width:460px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.25);">'
     +'<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;"><div><div style="font-size:16px;font-weight:800;">🏠 Filiale &amp; Zugänge</div><div style="font-size:11.5px;color:var(--muted);" data-no-translate>'+e(sn)+'</div></div><button onclick="kfFilClose()" aria-label="Schließen" style="background:none;border:none;font-size:22px;cursor:pointer;min-width:44px;min-height:44px;">✕</button></div>';
-  if(org) h+='<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">'+KF_FIL_STORES.map(function(s){ const on=s[0]===_kfFil.store; return '<button onclick="kfFilStore(\''+s[0]+'\')" style="padding:7px 10px;border-radius:16px;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid #1a1a18;background:'+(on?'#1a1a18':'#fff')+';color:'+(on?'#D4FF3F':'#1a1a18')+';" data-no-translate>'+e(s[1])+'</button>'; }).join('')+'</div>';
+  if(org) h+='<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;"><button onclick="kfFilView(\'uebersicht\')" style="padding:7px 10px;border-radius:16px;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid #1a1a18;background:'+(_kfFil.view==='uebersicht'?'#1a1a18':'#fff')+';color:'+(_kfFil.view==='uebersicht'?'#D4FF3F':'#1a1a18')+';">📋 Übersicht</button>'+KF_FIL_STORES.map(function(s){ const on=s[0]===_kfFil.store&&_kfFil.view!=='uebersicht'; return '<button onclick="kfFilView(\''+s[0]+'\')" style="padding:7px 10px;border-radius:16px;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid #1a1a18;background:'+(on?'#1a1a18':'#fff')+';color:'+(on?'#D4FF3F':'#1a1a18')+';" data-no-translate>'+e(s[1])+'</button>'; }).join('')+'</div>';
+  if(_kfFil.view==='uebersicht'&&org){ ov.innerHTML=kfFilOverviewHtml(h); return; }
   if(rows===null){ h+='<div style="font-size:12.5px;color:var(--muted);padding:10px 0;">Konnte nicht geladen werden. Bitte später nochmal.</div></div>'; ov.innerHTML=h; return; }
   const of=function(b){ return rows.filter(function(r){ return r.bereich===b; }); };
   const card='background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px 12px;';
   const lbl=function(t){ return '<div style="font-size:10.5px;font-weight:700;letter-spacing:.05em;color:var(--muted);margin:12px 0 6px;">'+t+'</div>'; };
-  const pen=function(r){ return (org&&_kfFil.sec)?'<button onclick="kfFilEdit('+r.id+')" aria-label="Bearbeiten" style="background:none;border:none;cursor:pointer;font-size:14px;min-width:36px;min-height:36px;">✏️</button>':''; };
+  const pen=function(r){ return (_kfFil.sec&&kfFilCanEdit())?'<button onclick="kfFilEdit('+r.id+')" aria-label="Bearbeiten" style="background:none;border:none;cursor:pointer;font-size:14px;min-width:36px;min-height:36px;">✏️</button>':''; };
   // Filiale
   const fi=of('filiale');
   h+=lbl('📍 FILIALE');
@@ -6463,8 +6478,8 @@ function kfFilRender(){
     else val='<div style="font-size:18px;letter-spacing:3px;color:#666;">•••••• <span style="font-size:11px;letter-spacing:0;color:var(--muted);">tippen zum Anzeigen</span></div>';
     return '<div '+(r.geheim&&!_kfFil.shown[r.id]?'onclick="kfFilTap('+r.id+')" role="button" tabindex="0" ':'')+'style="'+card+'margin-bottom:8px;display:flex;align-items:center;gap:10px;min-height:56px;'+(r.geheim?'cursor:pointer;':'')+'"><span style="font-size:22px;">'+e(r.icon||'')+'</span><div style="flex:1;min-width:0;"><div style="font-size:12px;font-weight:700;color:#444;">'+e(r.label)+'</div>'+val+(r.hinweis?'<div style="font-size:11px;color:var(--muted);margin-top:2px;" data-no-translate>'+e(r.hinweis)+'</div>':'')+'</div>'+pen(r)+'</div>';
   }).join('');
-  if(org&&_kfFil.sec) h+='<button onclick="kfFilEdit(0)" style="width:100%;margin-top:6px;background:#fff;border:1.5px dashed #0F6E56;color:#0F6E56;border-radius:12px;padding:10px;font-weight:700;cursor:pointer;min-height:44px;">+ Eintrag</button>';
-  if(org&&!_kfFil.sec&&!_kfFil.ask) h+='<button onclick="kfFilTap(0)" style="width:100%;margin-top:6px;background:#fff;border:1.5px solid #1a1a18;border-radius:12px;padding:10px;font-weight:700;cursor:pointer;min-height:44px;">🔓 Bearbeiten &amp; Codes freischalten</button>';
+  if(_kfFil.sec&&kfFilCanEdit()) h+='<button onclick="kfFilEdit(0)" style="width:100%;margin-top:6px;background:#fff;border:1.5px dashed #0F6E56;color:#0F6E56;border-radius:12px;padding:10px;font-weight:700;cursor:pointer;min-height:44px;">+ Eintrag</button>';
+  if(!_kfFil.sec&&!_kfFil.ask) h+='<button onclick="kfFilTap(0)" style="width:100%;margin-top:6px;background:#fff;border:1.5px solid #1a1a18;border-radius:12px;padding:10px;font-weight:700;cursor:pointer;min-height:44px;">🔓 Bearbeiten &amp; Codes freischalten</button>';
   if(_kfFil.edit) h+=kfFilFormHtml();
   h+='</div>';
   ov.innerHTML=h;
@@ -6485,23 +6500,60 @@ function kfFilFormHtml(){
 }
 function kfFilEdit(id){
   _kfFil.msg=''; _kfFil.del=null;
-  if(!id){ _kfFil.edit={id:0,bereich:'zugang',icon:'',label:'',wert:'',hinweis:'',geheim:true,sort_order:(_kfFil.rows.length+1)}; }
-  else { const r=_kfFil.rows.find(function(q){ return q.id===id; }); if(!r) return; _kfFil.edit={id:r.id,bereich:r.bereich,icon:r.icon,label:r.label,wert:r.geheim?(_kfFil.sec&&_kfFil.sec[r.id]):r.wert,hinweis:r.hinweis,geheim:r.geheim,sort_order:r.sort_order}; }
+  if(!id){ _kfFil.edit={id:0,store:_kfFil.store,bereich:'zugang',icon:'',label:'',wert:'',hinweis:'',geheim:true,sort_order:(_kfFil.rows.length+1)}; }
+  else { const r=_kfFil.rows.find(function(q){ return q.id===id; }); if(!r) return; _kfFil.edit={id:r.id,store:_kfFil.store,bereich:r.bereich,icon:r.icon,label:r.label,wert:r.geheim?(_kfFil.sec&&_kfFil.sec[r.id]):r.wert,hinweis:r.hinweis,geheim:r.geheim,sort_order:r.sort_order}; }
   kfFilRender();
 }
 async function kfFilSave(){
   const g=function(i){ const el=document.getElementById(i); return el?el.value:''; };
   const label=g('kfe-label').trim(); if(!label){ _kfFil.msg='Bitte einen Namen eingeben.'; kfFilRender(); return; }
   try{
-    await api('rpc/store_info_speichern',{method:'POST',body:JSON.stringify({p_sitzung:kfsAdmSess(),p_id:_kfFil.edit.id||null,p_store:_kfFil.store,p_bereich:g('kfe-bereich'),p_icon:g('kfe-icon').trim()||null,p_label:label,p_wert:g('kfe-wert').trim()||null,p_hinweis:g('kfe-hinweis').trim()||null,p_geheim:document.getElementById('kfe-geheim').checked,p_sort:parseInt(g('kfe-sort'))||0})});
-    showToast('✔ Gespeichert'); await kfFilLoad();
-  }catch(err){ _kfFil.msg='Hat nicht geklappt — bitte nochmal Org-PIN eingeben.'; if(/nicht_berechtigt/i.test(String(err&&err.message))) kfsAdmSet(null); kfFilRender(); }
+    await api('rpc/store_info_speichern',{method:'POST',body:JSON.stringify({p_sitzung:kfFilIsOrg()?(kfsAdmSess()||null):null,p_pin:kfFilIsOrg()?null:_kfFil.pin,p_id:_kfFil.edit.id||null,p_store:_kfFil.edit.store||_kfFil.store,p_bereich:g('kfe-bereich'),p_icon:g('kfe-icon').trim()||null,p_label:label,p_wert:g('kfe-wert').trim()||null,p_hinweis:g('kfe-hinweis').trim()||null,p_geheim:document.getElementById('kfe-geheim').checked,p_sort:parseInt(g('kfe-sort'))||0})});
+    showToast('✔ Gespeichert'); const _ed=_kfFil.edit; _kfFil.store=_ed.store||_kfFil.store; if(_kfFil.view==='uebersicht') await kfFilLoadAll(); else { await kfFilLoad(); if(!kfFilIsOrg()&&_kfFil.pin) await kfFilFetch(_kfFil.pin,true); kfFilRender(); } }catch(err){ _kfFil.msg=kfFilIsOrg()?'Hat nicht geklappt — bitte nochmal Org-PIN eingeben.':'Hat nicht geklappt — PIN falsch oder gesperrt.'; if(!kfFilIsOrg()&&/pin_falsch|gesperrt/i.test(String(err&&err.message))) _kfFil.pin=null; if(/nicht_berechtigt/i.test(String(err&&err.message))) kfsAdmSet(null); kfFilRender(); }
 }
 async function kfFilDelete(){
   if(_kfFil.del!==_kfFil.edit.id){ _kfFil.del=_kfFil.edit.id; kfFilRender(); return; }
-  try{ await api('rpc/store_info_loeschen',{method:'POST',body:JSON.stringify({p_sitzung:kfsAdmSess(),p_id:_kfFil.edit.id})}); showToast('Gelöscht'); await kfFilLoad(); }
+  try{ await api('rpc/store_info_loeschen',{method:'POST',body:JSON.stringify({p_sitzung:kfFilIsOrg()?(kfsAdmSess()||null):null,p_pin:kfFilIsOrg()?null:_kfFil.pin,p_id:_kfFil.edit.id})}); showToast('Gelöscht'); if(_kfFil.view==='uebersicht') await kfFilLoadAll(); else { await kfFilLoad(); if(!kfFilIsOrg()&&_kfFil.pin) await kfFilFetch(_kfFil.pin,true); kfFilRender(); } }
   catch(err){ _kfFil.msg='Hat nicht geklappt.'; kfFilRender(); }
 }
+
+// Hauptübersicht für die Organisation: Standardpunkte × Standorte, alles antippbar und änderbar
+const KF_FIL_STD=[['📍','Adresse','filiale',/adress/i],['📞','Telefon','filiale',/telefon|tel\./i],['🚪','Eingangstüre','ort',/eingangst/i],['🔒','Safe','ort',/^safe/i],['🗑️','Müll','ort',/müll/i],['📱','Tablet-Code','zugang',/tablet/i],['☎️','Handy-PIN','zugang',/handy/i],['📶','WLAN','zugang',/wlan|wifi/i],['💳','Bankomat','zugang',/bankomat/i],['🥡','Too Good To Go','zugang',/too good|togood|tgtg/i],['🎶','Spotify','zugang',/spotify/i]];
+function kfFilOverviewHtml(head){
+  const e=escHtml, all=_kfFil.all||{}, hasSec=!!kfsAdmSess();
+  let h=head.replace('max-width:460px','max-width:760px').replace(/(<div style="font-size:11.5px;color:var\(--muted\);" data-no-translate>)[^<]*/,'$1Alle Standorte');
+  if(!hasSec) h+='<div style="background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:8px;"><div style="font-size:12.5px;margin-bottom:6px;">Org-PIN eingeben, um Codes zu sehen und alles zu ändern:</div><div style="display:flex;gap:8px;"><input id="kf-fil-pin" class="pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off" aria-label="PIN" onkeydown="if(event.key===\'Enter\')kfFilUnlock()" style="flex:1;"><button onclick="kfFilUnlock()" style="background:#1a1a18;color:#D4FF3F;border:none;border-radius:10px;padding:0 16px;font-weight:700;cursor:pointer;min-height:44px;">OK</button></div>'+(_kfFil.msg?'<div style="color:#A32D2D;font-size:12px;margin-top:6px;">'+e(_kfFil.msg)+'</div>':'')+'</div>';
+  else h+='<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;"><button onclick="kfFilShowAll()" style="background:#fff;border:1.5px solid #1a1a18;border-radius:10px;padding:8px 12px;font-weight:700;font-size:12px;cursor:pointer;min-height:40px;">'+(_kfFil.shown.__all?'🙈 Codes verbergen':'👁 Codes zeigen (30 s)')+'</button><span style="font-size:11px;color:var(--muted);">Tippen auf ein Feld = ändern. „＋“ = fehlt noch.</span></div>';
+  let t='<div style="overflow-x:auto;"><table style="border-collapse:collapse;font-size:11.5px;min-width:100%;"><thead><tr><th style="text-align:left;padding:4px 6px 4px 0;position:sticky;left:0;background:#F5F5F3;"></th>'+KF_FIL_STORES.map(function(s){ return '<th style="text-align:left;padding:4px 6px;font-size:10.5px;white-space:nowrap;" data-no-translate>'+e(s[1])+'</th>'; }).join('')+'</tr></thead><tbody>';
+  KF_FIL_STD.forEach(function(std){
+    t+='<tr style="border-top:0.5px solid var(--border);"><td style="padding:6px 6px 6px 0;font-weight:700;white-space:nowrap;position:sticky;left:0;background:#F5F5F3;">'+std[0]+' '+std[1]+'</td>';
+    KF_FIL_STORES.forEach(function(st){
+      const rows=(all[st[0]]||[]).filter(function(r){ return r.bereich===std[2]&&std[3].test(r.label||''); });
+      if(!rows.length){ t+='<td style="padding:4px 6px;"><button onclick="kfFilCell(\''+st[0]+'\',0,\''+std[1]+'\',\''+std[2]+'\',\''+std[0]+'\')" aria-label="Eintrag ergänzen" style="background:#FFF7ED;border:1px dashed #E94E1B;color:#E94E1B;border-radius:8px;min-width:36px;min-height:32px;font-weight:700;cursor:pointer;">＋</button></td>'; return; }
+      const r=rows[0]; const sec=(_kfFil.allSec[st[0]]||{})[r.id];
+      let v=r.geheim?(_kfFil.shown.__all&&sec!=null?'<span style="font-family:monospace;font-weight:800;">'+e(sec)+'</span>':'<span style="color:#888;letter-spacing:2px;">••••</span>'):'<span data-no-translate>'+e(String(r.wert||'').slice(0,28)+(String(r.wert||'').length>28?'…':''))+'</span>';
+      t+='<td style="padding:4px 6px;"><button onclick="kfFilCell(\''+st[0]+'\','+r.id+')" style="background:#fff;border:1px solid var(--border);border-radius:8px;padding:5px 8px;min-height:32px;cursor:pointer;text-align:left;max-width:150px;">'+v+(rows.length>1?' <span style="font-size:9.5px;color:var(--muted);">+'+(rows.length-1)+'</span>':'')+'</button></td>';
+    });
+    t+='</tr>';
+  });
+  t+='</tbody></table></div>';
+  h+=t+'<div style="font-size:10.5px;color:var(--muted);padding:8px 0 0;">Weitere Einträge je Standort (z. B. Kassa, Schlüssel, Lichtschalter) findest du über die Standort-Buttons oben.</div>';
+  if(_kfFil.edit) h+=kfFilFormHtml();
+  return h+'</div>';
+}
+function kfFilShowAll(){
+  if(_kfFil.shown.__all){ delete _kfFil.shown.__all; clearTimeout(_kfFil.timers.__all); }
+  else { _kfFil.shown.__all=true; _kfFil.timers.__all=setTimeout(function(){ delete _kfFil.shown.__all; kfFilRender(); },30000); }
+  kfFilRender();
+}
+function kfFilCell(store,id,label,bereich,icon){
+  _kfFil.store=store; _kfFil.msg=''; _kfFil.del=null;
+  const rows=(_kfFil.all&&_kfFil.all[store])||[];
+  if(!id){ _kfFil.edit={id:0,store:store,bereich:bereich,icon:icon,label:label,wert:'',hinweis:'',geheim:bereich==='zugang',sort_order:rows.length+1}; }
+  else { const r=rows.find(function(q){ return q.id===id; }); if(!r) return; _kfFil.edit={id:r.id,store:store,bereich:r.bereich,icon:r.icon,label:r.label,wert:r.geheim?((_kfFil.allSec[store]||{})[r.id]):r.wert,hinweis:r.hinweis,geheim:r.geheim,sort_order:r.sort_order}; }
+  kfFilRender();
+}
+window.kfFilView=kfFilView; window.kfFilShowAll=kfFilShowAll; window.kfFilCell=kfFilCell;
 window.kfFilOpen=kfFilOpen; window.kfFilClose=kfFilClose; window.kfFilTap=kfFilTap; window.kfFilHide=kfFilHide; window.kfFilUnlock=kfFilUnlock; window.kfFilStore=kfFilStore; window.kfFilEdit=kfFilEdit; window.kfFilSave=kfFilSave; window.kfFilDelete=kfFilDelete;
 
 async function kfHelpOpen(){
