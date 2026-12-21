@@ -2110,7 +2110,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.543';
+const APP_VERSION='6.99.544';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -23592,6 +23592,60 @@ window.renderKundenfeedback=renderKundenfeedback;
 // ── Feedback-Tendenzen (22.10.26, Wunsch Tini): Der Chefkoch liest das Einzelfeedback nicht täglich, weil es
 // widersprüchlich wirkt. Hier wird es über Zeit, Standorte und Gerichte verdichtet: Ø-Bewertung, Einigkeit,
 // wiederkehrende Aussagen (Tags) und Standort-Unterschiede (manche Standorte bewerten grundsätzlich strenger).
+
+// ── Aussagen im Verlauf (21.12.26, Wunsch Tini): wie haben sich "zu wenig Würze", "perfekt gewürzt" & Co. verändert?
+// 6 Zeiträume à 4 Wochen (rollierend bis heute), Wert = Anteil der Bewertungen, die diese Aussage tragen.
+function tdTagVerlaufHtml(EA){
+  const NB=6, W=28, MINN=5;
+  const dIso=n=>{ const d=new Date(); d.setDate(d.getDate()-n); return d.toISOString().split('T')[0]; };
+  const B=[]; // älteste zuerst
+  for(let i=NB-1;i>=0;i--){ const to=dIso(i*W), from=dIso((i+1)*W); B.push({from:from,to:to,rows:EA.filter(function(x){ return x.datum>from&&x.datum<=to; })}); }
+  if(B.filter(function(b){ return b.rows.length>=MINN; }).length<2) return '';
+  const cnt={}; B.forEach(function(b){ b.rows.forEach(function(x){ x.tags.forEach(function(t){ cnt[t]=(cnt[t]||0)+1; }); }); });
+  const keys=Object.keys(cnt).filter(function(k){ return cnt[k]>=4; });
+  if(!keys.length) return '';
+  const fmt=function(iso){ const a=iso.split('-'); return a[2]+'.'+a[1]+'.'; };
+  const info=function(k){ return KF_TAGS.find(function(t){ return t.k===k; })||{label:k,neg:false}; };
+  const pct=function(b,k){ return b.rows.length>=MINN?b.rows.filter(function(x){ return x.tags.indexOf(k)>=0; }).length/b.rows.length*100:null; };
+  const grp=function(neg,title,col,colSoft){
+    const ks=keys.filter(function(k){ return !!info(k).neg===neg; }).sort(function(a,b){ return cnt[b]-cnt[a]; });
+    if(!ks.length) return '';
+    const vals=ks.map(function(k){ return B.map(function(b){ return pct(b,k); }); });
+    const mx=Math.max(10,Math.max.apply(null,[].concat.apply([],vals).filter(function(v){ return v!=null; })));
+    let h='<div style="font-size:10px;font-weight:700;letter-spacing:.05em;color:var(--muted);padding:10px 0 4px;">'+title+'</div>';
+    ks.forEach(function(k,ix){
+      const v=vals[ix], last=v[NB-1], prev=v[NB-2];
+      let bars='';
+      for(let i=0;i<NB;i++){
+        const x=i*20+2, val=v[i];
+        if(val==null){ bars+='<rect x="'+x+'" y="25" width="14" height="2" rx="1" fill="#D1D5DB"/>'; continue; }
+        const hh=Math.max(2,Math.round(val/mx*26));
+        bars+='<rect x="'+x+'" y="'+(28-hh)+'" width="14" height="'+hh+'" rx="3" fill="'+(i===NB-1?col:colSoft)+'"/>';
+      }
+      let dl='<span style="color:var(--muted);">–</span>';
+      if(last!=null&&prev!=null){
+        const d=last-prev, f=Math.round(Math.abs(d));
+        if(f<2) dl='<span style="color:var(--muted);">▶ ±0</span>';
+        else { const better=neg?d<0:d>0; dl='<strong style="color:'+(better?'#16A34A':'#DC2626')+';">'+(d>0?'▲ +':'▼ −')+f+' pp</strong>'; }
+      }
+      h+='<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:0.5px solid var(--border);font-size:12px;">'
+        +'<span style="flex:1;min-width:0;" data-no-translate>'+escAttr(info(k).label)+'</span>'
+        +'<svg width="120" height="30" viewBox="0 0 120 30" style="flex:none;" role="img" aria-label="Verlauf">'+bars+'</svg>'
+        +'<span style="width:34px;text-align:right;font-weight:700;">'+(last==null?'–':Math.round(last)+' %')+'</span>'
+        +'<span style="width:66px;text-align:right;font-size:11px;">'+dl+'</span></div>';
+    });
+    return h;
+  };
+  const axis='<div style="display:flex;align-items:center;gap:8px;font-size:9.5px;color:var(--muted);padding-top:2px;"><span style="flex:1;"></span><span style="width:120px;display:flex;justify-content:space-between;flex:none;"><span>'+fmt(B[0].to)+'</span><span>heute</span></span><span style="width:34px;"></span><span style="width:66px;"></span></div>';
+  return '<div class="section-lbl">🧂 Aussagen im Verlauf — wie hat sich das Urteil verändert?</div><div class="card" style="padding:8px 14px;margin-bottom:10px;">'
+    +'<div style="font-size:10.5px;color:var(--muted);padding:2px 0 0;">Anteil der Bewertungen mit dieser Aussage, je 4 Wochen. Letzter Balken = die letzten 4 Wochen, Pfeil = Veränderung zu den 4 Wochen davor.</div>'
+    +grp(false,'👍 WAS GUT ANKOMMT (mehr ist besser)','#16A34A','#BBF7D0')
+    +grp(true,'⚠️ WAS KRITISIERT WIRD (weniger ist besser)','#DC2626','#FECACA')
+    +axis
+    +'<div style="font-size:10.5px;color:var(--muted);padding:6px 0 2px;">Zeiträume mit weniger als '+MINN+' Bewertungen werden als grauer Strich gezeigt. Nur Aussagen, die insgesamt mindestens 4× vorkamen.</div></div>';
+}
+window.tdTagVerlaufHtml=tdTagVerlaufHtml;
+
 window._tdDays=window._tdDays||28;
 function tdSetDays(n){ window._tdDays=n; tdLoad(); }
 window.tdSetDays=tdSetDays;
@@ -23653,6 +23707,7 @@ async function tdLoad(){
     }
   }
   h+=trendH;
+  try{ h+=tdTagVerlaufHtml(EA); }catch(e){}
   if(E.length<5){
     box.innerHTML=h+`<div class="card" style="padding:14px;text-align:center;color:var(--muted);font-size:12.5px;">Zu wenig Bewertungen in diesem Zeitraum (${E.length}) für Tendenzen.</div>`; return;
   }
