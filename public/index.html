@@ -2110,7 +2110,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.567';
+const APP_VERSION='6.99.568';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -12009,11 +12009,20 @@ const TG_KATEGORIE_ORDER=['Gemüse/Obst','Milchprodukte/Käse','Tiefkühlprodukt
 // 07.10.26 (Wunsch Tini): Der Küchenchef antwortet oft "wir haben genug" oder "10 × 100g" — deshalb pro Artikel
 // ein Freitextfeld (Zahl ODER z.B. "10 × 100g") plus ein "✓ genug"-Chip. Beides zählt als gezählt.
 function tgHas(a){ return !!a.genug || !!a.bestellen || (a.bestand_text!=null && String(a.bestand_text).trim()!=='') || (a.bestand!=null && a.bestand!==''); }
+function tgArtikelFoto(name){
+  const n=String(name||'');
+  if(/choco\s*coco/i.test(n)) return '/images/products/choco-coco-cake-v2.jpg';
+  if(/dirty\s*chai/i.test(n)) return '/images/products/raw-cake-dirty-chai-v2.jpg';
+  if(/raw\s*cake.*mango|mango.*lime/i.test(n)) return '/images/products/raw-cake-mango-lime-v2.jpg';
+  return '';
+}
 function tgArtikelRowHtml(a, extraLabel){
   const has=tgHas(a);
+  const foto=tgArtikelFoto(a.name);
+  const fotoHtml=foto?'<img src="'+foto+'" alt="" loading="lazy" style="width:44px;height:44px;object-fit:cover;border-radius:8px;flex-shrink:0;" onerror="this.style.display=\'none\'">':'';
   const txt=a.bestand_text!=null?a.bestand_text:(a.bestand!=null?a.bestand:'');
   return `<div class="tg-row" data-id="${a.id}" data-has="${has?1:0}" data-genug="${a.genug?1:0}" data-bestellen="${a.bestellen?1:0}" data-bestellt="${a.bestellt?1:0}" style="display:flex;align-items:center;gap:5px;padding:7px 8px;border-bottom:1px solid var(--border);${a.bestellt?'background:#F6FFD0;':(a.bestellen?'background:#FFF7ED;':(a.genug?'background:#F0FDF4;':''))}">
-    <div data-name="${escAttr(a.name)}" style="flex:1;min-width:0;font-size:12.5px;${a.bestellt?'text-decoration:line-through;color:var(--muted);':''}">${a.name}${extraLabel||''}${a.manuell_hinzugefuegt?` <button onclick="tgArtikelMenu(${a.id})" title="Kategorie ändern / entfernen" aria-label="Optionen" style="background:none;border:none;color:var(--muted);font-size:16px;line-height:1;cursor:pointer;padding:0 4px;vertical-align:middle;">⋯</button>`:''}</div>
+    ${fotoHtml}<div data-name="${escAttr(a.name)}" style="flex:1;min-width:0;font-size:12.5px;${a.bestellt?'text-decoration:line-through;color:var(--muted);':''}">${a.name}${extraLabel||''}${a.manuell_hinzugefuegt?` <button onclick="tgArtikelMenu(${a.id})" title="Kategorie ändern / entfernen" aria-label="Optionen" style="background:none;border:none;color:var(--muted);font-size:16px;line-height:1;cursor:pointer;padding:0 4px;vertical-align:middle;">⋯</button>`:''}</div>
     <input type="text" inputmode="text" value="${escAttr(String(txt))}" placeholder="–" oninput="debounceFieldSave(this,()=>updateTgBestand(${a.id},this.value))" onchange="updateTgBestand(${a.id},this.value)" style="width:70px;text-align:center;border:1.5px solid ${has?'#86EFAC':'var(--border)'};background:${has?'#F0FDF4':'#fff'};border-radius:8px;font-size:13px;padding:6px 2px;">
     <button class="tg-genug" onclick="toggleTgGenug(${a.id})" title="Wir haben genug" style="flex-shrink:0;border:1.5px solid ${a.genug?'#16A34A':'var(--border)'};background:${a.genug?'#16A34A':'#fff'};color:${a.genug?'#fff':'var(--sub)'};border-radius:8px;padding:6px 6px;font-size:11px;font-weight:700;cursor:pointer;">✓ genug</button>
     <button class="tg-bestellen" onclick="toggleTgBestellen(${a.id})" title="Muss bestellt werden" style="flex-shrink:0;border:1.5px solid ${a.bestellen?'#EA580C':'var(--border)'};background:${a.bestellen?'#EA580C':'#fff'};color:${a.bestellen?'#fff':'var(--sub)'};border-radius:8px;padding:6px 6px;font-size:11px;font-weight:700;cursor:pointer;">🛒 bestellen</button>
