@@ -1,6 +1,6 @@
 # Karma Food App — Übergabe & Entwicklerleitfaden
 
-Stand: 22.12.2026 · App-Version 6.99.582 · Zweck: Wer an der App weiterarbeitet (Mensch oder Claude Code), findet hier alles Wichtige an einem Ort.
+Stand: 22.12.2026 · App-Version 6.99.583 · Zweck: Wer an der App weiterarbeitet (Mensch oder Claude Code), findet hier alles Wichtige an einem Ort.
 Diese Datei liegt als `CLAUDE.md` im Repo-Root und wird von Claude Code automatisch gelesen. Ab 24.11.2026 wird die App nur noch mit Claude Code weiterentwickelt (Tini); die frühere Arbeit im Claude.ai-Projekt "Karma App" ist abgelöst, die Projekt-Dokumente dort sind nur noch Archiv.
 
 ---
@@ -190,6 +190,7 @@ Asana: Simone `1205949823315374`, Tini `1208203554133464`, Adi `1206121517642047
 
 ## 9. Changelog (Auszug, neueste zuerst)
 
+- **6.99.583** Menü-Kontrolle: abgelehnte Abweichungen erscheinen nicht mehr unter "Zuletzt entschieden".
 - **6.99.582** Menü-Ampel überspringt geschlossene Tage (calendar_events ferien/feiertag, z.B. Weihnachtsferien bis 06.01.): grauer Punkt, zählt nicht.
 - **6.99.581** Menü-Ampel: Bestellsystem Stadtgemeinde wird jetzt über die Edge Function geprüft (die Tabellen `stadtgemeinde_*` sind per RLS für die App gesperrt, vorher kam fälschlich "kein Eintrag"). Geprüft: Menü-Kopie `stadtgemeinde_menue` gleich App, und ob die Specials als Special erkannt werden (11,50 statt 10,50). Anzeige kompakt: eine Zeile je Quelle, ein Punkt je Tag, im Breitformat 2 Spalten. WICHTIG: `stadtgemeinde_preise` ist nur eine Kopie des Foodora/Wolt-`menu_plan` (Preise dort sind Plattform-Preise) und dient nur der Special-Erkennung; die echten Preise stehen in `stadtgemeinde_config` (Gericht 10,50 / Special 11,50).
 - **6.99.580** `applyMenuOverrides` beachtet `gueltig_ab` (ab 7 Tage vorher): Änderungen für Jänner wirkten vorher schon auf denselben Wochentag der Vorwochen (z.B. Mo 28.12. und Do 31.12.). Die Spalte wurde bisher ignoriert.
