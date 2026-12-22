@@ -2135,7 +2135,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.581';
+const APP_VERSION='6.99.582';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -11111,9 +11111,9 @@ window.menuKontrolleFreigeben=menuKontrolleFreigeben;
 // Unbekannt (Abfrage/Prüfung fehlgeschlagen oder zu alt) zählt NIE als grün, sondern als gelb.
 const MA_NORM=s=>String(s||'').toLowerCase().replace(/lasagna/g,'lasagne').replace(/makhani/g,'makhni').replace(/veggie /g,'').replace(/[^a-zäöüß0-9]+/g,' ').trim();
 const MA_ESC=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-const MA_RANK={green:0,amber:1,red:2};
+const MA_RANK={grey:-1,green:0,amber:1,red:2};
 const MA_ICON={green:'🟢',amber:'🟡',red:'🔴'};
-const MA_COL={green:'#16A34A',amber:'#D97706',red:'#DC2626'};
+const MA_COL={grey:'#9CA3AF',green:'#16A34A',amber:'#D97706',red:'#DC2626'};
 let _maCache=null;
 // Kopie der Zuordnung von bestellen.html (sbMatchPreise): welcher Eintrag des Tages gilt als Special?
 const MA_SBN=t=>String(t||'').toLowerCase().replace(/lasagna/g,'lasagne').replace(/kadhi/g,'khadi').replace(/[^a-zäöüß0-9 ]/g,' ').replace(/\s+/g,' ').trim();
@@ -11143,9 +11143,10 @@ async function menuAmpelCompute(force){
   const _st=(sgDays.find(x=>x.ok)||{stellen:[]}).stellen.find(x=>x.aktiv!==false&&(x.slug||x.token));
   const sgPub=_st?await sgCall('?k='+encodeURIComponent(_st.slug||_st.token)).catch(()=>null):null;
   const sg={ok:sgDays.some(x=>x.ok)};
-  const [diffs,runs]=await Promise.all([
+  const [diffs,runs,evs]=await Promise.all([
     api('menu_sheet_diffs?status=eq.offen&select=epoche,woche,tag,app_name,sheet_name').then(r=>({ok:true,rows:r||[]})).catch(()=>({ok:false,rows:[]})),
-    api('menu_check_runs?select=geprueft_am,hinweis&order=geprueft_am.desc&limit=12').then(r=>({ok:true,rows:r||[]})).catch(()=>({ok:false,rows:[]}))
+    api('menu_check_runs?select=geprueft_am,hinweis&order=geprueft_am.desc&limit=12').then(r=>({ok:true,rows:r||[]})).catch(()=>({ok:false,rows:[]})),
+    api('calendar_events?event_type=in.(ferien,feiertag)&select=event_date,end_date').catch(()=>[])
   ]);
   const days=[1,2,3,4,5].map(n=>{
     const ds=nw[n], wd=WEEKDAY_STR[n], ms=menuSlot(ds,wd);
@@ -11171,13 +11172,16 @@ async function menuAmpelCompute(force){
     }
     // 3) Sheet gegen App (offene Abweichungen dieser Woche+Tag in der passenden Epoche)
     const shDiffs=diffs.rows.filter(d=>d.epoche===ms.era.key && d.woche===ms.woche && d.tag===ms.tag);
+    // Geschlossen (Ferien/Feiertag, z.B. Weihnachtsferien bis 06.01.): nichts zu prüfen
+    const closed=(evs||[]).some(e=>e.event_date<=ds&&(e.end_date||e.event_date)>=ds)||!!(typeof ftLabel==='function'&&ftLabel(ds));
+    if(closed) return {n,ds,wd,app,closed:true,appLight:'grey',sgRows:[],sgMissing:[],sgExtra:[],sgLight:'grey',spNote:'',shDiffs:[],tausch:ms.getauscht};
     return {n,ds,wd,app,appLight,sgRows,sgMissing,sgExtra,sgLight,spNote,shDiffs,tausch:ms.getauscht};
   });
   const lastOk=(runs.rows||[]).find(r=>!/^FEHL/i.test(r.hinweis||''));
   const ageH=lastOk?(Date.now()-new Date(lastOk.geprueft_am).getTime())/3600000:null;
   const shStale=!runs.ok||!diffs.ok||ageH===null||ageH>80; // Fr→Mo-Lauf = max. ca. 72 h
   const worst=(arr)=>arr.reduce((a,b)=>MA_RANK[b]>MA_RANK[a]?b:a,'green');
-  days.forEach(d=>{ d.shLight=d.shDiffs.length?'red':(shStale?'amber':'green'); });
+  days.forEach(d=>{ d.shLight=d.closed?'grey':(d.shDiffs.length?'red':(shStale?'amber':'green')); });
   const res={from,to,days,lastOk:lastOk?lastOk.geprueft_am:null,ageH,shStale,sgOk:sg.ok,
     app:worst(days.map(d=>d.appLight)), sg:worst(days.map(d=>d.sgLight)), sheet:worst(days.map(d=>d.shLight))};
   res.overall=worst([res.app,res.sg,res.sheet]);
@@ -11190,7 +11194,7 @@ async function menuAmpelGlobal(){
   try{
     const r=await menuAmpelCompute(false);
     if(r.overall==='green'){ el.innerHTML=''; return; }
-    const n=(k)=>r.days.filter(d=>d[k]!=='green').length;
+    const n=(k)=>r.days.filter(d=>d[k]!=='green'&&d[k]!=='grey').length;
     const parts=[]; if(r.app!=='green') parts.push('App '+n('appLight')+' Tag(e)'); if(r.sg!=='green') parts.push('Stadtgemeinde '+n('sgLight')+' Tag(e)'); if(r.sheet!=='green') parts.push('Sheet '+n('shLight')+' Tag(e)');
     const col=r.overall==='red'?'#DC2626':'#D97706';
     el.innerHTML='<div onclick="goTo(\'menuAmpel\')" style="cursor:pointer;margin:6px 12px 0;padding:9px 12px;border-radius:10px;background:'+(r.overall==='red'?'#FEF2F2':'#FFFBEB')+';border:1.5px solid '+col+';color:'+col+';font-size:12.5px;font-weight:700;">'+MA_ICON[r.overall]+' Menü nächste Woche passt nicht überall zusammen · '+parts.join(' · ')+' → Menü-Ampel</div>';
@@ -11206,7 +11210,8 @@ async function renderMenuAmpel(force){
   catch(e){ el.innerHTML=backToHomeHtml()+'<div class="card" style="padding:14px;color:#DC2626;">Prüfung fehlgeschlagen: '+MA_ESC(e.message||e)+'</div>'; return; }
   const fmt=x=>x.slice(8,10)+'.'+x.slice(5,7)+'.';
   const dot=(l,t)=>'<span title="'+MA_ESC(t||'')+'" aria-label="'+MA_ESC(t||'')+'" style="display:inline-block;width:14px;height:14px;border-radius:50%;background:'+MA_COL[l]+';vertical-align:middle;"></span>';
-  const head={green:'Alles grün — nächste Woche passt',amber:'Bitte prüfen — nicht alles ist bestätigt',red:'Warnung — es gibt Abweichungen'}[r.overall];
+  const allClosed=r.days.every(d=>d.closed);
+  const head=allClosed?'Geschlossen — nichts zu prüfen':{green:'Alles grün — nächste Woche passt',amber:'Bitte prüfen — nicht alles ist bestätigt',red:'Warnung — es gibt Abweichungen'}[r.overall];
   const rows=[['App','Menü in der App','appLight'],['Bestell','Bestellsystem','sgLight'],['Sheet','Menü-Sheet','shLight']];
   let html=backToHomeHtml();
   html+=pageHeaderHtml('🚦','Menü-Ampel','Passt nächste Woche überall zusammen?','#7C3AED');
@@ -11216,7 +11221,7 @@ async function renderMenuAmpel(force){
     +'<div style="font-size:11px;color:var(--muted);margin:2px 0 8px 22px;">Woche '+fmt(r.days[0].ds)+' – '+fmt(r.days[4].ds)+' · Menü '+MA_ESC(menuSlot(r.days[0].ds,'mo').era.label)+'</div>'
     +'<div style="display:grid;grid-template-columns:minmax(0,1fr) repeat(5,34px);align-items:center;row-gap:8px;">'
     +'<div></div>'+r.days.map(d=>'<div style="text-align:center;font-size:10.5px;font-weight:700;color:var(--muted);">'+d.wd.toUpperCase()+'<br><span style="font-weight:500;">'+d.ds.slice(8,10)+'.</span></div>').join('')
-    +rows.map(x=>'<div style="font-size:12.5px;font-weight:600;">'+x[1]+'</div>'+r.days.map(d=>'<div style="text-align:center;">'+dot(d[x[2]],maDay(d)+': '+({green:'passt',amber:'bitte prüfen',red:'Abweichung'})[d[x[2]]])+'</div>').join('')).join('')
+    +rows.map(x=>'<div style="font-size:12.5px;font-weight:600;">'+x[1]+'</div>'+r.days.map(d=>'<div style="text-align:center;">'+dot(d[x[2]],maDay(d)+': '+({grey:'geschlossen',green:'passt',amber:'bitte prüfen',red:'Abweichung'})[d[x[2]]])+'</div>').join('')).join('')
     +'</div></div>';
   html+='<div style="display:flex;gap:8px;margin-bottom:8px;"><button type="button" onclick="renderMenuAmpel(true)" style="flex:1;min-height:44px;border:none;border-radius:10px;background:#7C3AED;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">Neu prüfen</button><button type="button" onclick="goTo(\'menuKontrolle\')" style="flex:1;min-height:44px;border:1.5px solid #7C3AED;border-radius:10px;background:#fff;color:#7C3AED;font-size:13px;font-weight:700;cursor:pointer;">Menü-Kontrolle →</button></div>';
   html+='</div><div>';
@@ -11224,6 +11229,7 @@ async function renderMenuAmpel(force){
   const line=(l,tag,txt)=>'<div style="display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-bottom:0.5px solid var(--border);font-size:12px;line-height:1.35;"><span style="padding-top:2px;">'+dot(l,'')+'</span><div style="min-width:0;overflow-wrap:anywhere;"><b>'+tag+'</b> '+txt+'</div></div>';
   const items=[];
   r.days.forEach(d=>{
+    if(d.closed) return;
     if(d.appLight!=='green') items.push(line(d.appLight,'App '+maDay(d),d.app.length+' Gericht(e) statt 3'));
     if(d.sgLight!=='green'){
       if(!r.sgOk) items.push(line('amber','Bestellsystem '+maDay(d),'nicht abfragbar'));
@@ -11233,7 +11239,7 @@ async function renderMenuAmpel(force){
     }
     d.shDiffs.forEach(x=>items.push(line('red','Sheet '+maDay(d),'<span data-no-translate>„'+MA_ESC(x.sheet_name||'–')+'" ≠ App „'+MA_ESC(x.app_name||'–')+'"</span>')));
   });
-  if(r.shStale) items.push(line('amber','Sheet',r.lastOk?'letzte Prüfung vor '+Math.round(r.ageH)+' h — zu alt':'noch keine erfolgreiche Prüfung'));
+  if(r.shStale&&!allClosed) items.push(line('amber','Sheet',r.lastOk?'letzte Prüfung vor '+Math.round(r.ageH)+' h — zu alt':'noch keine erfolgreiche Prüfung'));
   html+='<div class="card" style="padding:2px 12px;">'+(items.length?items.join(''):'<div style="padding:12px;font-size:12.5px;color:#16A34A;text-align:center;">Keine Abweichungen.</div>')+'</div>';
   if(r.lastOk&&!r.shStale) html+='<div style="font-size:11px;color:var(--muted);margin:6px 2px 0;">Letzte Sheet-Prüfung: '+new Date(r.lastOk).toLocaleString('de-AT',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'</div>';
   html+='</div></div>';
