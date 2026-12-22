@@ -503,6 +503,8 @@ body:not(.kf-handy) #v-disposal.show>.section-lbl,body:not(.kf-handy) #v-waehren
 #v-menuKontrolle .mk-chips span{font-size:11.5px;font-weight:700;padding:4px 9px;border-radius:12px;background:#FFFBEB;border:1px solid #FDE68A;color:#92400E}
 #v-menuKontrolle .mk-sum{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:12.5px;font-weight:700;color:var(--sub)}
 #v-menuKontrolle .mk-det{padding:0}
+#v-menuKontrolle .mke-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:0 18px}
+@media (min-width:900px){body:not(.kf-handy) #v-menuKontrolle .mke-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @media (min-width:900px){body:not(.kf-handy) #v-menuKontrolle .mk-tabs{display:none}body:not(.kf-handy) #v-menuKontrolle .mk-sec{display:block}body:not(.kf-handy) #v-menuKontrolle .mk-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 18px;align-items:start}body:not(.kf-handy) #v-menuKontrolle .mk-cols>div{min-width:0}body:not(.kf-handy) #v-menuKontrolle .mk-sec:first-child .mk-h{margin-top:0}}
 body.kf-wide .ka-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"left orders" "left menu";grid-template-rows:auto 1fr;gap:12px;align-items:stretch}
 body.kf-wide .ka-left{padding-bottom:0}
@@ -2135,7 +2137,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.584';
+const APP_VERSION='6.99.585';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -3228,7 +3230,7 @@ async function applyMenuOverrides(){
     if(o.gueltig_ab && o.gueltig_ab>_maxAb) return;
     const era=MENU_ERAS.find(e=>e.key===o.epoche); if(!era) return;
     const list=(era.data||{})[`w${o.woche}_${o.tag}`]; if(!list) return;
-    list.forEach(e=>{ if(e.name===o.alt_name) e.name=o.neu_name; });
+    list.forEach(e=>{ if(e.name===o.alt_name){ if(!e._orig) e._orig=e.name; e.name=o.neu_name; } });
   });
 }
 function getCurrentMenuWoche(){
@@ -10769,6 +10771,7 @@ async function renderMenuKontrolle(){
   ]);
   window._mkDiffs={}; (diffs||[]).forEach(d=>{window._mkDiffs[d.id]=d;});
   await loadMenuTausch();
+  await mkEditLoadOv(); if(!_mkeW) _mkeW=getMenuWocheForDate(getWeekdayDates(1)[1]);
 
   // Lebenszeichen der automatischen Prüfung — Fehlläufe zählen NICHT als "geprüft" (Nov 2026: Sheet-Download
   // scheiterte tagelang, die App zeigte trotzdem ✅).
@@ -10816,7 +10819,7 @@ async function renderMenuKontrolle(){
     +'</div>';
 
   // ── Reiter (nur Handy)
-  const tabs=[['abw','Abweichungen',open.length],['zut','Zutaten',probleme.length],['tausch','Tausch',tauschN],['verlauf','Verlauf',0]];
+  const tabs=[['abw','Abweichungen',open.length],['edit','Bearbeiten',0],['zut','Zutaten',probleme.length],['tausch','Tausch',tauschN],['verlauf','Verlauf',0]];
   let cur=window._mkTab; if(!tabs.some(t=>t[0]===cur)) cur=open.length?'abw':(probleme.length?'zut':'abw');
   html+='<div class="mk-tabs">'+tabs.map(t=>'<button type="button" class="mk-tab'+(t[0]===cur?' on':'')+'" data-k="'+t[0]+'" onclick="mkTab(\''+t[0]+'\')">'+t[1]+(t[2]?' <span class="mk-n">'+t[2]+'</span>':'')+'</button>').join('')+'</div>';
   const sec=(k,title,inner)=>'<div class="mk-sec'+(k===cur?' on':'')+'" data-k="'+k+'"><div class="mk-h">'+title+'</div>'+inner+'</div>';
@@ -10853,7 +10856,8 @@ async function renderMenuKontrolle(){
     +'</div><div>'
     +sec('zut','🧂 Zutatenlisten · nächste 14 Tage ('+probleme.length+')',zut)
     +sec('verlauf','🕘 Zuletzt entschieden',verl)
-    +'</div></div>';
+    +'</div></div>'
+    +sec('edit','✎ Menü bearbeiten (statt Excel)','<div id="mke-body">'+mkEditBody()+'</div>');
   el.innerHTML=html;
   translateEl(el);
 }
@@ -11103,6 +11107,119 @@ async function menuKontrolleFreigeben(id){
 }
 window.menuKontrolleFreigeben=menuKontrolleFreigeben;
 
+
+// ── MENÜ BEARBEITEN (22.12.26, Wunsch Tini): Excel ablösen — das Menü wird direkt in der App angepasst, das Canva-Wochenmenü
+// bleibt die Vorlage zum Abgleichen. Technisch ein Override (menu_overrides: Originalname → neuer Name, gilt ab Datum), dadurch
+// ziehen Bestellsystem (menue_sync), Forecast, Entsorgung, Feedback und Zutatenlisten wie bei einer Freigabe nach.
+// Davor gibt es eine Simulation: was ändert sich, ist die Zutatenliste da, passt es zum Canva — erst "Übernehmen" schreibt.
+const MKE_TAGE=['mo','di','mi','do','fr'];
+let _mkeW=null, _mkeOv={};
+async function mkEditLoadOv(){
+  try{ const rows=await api('menu_overrides?select=epoche,woche,tag,alt_name,neu_name,gueltig_ab'); _mkeOv={}; (rows||[]).forEach(o=>{ _mkeOv[o.epoche+'|'+o.woche+'|'+o.tag+'|'+o.alt_name]=o; }); }catch(e){ _mkeOv={}; }
+}
+function mkEditBody(){
+  const w=_mkeW; const maxAb=dateMinusDays(todayISO(),-7);
+  const chips=[1,2,3,4].map(n=>'<button type="button" class="mk-tab'+(n===w?' on':'')+'" style="flex:1;min-width:0;" onclick="mkEditWeek('+n+')">Woche '+n+'</button>').join('');
+  const era0=menuEraFuerWocheTag(w,'mo');
+  let h='<div class="mk-mut" style="margin:0 0 6px;">Menü <b>'+MA_ESC(era0.label)+'</b> · Tippen zum Ändern. Das Canva-Wochenmenü bleibt die Vorlage.</div><div style="display:flex;gap:6px;margin-bottom:8px;">'+chips+'</div><div class="mke-grid">';
+  MKE_TAGE.forEach(tag=>{
+    const era=menuEraFuerWocheTag(w,tag);
+    const list=((era.data||{})['w'+w+'_'+tag]||[]).filter(e=>/^gericht\d$/.test(e.slot));
+    const dates=mkOccurrenceDates(w,tag,todayISO(),60);
+    h+='<div class="card mk-card"><div class="mk-mut" style="padding-top:8px;"><b>'+MK_TAGE[tag]+'</b>'+(dates[0]?' · nächster Termin '+mkDateLabel(dates[0]):'')+'</div>';
+    list.forEach((e,i)=>{
+      const orig=e._orig||e.name, pend=_mkeOv[era.key+'|'+w+'|'+tag+'|'+orig];
+      const geplant=pend&&pend.neu_name!==e.name&&pend.gueltig_ab>maxAb;
+      const geaendert=(e._orig&&e._orig!==e.name)||geplant;
+      h+='<div class="mk-row" style="min-height:48px;padding:5px 0;"><div style="min-width:0;flex:1;"><div class="mk-txt" data-no-translate>'+MA_ESC(e.name)+'</div>'
+        +(geplant?'<div class="mk-mut" style="color:#92400E;">geplant ab '+mkDateLabel(pend.gueltig_ab)+': <span data-no-translate>'+MA_ESC(pend.neu_name)+'</span></div>':(geaendert?'<div class="mk-mut" style="color:#92400E;">geändert, vorher: <span data-no-translate>'+MA_ESC(orig)+'</span></div>':''))
+        +'</div><div class="mk-btns">'+mkIcoBtn("mkEditOpen("+w+",'"+tag+"','"+e.slot+"')",'Gericht ändern','✎')+'</div></div>';
+    });
+    h+='</div>';
+  });
+  return h+'</div>';
+}
+async function mkEditWeek(n){ _mkeW=n; const el=document.getElementById('mke-body'); if(el){ el.innerHTML=mkEditBody(); translateEl(el); } }
+function mkEditClose(){ const o=document.getElementById('mke-modal'); if(o) o.remove(); }
+function mkEditOpen(w,tag,slot){
+  const era=menuEraFuerWocheTag(w,tag);
+  const e=((era.data||{})['w'+w+'_'+tag]||[]).find(x=>x.slot===slot); if(!e) return;
+  const orig=e._orig||e.name, pend=_mkeOv[era.key+'|'+w+'|'+tag+'|'+orig];
+  const dates=mkOccurrenceDates(w,tag,todayISO(),120);
+  window._mkeCur={w,tag,slot,era:era.key,orig,cur:e.name,dates};
+  mkEditClose();
+  const o=document.createElement('div'); o.id='mke-modal';
+  o.style.cssText='position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;';
+  o.innerHTML='<div role="dialog" aria-modal="true" style="background:var(--card,#fff);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px));">'
+    +'<div style="font-size:14px;font-weight:800;">'+MK_TAGE[tag]+' · Woche '+w+' · Gericht '+slot.replace('gericht','')+'</div>'
+    +'<div class="mk-mut" style="margin:2px 0 8px;">Aktuell: <span data-no-translate>'+MA_ESC(e.name)+'</span></div>'
+    +'<label for="mke-name" class="mk-mut">Neuer Name (genau wie im Canva)</label>'
+    +'<input id="mke-name" type="text" maxlength="110" value="'+escAttr(pend&&pend.neu_name||e.name)+'" oninput="mkEditPreview()" style="width:100%;box-sizing:border-box;min-height:44px;padding:9px;border:1.5px solid var(--border);border-radius:10px;font-size:14px;margin:3px 0 8px;">'
+    +'<div id="mke-prev" style="font-size:12px;line-height:1.4;border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin-bottom:10px;"></div>'
+    +'<div style="display:flex;gap:8px;"><button type="button" onclick="mkEditClose()" style="flex:1;min-height:46px;border:1.5px solid var(--border);border-radius:10px;background:#fff;font-size:13px;font-weight:700;cursor:pointer;">Abbrechen</button>'
+    +'<button type="button" id="mke-ok" onclick="mkEditApply()" style="flex:1;min-height:46px;border:none;border-radius:10px;background:#16A34A;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">Übernehmen</button></div></div>';
+  o.addEventListener('click',ev=>{ if(ev.target===o) mkEditClose(); });
+  document.body.appendChild(o);
+  mkEditPreview();
+}
+let _mkePt=null;
+function mkEditPreview(){ clearTimeout(_mkePt); _mkePt=setTimeout(mkEditPreviewRun,250); }
+async function mkEditPreviewRun(){
+  const c=window._mkeCur, inp=document.getElementById('mke-name'), box=document.getElementById('mke-prev'); if(!c||!inp||!box) return;
+  const nm=inp.value.replace(/\s+/g,' ').trim();
+  const line=(l,t)=>'<div style="display:flex;gap:7px;align-items:flex-start;padding:2px 0;"><span style="padding-top:3px;"><span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:'+MA_COL[l]+';"></span></span><span>'+t+'</span></div>';
+  if(!nm){ box.innerHTML=line('red','Name fehlt.'); return; }
+  if(nm===c.cur){ box.innerHTML=line('grey','Keine Änderung.'); return; }
+  let out=line('green','Gilt ab <b>'+(c.dates[0]?mkDateLabel(c.dates[0]):'?')+'</b>'+(c.dates[1]?' (danach '+c.dates.slice(1,3).map(mkDateLabel).join(', ')+' …)':'')+' und für alle weiteren '+MK_TAGE[c.tag]+' dieser Woche.');
+  out+=line('green','Bestellsystem, Forecast, Entsorgung und Feedback ziehen automatisch nach.');
+  try{
+    const z=await api('allergene_rezepturen?gericht=eq.'+encodeURIComponent(nm)+'&select=zutaten,crew_bestaetigt&limit=1');
+    if(box.isConnected&&inp.value.replace(/\s+/g,' ').trim()===nm){
+      const r=z&&z[0];
+      out+=!r||!(r.zutaten||'').trim()?line('amber','Zutatenliste fehlt für diesen Namen — die Küche muss sie eintragen (Allergene!).'):(r.crew_bestaetigt?line('green','Zutatenliste vorhanden und von der Küche bestätigt.'):line('amber','Zutatenliste vorhanden, aber von der Küche noch nicht bestätigt.'));
+    }
+  }catch(e){ out+=line('amber','Zutatenliste konnte nicht geprüft werden.'); }
+  try{
+    const cv=await api('menu_canva?epoche=eq.'+c.era+'&woche=eq.'+c.w+'&tag=eq.'+c.tag+'&select=slot,dish_name');
+    const hit=(cv||[]).some(x=>MA_NORM(x.dish_name)===MA_NORM(nm));
+    out+=hit?line('green','Passt zum Canva-Wochenmenü.'):line('red','Steht so NICHT im Canva-Wochenmenü — Canva oder Name anpassen.');
+  }catch(e){ out+=line('amber','Canva-Abgleich noch nicht eingerichtet — bitte Name selbst mit dem Canva vergleichen.'); }
+  if(box.isConnected&&inp.value.replace(/\s+/g,' ').trim()===nm) box.innerHTML=out;
+}
+async function mkEditApply(){
+  const c=window._mkeCur, inp=document.getElementById('mke-name'); if(!c||!inp) return;
+  const nm=inp.value.replace(/\s+/g,' ').trim().replace(/[<>]/g,'');
+  if(!nm||nm.length>110){ showToast('Bitte einen gültigen Namen eintragen',true); return; }
+  if(nm===c.cur){ mkEditClose(); return; }
+  if(!c.dates.length){ showToast('Kein Termin für diese Menü-Woche gefunden',true); return; }
+  const btn=document.getElementById('mke-ok'); if(btn){ btn.disabled=true; btn.style.opacity='.6'; }
+  const enc=encodeURIComponent, inList=c.dates.join(','), ab=c.dates[0];
+  try{
+    if(nm===c.orig){
+      await api('menu_overrides?epoche=eq.'+enc(c.era)+'&woche=eq.'+c.w+'&tag=eq.'+c.tag+'&alt_name=eq.'+enc(c.orig),{method:'DELETE'});
+    } else {
+      await api('menu_overrides?on_conflict=epoche,woche,tag,alt_name',{method:'POST',headers:{'Prefer':'resolution=merge-duplicates,return=minimal'},
+        body:JSON.stringify([{epoche:c.era,woche:c.w,tag:c.tag,alt_name:c.orig,neu_name:nm,gueltig_ab:ab,freigegeben_von:currentStore?.name||'Organisation'}])});
+    }
+    const era=MENU_ERAS.find(x=>x.key===c.era);
+    const list=((era&&era.data)||{})['w'+c.w+'_'+c.tag]||[];
+    if(ab<=dateMinusDays(todayISO(),-7)) list.forEach(e=>{ if(e.slot===c.slot){ if(!e._orig) e._orig=e.name; e.name=nm; } });
+    const patch=JSON.stringify({dish_name:nm});
+    await api('forecast_qty?dish_name=eq.'+enc(c.cur)+'&forecast_date=in.('+inList+')',{method:'PATCH',body:patch}).catch(()=>{});
+    await api('disposal?dish_name=eq.'+enc(c.cur)+'&disposal_date=in.('+inList+')',{method:'PATCH',body:patch}).catch(()=>{});
+    const fb=await api('essen_feedback?datum=in.('+inList+')&select=id,ratings').catch(()=>[]);
+    for(const f of (fb||[])){
+      if(f.ratings&&Object.prototype.hasOwnProperty.call(f.ratings,c.cur)){ const r={...f.ratings}; r[nm]=r[c.cur]; delete r[c.cur]; await api('essen_feedback?id=eq.'+f.id,{method:'PATCH',body:JSON.stringify({ratings:r})}).catch(()=>{}); }
+    }
+    await api('allergene_rezepturen?zkey=eq.'+enc(zutatenKey(c.w,c.tag,c.slot,c.era)),{method:'PATCH',body:JSON.stringify({crew_bestaetigt:false})}).catch(()=>{});
+    _sgSyncAt=0; try{ sgSyncMenue(); }catch(e){}
+    _maCache=null;
+    mkEditClose();
+    showToast('✔ Menü geändert — Küche bitte die Zutatenliste prüfen');
+    await mkEditLoadOv(); renderMenuKontrolle();
+  }catch(e){ console.error(e); showToast('Fehler beim Speichern: '+(e?.message||String(e)).slice(0,120),true); if(btn){ btn.disabled=false; btn.style.opacity='1'; } }
+}
+Object.assign(window,{mkEditWeek,mkEditOpen,mkEditClose,mkEditPreview,mkEditApply});
 
 // ── MENÜ-AMPEL (22.12.26, Wunsch Tini) — ersetzt in der Organisation die Store-Ampel (Forecast-Kontrolle).
 // Prüft für die NÄCHSTE Woche (Mo–Fr), ob drei Quellen zusammenpassen: (1) Menü in der App, (2) Online-Bestellsystem
