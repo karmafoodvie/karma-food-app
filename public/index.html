@@ -2138,7 +2138,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.590';
+const APP_VERSION='6.99.591';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -10801,10 +10801,13 @@ async function renderMenuKontrolle(){
   const byZkey={}, byName={};
   (rezepte||[]).forEach(r=>{ if(r.zkey) byZkey[r.zkey]=r; byName[normGerichtName(r.gericht)]=r; });
   const probleme=[];
+  const _closedEv=await api('calendar_events?event_type=in.(ferien,feiertag)&select=event_date,end_date').catch(()=>[]);
+  const _isClosed=x=>(_closedEv||[]).some(e=>e.event_date<=x&&(e.end_date||e.event_date)>=x)||!!(typeof ftLabel==='function'&&ftLabel(x));
   const [y0,m0,d0]=todayStr.split('-').map(Number);
   for(let i=0;i<14;i++){
     const dt=new Date(Date.UTC(y0,m0-1,d0+i));
     const wdn=dt.getUTCDay(); if(wdn<1||wdn>5) continue;
+    if(_isClosed(dt.toISOString().split('T')[0])) continue; // geschlossen (Ferien/Feiertag): keine Zutatenliste nötig
     const ds=dt.toISOString().split('T')[0], _ms=menuSlot(ds, WEEKDAY_STR[wdn]), tag=_ms.tag, woche=_ms.woche;
     const entries=((_ms.era.data||{})[_ms.key]||[]).filter(e=>e.slot!=='salat'&&e.name);
     entries.forEach(e=>{
