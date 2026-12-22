@@ -481,6 +481,7 @@ body:not(.kf-handy) #v-disposal.show>:first-child,body:not(.kf-handy) #v-waehren
 body:not(.kf-handy) #v-disposal.show>.section-lbl,body:not(.kf-handy) #v-waehrend.show>.section-lbl,body:not(.kf-handy) #v-schichtende.show>.section-lbl,body:not(.kf-handy) #v-maengel.show>.section-lbl,body:not(.kf-handy) #v-hilfe.show>.section-lbl,body:not(.kf-handy) #v-guide.show>.section-lbl,body:not(.kf-handy) #v-kontrolle.show>.section-lbl,body:not(.kf-handy) #v-oeffnungHilfe.show>.section-lbl,body:not(.kf-handy) #v-reinigungHilfe.show>.section-lbl,body:not(.kf-handy) #v-feuerloescher.show>.section-lbl,body:not(.kf-handy) #v-geburtstage.show>.section-lbl,body:not(.kf-handy) #v-rabattcodes.show>.section-lbl,body:not(.kf-handy) #v-check.show>.section-lbl,body:not(.kf-handy) #v-catering.show>.section-lbl,body:not(.kf-handy) #v-essenFeedback.show>.section-lbl,body:not(.kf-handy) #v-teamRating.show>.section-lbl,body:not(.kf-handy) #v-karmaverse.show>.section-lbl,body:not(.kf-handy) #v-produkte.show>.section-lbl,body:not(.kf-handy) #v-kochkurse.show>.section-lbl,body:not(.kf-handy) #v-verfuegbarkeit.show>.section-lbl,body:not(.kf-handy) #v-messen.show>.section-lbl,body:not(.kf-handy) #v-notrufMeld.show>.section-lbl,body:not(.kf-handy) #v-allergene.show>.section-lbl,body:not(.kf-handy) #v-schulung.show>.section-lbl,body:not(.kf-handy) #v-todos.show>.section-lbl,body:not(.kf-handy) #v-hygieneSchulung.show>.section-lbl,body:not(.kf-handy) #v-transporterTasks.show>.section-lbl,body:not(.kf-handy) #v-onboarding.show>.section-lbl{break-after:avoid}}
 @media (min-width:900px){body:not(.kf-handy) .tg-cols{column-count:2;column-gap:20px}body:not(.kf-handy) .tg-cols>.tg-kat{break-inside:avoid;-webkit-column-break-inside:avoid}body:not(.kf-handy) .kl-cols{column-count:2;column-gap:20px}body:not(.kf-handy) .kl-cols>.kl-grp{break-inside:avoid;-webkit-column-break-inside:avoid}body:not(.kf-handy) .kl-grp .card{margin-bottom:6px}}
 @media (min-width:900px){body:not(.kf-handy) #v-weihnachten .xmas-grid{column-count:2;column-gap:14px}body:not(.kf-handy) #v-weihnachten .xmas-grid>*{break-inside:avoid}}
+@media (min-width:900px){body:not(.kf-handy) #v-menuAmpel .ma-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 18px;align-items:start}body:not(.kf-handy) #v-menuAmpel .ma-cols>div{min-width:0}}
 #v-menuKontrolle .mk-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:12px;margin-bottom:8px}
 #v-menuKontrolle .mk-tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:8px;-webkit-overflow-scrolling:touch}
 #v-menuKontrolle .mk-tab{flex:1 0 auto;min-height:44px;padding:0 12px;border:1.5px solid var(--border);border-radius:22px;background:var(--card);font-size:12.5px;font-weight:700;color:var(--sub);cursor:pointer;white-space:nowrap}
@@ -2134,7 +2135,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.580';
+const APP_VERSION='6.99.581';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -11114,11 +11115,35 @@ const MA_RANK={green:0,amber:1,red:2};
 const MA_ICON={green:'🟢',amber:'🟡',red:'🔴'};
 const MA_COL={green:'#16A34A',amber:'#D97706',red:'#DC2626'};
 let _maCache=null;
+// Kopie der Zuordnung von bestellen.html (sbMatchPreise): welcher Eintrag des Tages gilt als Special?
+const MA_SBN=t=>String(t||'').toLowerCase().replace(/lasagna/g,'lasagne').replace(/kadhi/g,'khadi').replace(/[^a-zäöüß0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+const MA_SBT=t=>new Set(MA_SBN(t).split(' ').filter(w=>w.length>2&&!['mit','und','veggie'].includes(w)));
+function maSpecials(entries,rows){
+  const res=new Map(), freeE=entries.slice(), freeR=(rows||[]).slice();
+  const take=(e,r)=>{ res.set(e,r.kategorie); freeE.splice(freeE.indexOf(e),1); freeR.splice(freeR.indexOf(r),1); };
+  entries.forEach(e=>{ const r=freeR.find(x=>MA_SBN(x.dish_name)===MA_SBN(e.name)); if(r&&freeE.includes(e)) take(e,r); });
+  let guard=0;
+  while(freeE.length&&freeR.length&&guard++<10){
+    let best=null;
+    freeE.forEach(e=>freeR.forEach(r=>{ const a=MA_SBT(e.name),b=MA_SBT(r.dish_name); const i=[...a].filter(w=>b.has(w)).length, u=new Set([...a,...b]).size||1; const j=i/u; if(j>=0.5&&(!best||j>best.j)) best={e,r,j}; }));
+    if(!best) break; take(best.e,best.r);
+  }
+  ['lasagn','biryani','bowl'].forEach(k=>{ const e=freeE.filter(x=>MA_SBN(x.name).includes(k)), r=freeR.filter(x=>x.kategorie.toLowerCase().startsWith(k.slice(0,5))); if(e.length===1&&r.length===1) take(e[0],r[0]); });
+  if(freeE.length===1&&freeR.length===1) take(freeE[0],freeR[0]);
+  const names=[]; res.forEach((kat,e)=>{ if(kat==='Special') names.push(e.name); });
+  return {names};
+}
 async function menuAmpelCompute(force){
   if(!force && _maCache && Date.now()-_maCache.t<30*60000) return _maCache.d;
   const nw=getWeekdayDates(1), from=nw[1], to=nw[5];
-  const [sg,diffs,runs]=await Promise.all([
-    api(`stadtgemeinde_preise?datum=gte.${from}&datum=lte.${to}&select=datum,kategorie,dish_name&order=datum`).then(r=>({ok:true,rows:r||[]})).catch(()=>({ok:false,rows:[]})),
+  // Die Tabellen stadtgemeinde_* sind per RLS für die App gesperrt (nur die Edge Function darf lesen) — deshalb
+  // fragen wir wie die Bestellseite selbst: je Tag die synchronisierte Menü-Kopie, plus die öffentliche Tagesansicht
+  // (zeigt, welche Gerichte als Special erkannt werden, also 11,50 statt 10,50 kosten).
+  const sgDays=await Promise.all([1,2,3,4,5].map(n=>sgCall('?action=list&datum='+nw[n]).then(r=>({ok:true,menue:r.menue||[],stellen:r.stellen||[]})).catch(()=>({ok:false,menue:[],stellen:[]}))));
+  const _st=(sgDays.find(x=>x.ok)||{stellen:[]}).stellen.find(x=>x.aktiv!==false&&(x.slug||x.token));
+  const sgPub=_st?await sgCall('?k='+encodeURIComponent(_st.slug||_st.token)).catch(()=>null):null;
+  const sg={ok:sgDays.some(x=>x.ok)};
+  const [diffs,runs]=await Promise.all([
     api('menu_sheet_diffs?status=eq.offen&select=epoche,woche,tag,app_name,sheet_name').then(r=>({ok:true,rows:r||[]})).catch(()=>({ok:false,rows:[]})),
     api('menu_check_runs?select=geprueft_am,hinweis&order=geprueft_am.desc&limit=12').then(r=>({ok:true,rows:r||[]})).catch(()=>({ok:false,rows:[]}))
   ]);
@@ -11128,15 +11153,25 @@ async function menuAmpelCompute(force){
     const appSet=new Set(app.map(MA_NORM));
     // 1) App selbst: jeden Tag drei Gerichte
     const appLight=app.length===3?'green':(app.length===0?'red':'amber');
-    // 2) Stadtgemeinde gegen App
-    const sgRows=sg.rows.filter(r=>r.datum===ds);
-    const sgSet=new Set(sgRows.map(r=>MA_NORM(r.dish_name)));
+    // 2) Bestellsystem Stadtgemeinde: (a) Menü-Kopie gleich App? (b) werden die Specials als Special erkannt?
+    const sd=sgDays[n-1], sgRows=sd.menue;
+    const sgSet=new Set(sgRows.map(r=>MA_NORM(r.name)));
     const sgMissing=app.filter(a=>!sgSet.has(MA_NORM(a)));
-    const sgExtra=sgRows.filter(r=>!appSet.has(MA_NORM(r.dish_name))).map(r=>r.dish_name);
-    const sgLight=!sg.ok?'amber':(!sgRows.length?'red':((sgMissing.length||sgExtra.length)?'red':'green'));
+    const sgExtra=sgRows.filter(r=>!appSet.has(MA_NORM(r.name))).map(r=>r.name);
+    let sgLight=!sd.ok?'amber':(!sgRows.length?'red':((sgMissing.length||sgExtra.length)?'red':'green'));
+    let spNote='';
+    const pd=sgPub&&(sgPub.tage||[]).find(t=>t.datum===ds);
+    if(sd.ok&&sgLight==='green'){
+      if(!pd){ sgLight='amber'; spNote='Preise (Special 11,50) noch nicht prüfbar — erst ab 5 Liefertage vorher sichtbar'; }
+      else if(!(pd.kategorien||[]).length){ sgLight='amber'; spNote='Keine Special-Zuordnung hinterlegt — alles würde 10,50 kosten'; }
+      else {
+        const sp=maSpecials(pd.eintraege||[],pd.kategorien||[]), soll=(pd.kategorien||[]).filter(k=>k.kategorie==='Special').length;
+        if(sp.names.length!==soll){ sgLight='red'; spNote='Als Special erkannt: '+(sp.names.join(' / ')||'keines')+' (erwartet: '+soll+') — Preis stimmt nicht'; }
+      }
+    }
     // 3) Sheet gegen App (offene Abweichungen dieser Woche+Tag in der passenden Epoche)
     const shDiffs=diffs.rows.filter(d=>d.epoche===ms.era.key && d.woche===ms.woche && d.tag===ms.tag);
-    return {n,ds,wd,app,appLight,sgRows,sgMissing,sgExtra,sgLight,shDiffs,tausch:ms.getauscht};
+    return {n,ds,wd,app,appLight,sgRows,sgMissing,sgExtra,sgLight,spNote,shDiffs,tausch:ms.getauscht};
   });
   const lastOk=(runs.rows||[]).find(r=>!/^FEHL/i.test(r.hinweis||''));
   const ageH=lastOk?(Date.now()-new Date(lastOk.geprueft_am).getTime())/3600000:null;
@@ -11169,28 +11204,39 @@ async function renderMenuAmpel(force){
   let r;
   try{ r=await menuAmpelCompute(force===true); }
   catch(e){ el.innerHTML=backToHomeHtml()+'<div class="card" style="padding:14px;color:#DC2626;">Prüfung fehlgeschlagen: '+MA_ESC(e.message||e)+'</div>'; return; }
+  const fmt=x=>x.slice(8,10)+'.'+x.slice(5,7)+'.';
+  const dot=(l,t)=>'<span title="'+MA_ESC(t||'')+'" aria-label="'+MA_ESC(t||'')+'" style="display:inline-block;width:14px;height:14px;border-radius:50%;background:'+MA_COL[l]+';vertical-align:middle;"></span>';
+  const head={green:'Alles grün — nächste Woche passt',amber:'Bitte prüfen — nicht alles ist bestätigt',red:'Warnung — es gibt Abweichungen'}[r.overall];
+  const rows=[['App','Menü in der App','appLight'],['Bestell','Bestellsystem','sgLight'],['Sheet','Menü-Sheet','shLight']];
   let html=backToHomeHtml();
   html+=pageHeaderHtml('🚦','Menü-Ampel','Passt nächste Woche überall zusammen?','#7C3AED');
-  const f=r.days[0].ds, t=r.days[4].ds, fmt=x=>x.slice(8,10)+'.'+x.slice(5,7)+'.';
-  const head={green:'Alles grün — nächste Woche passt.',amber:'Bitte prüfen — nicht alles ist bestätigt.',red:'Warnung — es gibt Abweichungen.'}[r.overall];
-  html+='<div class="card" style="padding:14px;margin-bottom:10px;border:2px solid '+MA_COL[r.overall]+';"><div style="font-size:15px;font-weight:800;color:'+MA_COL[r.overall]+';">'+MA_ICON[r.overall]+' '+head+'</div><div style="font-size:11.5px;color:var(--muted);margin-top:3px;">Woche '+fmt(f)+' – '+fmt(t)+' · Menü '+MA_ESC(menuSlot(f,'mo').era.label)+'</div></div>';
-  const strip=(key)=>'<div style="display:flex;gap:4px;margin-top:8px;">'+r.days.map(d=>'<div style="flex:1;text-align:center;"><div style="font-size:9px;color:var(--muted);">'+maDay(d)+'</div><div style="height:6px;border-radius:3px;margin-top:2px;background:'+MA_COL[d[key]]+';"></div></div>').join('')+'</div>';
-  const card=(title,sub,light,key,detailHtml)=>'<div class="card" style="padding:12px 14px;margin-bottom:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><div style="font-size:13px;font-weight:700;">'+MA_ICON[light]+' '+title+'</div><div style="font-size:11px;color:'+MA_COL[light]+';font-weight:700;text-align:right;">'+sub+'</div></div>'+strip(key)+(detailHtml||'')+'</div>';
-  // App
-  const appDet=r.days.filter(d=>d.appLight!=='green').map(d=>'<div style="font-size:11.5px;margin-top:6px;"><b>'+maDay(d)+'</b>: '+d.app.length+' Gericht(e) in der App (erwartet 3)</div>').join('');
-  html+=card('Menü in der App','Basis',r.app,'appLight',appDet);
-  // Stadtgemeinde
-  const sgDet=!r.sgOk?'<div style="font-size:11.5px;margin-top:6px;color:#D97706;">Bestellsystem konnte nicht abgefragt werden.</div>':r.days.filter(d=>d.sgLight!=='green').map(d=>{
-    if(!d.sgRows.length) return '<div style="font-size:11.5px;margin-top:6px;"><b>'+maDay(d)+'</b>: keine Einträge im Bestellsystem</div>';
-    const parts=[]; if(d.sgExtra.length) parts.push('Bestellsystem: <span data-no-translate>'+d.sgExtra.map(MA_ESC).join(' / ')+'</span>'); if(d.sgMissing.length) parts.push('App: <span data-no-translate>'+d.sgMissing.map(MA_ESC).join(' / ')+'</span>');
-    return '<div style="font-size:11.5px;margin-top:6px;"><b>'+maDay(d)+'</b>'+(d.tausch?' <span style="color:#B45309;">(Menü-Tausch)</span>':'')+': '+parts.join(' ≠ ')+'</div>';
-  }).join('');
-  html+=card('Bestellsystem Stadtgemeinde','gegen App',r.sg,'sgLight',sgDet);
-  // Sheet
-  const shDet=(r.days.filter(d=>d.shDiffs.length).map(d=>d.shDiffs.map(x=>'<div style="font-size:11.5px;margin-top:6px;"><b>'+maDay(d)+'</b>: <span data-no-translate>Sheet „'+MA_ESC(x.sheet_name||'–')+'" ≠ App „'+MA_ESC(x.app_name||'–')+'"</span></div>').join('')).join(''))
-    +(r.shStale?'<div style="font-size:11.5px;margin-top:6px;color:#D97706;">'+(r.lastOk?'Letzte erfolgreiche Sheet-Prüfung vor '+Math.round(r.ageH)+' h — zu alt.':'Noch keine erfolgreiche Sheet-Prüfung.')+'</div>':'<div style="font-size:11px;margin-top:6px;color:var(--muted);">Letzte Sheet-Prüfung: '+new Date(r.lastOk).toLocaleString('de-AT',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'</div>');
-  html+=card('Menü-Sheet (Wochenmenü)','gegen App',r.sheet,'shLight',shDet);
-  html+='<div style="display:flex;gap:8px;margin-top:6px;"><button onclick="renderMenuAmpel(true)" style="flex:1;padding:11px;border:none;border-radius:10px;background:#7C3AED;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">Neu prüfen</button><button onclick="goTo(\'menuKontrolle\')" style="flex:1;padding:11px;border:1.5px solid #7C3AED;border-radius:10px;background:#fff;color:#7C3AED;font-size:13px;font-weight:700;cursor:pointer;">Menü-Kontrolle →</button></div>';
+  html+='<div class="ma-cols"><div>';
+  // Kompakte Ampel: Zeile je Quelle, ein Punkt je Tag
+  html+='<div class="card" style="padding:10px 12px;margin-bottom:8px;"><div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;color:'+MA_COL[r.overall]+';">'+dot(r.overall,head)+'<span>'+head+'</span></div>'
+    +'<div style="font-size:11px;color:var(--muted);margin:2px 0 8px 22px;">Woche '+fmt(r.days[0].ds)+' – '+fmt(r.days[4].ds)+' · Menü '+MA_ESC(menuSlot(r.days[0].ds,'mo').era.label)+'</div>'
+    +'<div style="display:grid;grid-template-columns:minmax(0,1fr) repeat(5,34px);align-items:center;row-gap:8px;">'
+    +'<div></div>'+r.days.map(d=>'<div style="text-align:center;font-size:10.5px;font-weight:700;color:var(--muted);">'+d.wd.toUpperCase()+'<br><span style="font-weight:500;">'+d.ds.slice(8,10)+'.</span></div>').join('')
+    +rows.map(x=>'<div style="font-size:12.5px;font-weight:600;">'+x[1]+'</div>'+r.days.map(d=>'<div style="text-align:center;">'+dot(d[x[2]],maDay(d)+': '+({green:'passt',amber:'bitte prüfen',red:'Abweichung'})[d[x[2]]])+'</div>').join('')).join('')
+    +'</div></div>';
+  html+='<div style="display:flex;gap:8px;margin-bottom:8px;"><button type="button" onclick="renderMenuAmpel(true)" style="flex:1;min-height:44px;border:none;border-radius:10px;background:#7C3AED;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">Neu prüfen</button><button type="button" onclick="goTo(\'menuKontrolle\')" style="flex:1;min-height:44px;border:1.5px solid #7C3AED;border-radius:10px;background:#fff;color:#7C3AED;font-size:13px;font-weight:700;cursor:pointer;">Menü-Kontrolle →</button></div>';
+  html+='</div><div>';
+  // Nur was nicht grün ist, als kurze Zeilen mit Punkt
+  const line=(l,tag,txt)=>'<div style="display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-bottom:0.5px solid var(--border);font-size:12px;line-height:1.35;"><span style="padding-top:2px;">'+dot(l,'')+'</span><div style="min-width:0;overflow-wrap:anywhere;"><b>'+tag+'</b> '+txt+'</div></div>';
+  const items=[];
+  r.days.forEach(d=>{
+    if(d.appLight!=='green') items.push(line(d.appLight,'App '+maDay(d),d.app.length+' Gericht(e) statt 3'));
+    if(d.sgLight!=='green'){
+      if(!r.sgOk) items.push(line('amber','Bestellsystem '+maDay(d),'nicht abfragbar'));
+      else if(!d.sgRows.length) items.push(line(d.sgLight,'Bestellsystem '+maDay(d),'kein Menü hinterlegt — App einmal neu laden'));
+      else if(d.sgExtra.length||d.sgMissing.length) items.push(line(d.sgLight,'Bestellsystem '+maDay(d)+(d.tausch?' (Menü-Tausch)':''),'<span data-no-translate>'+d.sgExtra.map(MA_ESC).join(' / ')+'</span> ≠ App <span data-no-translate>'+d.sgMissing.map(MA_ESC).join(' / ')+'</span>'));
+      else items.push(line(d.sgLight,'Bestellsystem '+maDay(d),MA_ESC(d.spNote)));
+    }
+    d.shDiffs.forEach(x=>items.push(line('red','Sheet '+maDay(d),'<span data-no-translate>„'+MA_ESC(x.sheet_name||'–')+'" ≠ App „'+MA_ESC(x.app_name||'–')+'"</span>')));
+  });
+  if(r.shStale) items.push(line('amber','Sheet',r.lastOk?'letzte Prüfung vor '+Math.round(r.ageH)+' h — zu alt':'noch keine erfolgreiche Prüfung'));
+  html+='<div class="card" style="padding:2px 12px;">'+(items.length?items.join(''):'<div style="padding:12px;font-size:12.5px;color:#16A34A;text-align:center;">Keine Abweichungen.</div>')+'</div>';
+  if(r.lastOk&&!r.shStale) html+='<div style="font-size:11px;color:var(--muted);margin:6px 2px 0;">Letzte Sheet-Prüfung: '+new Date(r.lastOk).toLocaleString('de-AT',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'</div>';
+  html+='</div></div>';
   el.innerHTML=html;
   translateEl(el);
   menuAmpelGlobal();
