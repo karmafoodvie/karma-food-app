@@ -2138,7 +2138,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.604';
+const APP_VERSION='6.99.605';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -2220,6 +2220,9 @@ function navSweetsDate(delta){
 function navSweetsToday(){ sweetsDateOffset=0; renderSweets(); }
 window.navSweetsDate=navSweetsDate;
 window.navSweetsToday=navSweetsToday;
+let kcSubTab='bestellung';
+function switchKcSubTab(t){ kcSubTab=t; renderPack(); }
+window.switchKcSubTab=switchKcSubTab;
 function switchTransporterSubTab(t){ transporterSubTab=t; if(t==='beilagen') transporterBeilagenDateOffset=0; renderPack(); }
 window.switchTransporterSubTab=switchTransporterSubTab;
 function goToPackTab(tab){
@@ -19827,8 +19830,8 @@ window.submitGrundreinigung=submitGrundreinigung;
 // Küchenlager-Seite als auch direkt im "Küchenlager"-Reiter des Transporters verwendet (18.08.26:
 // vorher zwei getrennte Zugänge — Reiter hieß "Inventur" und zeigte eine nie genutzte
 // Filial-Zähl-Funktion; das gibt es laut Tini gar nicht, daher hier zusammengelegt).
-async function kuechenlagerBodyHtml(){
-  const items=articles.filter(a=>a.category==='Kuechenlager' && !a.archiviert);
+async function kuechenlagerBodyHtml(nurWebshop){
+  const items=articles.filter(a=>a.category==='Kuechenlager' && !a.archiviert && (!nurWebshop || [185,186,187,188,189,190,191].includes(a.id)));
   let html=`<div style="font-size:11px;color:var(--muted);margin-bottom:12px;">Bestand antippen und eintragen. Rot hinterlegt = unter Meldestand, wird jeden Dienstag um 15:00 automatisch an Simone gesammelt. Häkchen bei Artikeln, die auf lange Zeit reichen (z.B. Strohhalme, Becher) — dann muss nicht ständig neu gezählt werden.</div>`;
 
   // 16.12.26 (Wunsch Tini): Sticker und Gläser/Flaschen ohne Sticker als eigene Gruppe "Webshop Produkte Verpackungen" ganz oben
@@ -19837,7 +19840,7 @@ async function kuechenlagerBodyHtml(){
   html+='<div class="kl-cols">';
   const _gruppen=LIEFERANT_ORDER.map(lief=>[lief,items.filter(a=>!WEBSHOP_VERP_IDS.includes(a.id)&&(a.lieferant||'Sonstiges')===lief).sort((a,b)=>(a.sort_order||0)-(b.sort_order||0))]);
   // Webshop-Gruppe mittig (nach INVOLO), nicht mehr ganz oben (17.12.26, Wunsch Tini)
-  _gruppen.splice(Math.min(3,_gruppen.length),0,['🏷️ Webshop Produkte Verpackungen',items.filter(a=>WEBSHOP_VERP_IDS.includes(a.id)).sort((a,b)=>(a.sort_order||0)-(b.sort_order||0))]);
+  _gruppen.splice(nurWebshop?0:Math.min(3,_gruppen.length),0,['🏷️ Webshop Produkte Verpackungen',items.filter(a=>WEBSHOP_VERP_IDS.includes(a.id)).sort((a,b)=>(a.sort_order||0)-(b.sort_order||0))]);
   _gruppen.forEach(([lief,liefItems])=>{
     const _ws=lief.indexOf('Webshop')>=0, _is=_ws?48:32;
     if(!liefItems.length) return;
@@ -19931,6 +19934,17 @@ async function renderPack(){
   // (Transporter/Ines), daher jede Ansicht komplett isoliert, ohne Vermischung.
   if(activePackTab==='kc'){
     let html=pageHeaderHtml('📦','Shop Produkte','Bestellung je Filiale (SOLL − IST)','#A855F7');
+    // 22.12.26 (Wunsch Tini): Ines trägt Stickermengen ein und macht die Inventur im KC — eigener Reiter neben den Shop Produkten
+    html+=tabBarHtml([
+      {key:'bestellung', label:'📦 Shop Produkte'},
+      {key:'inventur',   label:'🏷️ Inventur KC'}
+    ], kcSubTab, 'switchKcSubTab', '#A855F7');
+    if(kcSubTab==='inventur'){
+      html+='<div style="font-size:11px;color:var(--muted);margin:4px 0 8px;">Sticker (Rollen) und Gläser/Flaschen ohne Sticker: Bestand antippen und eintragen. Gilt für das zentrale Lager, die Küche sieht dieselben Zahlen.</div>';
+      html+=await kuechenlagerBodyHtml(true);
+      el.innerHTML=html; translateEl(el);
+      return;
+    }
     await renderKCOverview(el, html, storeList);
     return;
   }
