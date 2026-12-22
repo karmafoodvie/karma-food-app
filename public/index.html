@@ -2138,7 +2138,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.593';
+const APP_VERSION='6.99.595';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -11297,11 +11297,17 @@ async function menuAmpelCompute(force){
       }
     }
     // 3) Canva-Wochenmenü (Tabelle menu_canva) gegen App; ohne Eintrag für diesen Tag = gelb, nie grün
-    const cvRows=cv.rows.filter(c=>c.epoche===ms.era.key && c.woche===ms.woche && c.tag===ms.tag);
+    // Ausnahme-Tag (z.B. Do 07.01.): Canva zeigt das NORMALE Menü — das ist gewollt. Darum gegen das Normalmenü prüfen
+    // (grün = Canva stimmt mit der Rotation überein), die App zeigt die Ausnahme (Hinweis in der Ampel).
+    const baseEra=ms.era.ausnahme?(MENU_ERAS.find(x=>x.key==='menue27')||ms.era):ms.era;
+    const baseNames=ms.era.ausnahme?(((baseEra.data||{})['w'+ms.woche+'_'+ms.tag]||[]).filter(e=>/^gericht\d$/.test(e.slot)).map(e=>e.name)):app;
+    const baseSet=new Set(baseNames.map(MA_NORM));
+    const cvRows=cv.rows.filter(c=>c.epoche===baseEra.key && c.woche===ms.woche && c.tag===ms.tag);
     const cvSet=new Set(cvRows.map(c=>MA_NORM(c.dish_name)));
-    const cvMissing=app.filter(a=>!cvSet.has(MA_NORM(a)));
-    const cvExtra=cvRows.filter(c=>!appSet.has(MA_NORM(c.dish_name))).map(c=>c.dish_name);
-    const cvLight=ms.era.ausnahme?'grey':(!cv.ok||!cvRows.length?'amber':((cvMissing.length||cvExtra.length)?'red':'green'));
+    const cvMissing=baseNames.filter(a=>!cvSet.has(MA_NORM(a)));
+    const cvExtra=cvRows.filter(c=>!baseSet.has(MA_NORM(c.dish_name))).map(c=>c.dish_name);
+    const cvLight=(!cv.ok||!cvRows.length?'amber':((cvMissing.length||cvExtra.length)?'red':'green'));
+    const ausn=ms.era.ausnahme?{von:baseNames.filter(x=>!appSet.has(MA_NORM(x))),zu:app.filter(x=>!baseSet.has(MA_NORM(x)))}:null;
     const cvAge=cvRows.length?Math.round((Date.now()-Math.min(...cvRows.map(c=>new Date(c.updated_at).getTime())))/86400000):null;
     // 4) Shopify-Wochenmenü (Website): zeigt die Seite diese Woche? Namen gleich App?
     const shD=shop&&shop.tage?Object.values(shop.tage).find(t=>t.datum===ds):null;
@@ -11318,8 +11324,8 @@ async function menuAmpelCompute(force){
     }
     // Geschlossen (Ferien/Feiertag, z.B. Weihnachtsferien bis 06.01.): nichts zu prüfen
     const closed=isClosed(ds);
-    if(closed) return {n,ds,wd,app,closed:true,appLight:'grey',sgRows:[],sgMissing:[],sgExtra:[],sgLight:'grey',spNote:'',cvLight:'grey',cvRows:[],cvMissing:[],cvExtra:[],cvAge:null,shLight:'grey',shNote:'',shMissing:[],shExtra:[],tausch:ms.getauscht};
-    return {n,ds,wd,app,appLight,sgRows,sgMissing,sgExtra,sgLight,spNote,cvLight,cvRows,cvMissing,cvExtra,cvAge,shLight,shNote,shMissing,shExtra,tausch:ms.getauscht};
+    if(closed) return {n,ds,wd,app,closed:true,appLight:'grey',sgRows:[],sgMissing:[],sgExtra:[],sgLight:'grey',spNote:'',cvLight:'grey',cvRows:[],cvMissing:[],cvExtra:[],cvAge:null,ausn:null,shLight:'grey',shNote:'',shMissing:[],shExtra:[],tausch:ms.getauscht};
+    return {n,ds,wd,app,appLight,sgRows,sgMissing,sgExtra,sgLight,spNote,cvLight,cvRows,cvMissing,cvExtra,cvAge,ausn,shLight,shNote,shMissing,shExtra,tausch:ms.getauscht};
   });
   const worst=(arr)=>arr.reduce((a,b)=>MA_RANK[b]>MA_RANK[a]?b:a,'green');
   const res={from,to,days,sgOk:sg.ok,cvOk:cv.ok,shOk:!!shop,
@@ -11351,7 +11357,7 @@ function maCardHtml(r){
   return '<div class="card" style="padding:10px 12px;margin-bottom:8px;"><div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;color:'+MA_COL[r.overall]+';">'+dot(r.overall,head)+'<span>'+head+'</span></div>'
     +'<div style="font-size:11px;color:var(--muted);margin:2px 0 8px 22px;">Woche '+fmt(r.days[0].ds)+' – '+fmt(r.days[4].ds)+' · Menü '+MA_ESC(menuSlot(r.days[0].ds,'mo').era.label)+'</div>'
     +'<div style="display:grid;grid-template-columns:minmax(0,1fr) repeat(5,34px);align-items:center;row-gap:8px;">'
-    +'<div></div>'+r.days.map(d=>'<div style="text-align:center;font-size:10.5px;font-weight:700;color:var(--muted);">'+d.wd.toUpperCase()+'<br><span style="font-weight:500;">'+d.ds.slice(8,10)+'.</span></div>').join('')
+    +'<div></div>'+r.days.map(d=>'<div style="text-align:center;font-size:10.5px;font-weight:700;color:var(--muted);">'+d.wd.toUpperCase()+'<br><span style="font-weight:500;">'+d.ds.slice(8,10)+'.</span>'+(d.ausn?'<br><span title="Ausnahme (gewollt)" style="display:inline-block;margin-top:1px;padding:0 4px;border-radius:6px;background:#FFE0CC;color:#E94E1B;font-size:9px;font-weight:800;">Ausn.</span>':'')+'</div>').join('')
     +rows.map(x=>'<div style="font-size:12.5px;font-weight:600;">'+x[1]+'</div>'+r.days.map(d=>'<div style="text-align:center;">'+dot(d[x[2]],maDay(d)+': '+({grey:'geschlossen',green:'passt',amber:'bitte prüfen',red:'Abweichung'})[d[x[2]]])+'</div>').join('')).join('')
     +'</div></div>';
 }
@@ -11381,6 +11387,7 @@ async function renderMenuAmpel(force){
       else if(d.sgExtra.length||d.sgMissing.length) items.push(line(d.sgLight,'Bestellsystem '+maDay(d)+(d.tausch?' (Menü-Tausch)':''),'<span data-no-translate>'+d.sgExtra.map(MA_ESC).join(' / ')+'</span> ≠ App <span data-no-translate>'+d.sgMissing.map(MA_ESC).join(' / ')+'</span>'));
       else items.push(line(d.sgLight,'Bestellsystem '+maDay(d),MA_ESC(d.spNote)));
     }
+    if(d.ausn) items.push(line('green','Ausnahme '+maDay(d),'gewollt: <span data-no-translate>'+d.ausn.von.map(MA_ESC).join(' / ')+'</span> entfällt → <span data-no-translate>'+d.ausn.zu.map(MA_ESC).join(' / ')+'</span>. Canva zeigt das Normalmenü (wird dagegen geprüft).'));
     if(d.shLight==='amber') items.push(line('amber','Website '+maDay(d),MA_ESC(d.shNote||'nicht prüfbar')));
     else if(d.shLight==='red') items.push(line('red','Website '+maDay(d),'<span data-no-translate>'+d.shExtra.map(MA_ESC).join(' / ')+'</span> ≠ App <span data-no-translate>'+d.shMissing.map(MA_ESC).join(' / ')+'</span>'));
     if(d.cvLight==='amber') items.push(line('amber','Canva '+maDay(d),r.cvOk?'noch nicht im Abgleich hinterlegt (Tabelle menu_canva)':'nicht abfragbar'));
