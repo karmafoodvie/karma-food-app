@@ -1,6 +1,6 @@
 # Karma Food App — Übergabe & Entwicklerleitfaden
 
-Stand: 22.12.2026 · App-Version 6.99.606 · Zweck: Wer an der App weiterarbeitet (Mensch oder Claude Code), findet hier alles Wichtige an einem Ort.
+Stand: 22.12.2026 · App-Version 6.99.607 · Zweck: Wer an der App weiterarbeitet (Mensch oder Claude Code), findet hier alles Wichtige an einem Ort.
 Diese Datei liegt als `CLAUDE.md` im Repo-Root und wird von Claude Code automatisch gelesen. Ab 24.11.2026 wird die App nur noch mit Claude Code weiterentwickelt (Tini); die frühere Arbeit im Claude.ai-Projekt "Karma App" ist abgelöst, die Projekt-Dokumente dort sind nur noch Archiv.
 
 ---
@@ -190,6 +190,7 @@ Asana: Simone `1205949823315374`, Tini `1208203554133464`, Adi `1206121517642047
 
 ## 9. Changelog (Auszug, neueste zuerst)
 
+- **6.99.607** Amazon-Pop-up (Organisation): Feld \"Stück insgesamt im Paket\" — eine Bestellposition kann viele Stück enthalten (z.B. 1 Paket Bonrollen = 50 Stk), vorher war die Verteilung auf die bestellte Anzahl (1) begrenzt. Beim Zuteilen wird `menge` auf die verteilte Stückzahl gesetzt.
 - **6.99.606** Inventur KC / Küchenlager: Gruppe \"Webshop Produkte Verpackungen\" erkennt neue Artikel automatisch am Namen (\"Sticker …\" oder \"… (ohne Sticker)\") statt über feste IDs (`klIstWebshopVerp`). Neue Sticker-Artikel 195–203 (Papa/Mama/Goa/Dal/BBQ Masala, Golden Salt, Chai Sirup, Karma Food Kochbuch, Currys Kochbuch) mit Shopify-Foto angelegt.
 - **6.99.605** Shop Produkte (Ines, Reiter \"KC\"): zweiter Reiter \"🏷️ Inventur KC\" neben den Shop Produkten — Sticker (Rollen) und Gläser/Flaschen ohne Sticker (Artikel 185–191, Küchenlager) direkt eintragbar; `kuechenlagerBodyHtml(nurWebshop)`. Gleiche Zahlen wie im Küchenlager, Dienstags-Report unverändert.
 - **6.99.604** Nicht lieferbare Artikel sehen für die Filialen nicht mehr gesperrt aus (kein Ausgrauen): normales Mengenfeld mit orangem Rand und Hinweis \"Aktuell nicht lieferbar · du kannst trotzdem bestellen, wird vorgemerkt\". Bestellen war technisch schon immer möglich, wirkte aber deaktiviert (Alex, 22.12.).
