@@ -1,6 +1,6 @@
 # Karma Food App — Übergabe & Entwicklerleitfaden
 
-Stand: 22.12.2026 · App-Version 6.99.591 · Zweck: Wer an der App weiterarbeitet (Mensch oder Claude Code), findet hier alles Wichtige an einem Ort.
+Stand: 22.12.2026 · App-Version 6.99.592 · Zweck: Wer an der App weiterarbeitet (Mensch oder Claude Code), findet hier alles Wichtige an einem Ort.
 Diese Datei liegt als `CLAUDE.md` im Repo-Root und wird von Claude Code automatisch gelesen. Ab 24.11.2026 wird die App nur noch mit Claude Code weiterentwickelt (Tini); die frühere Arbeit im Claude.ai-Projekt "Karma App" ist abgelöst, die Projekt-Dokumente dort sind nur noch Archiv.
 
 ---
@@ -190,6 +190,7 @@ Asana: Simone `1205949823315374`, Tini `1208203554133464`, Adi `1206121517642047
 
 ## 9. Changelog (Auszug, neueste zuerst)
 
+- **6.99.592** Menü-Ampel prüft zusätzlich das Shopify-Wochenmenü (Website `karmafood.at/pages/wochenmenu-karma-food-wien`) gegen die App: neue Edge Function `shop-wochenmenue` liest und parst die öffentliche Seite (Browser darf sie wegen CORS nicht lesen). Zeigt die Seite noch die alte Woche = gelb. Wrapped: Sprachwechsel wirkt sofort, Öffnen wird als `page_views.view_name='wrapped'` gezählt.
 - **6.99.591** Menü-Kontrolle: Zutatenlisten-Check überspringt geschlossene Tage (Ferien/Feiertage). Edge Function `stadtgemeinde-bestellung` (v19): Ferien (`calendar_events` ferien) zählen wie Feiertage als geschlossen — vorher waren Weihnachtsferientage bestellbar und die nächsten 5 Liefertage reichten nicht bis 07.01.
 - **6.99.590** Fix: Menü-Ampel-Seite warf "Can't find variable: dot" (seit 6.99.587). Menü-Kontrolle mit festen Reitern oben (Prüfen · Menü bearbeiten · Tausch & Feiertage) auf allen Bildschirmbreiten; "Prüfen" zeigt im Breitformat Abweichungen und Zutatenlisten in 2 Spalten.
 - **6.99.589** Menü-Ampel prüft die nächste Woche mit mindestens einem offenen Tag (Ferienwochen werden übersprungen, ab 22.12. also Woche 04.01.2027); in der Menü-Kontrolle nur halbe Breite im Breitformat.
