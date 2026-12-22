@@ -1266,6 +1266,593 @@ const MENU_DATA_HERBST_WINTER_2026_27 = {
  ]
 };
 
+// Menü 27: ab Mo 04.01.2027 (22.12.26, Wunsch Tini; Quelle: Canva "karma_food_wochenmenu_27"). Klarer Schnitt zur
+// Herbst/Winter-Epoche: eigene Epoche "menue27". Der 4-Wochen-Rhythmus läuft unverändert weiter (Wochenstart 07.09.2026),
+// d.h. Mo 04.01.2027 = Woche 2, Mo 11.01. = Woche 3, Mo 18.01. = Woche 4, Mo 25.01. = Woche 1. Zutaten/Allergene
+// stehen wie bisher in der Datenbank (allergene_rezepturen), nicht hier. Zutaten-Schlüssel dieser Epoche tragen das Präfix "m27_".
+const MENU_DATA_MENUE_27 = {
+ "w1_mo": [
+  {
+   "slot": "gericht1",
+   "name": "Karotten Quinoa Bowl mit Zitronen Hummus Dip",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht2",
+   "name": "Kokos Satay Veggie Curry",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht3",
+   "name": "Röstzwiebel Linsen Dal",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  }
+ ],
+ "w1_di": [
+  {
+   "slot": "gericht1",
+   "name": "Rajma Masala Curry mit Kidneybohnen",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht2",
+   "name": "Veggie Bolognese Lasagne",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht3",
+   "name": "Fresh Lime Dal",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  }
+ ],
+ "w1_mi": [
+  {
+   "slot": "gericht1",
+   "name": "Roasted Veggie Biryani mit Curry Raita",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht2",
+   "name": "Tofu Tikka Masala Curry",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht3",
+   "name": "Cremiges Coconut Dal",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  }
+ ],
+ "w1_do": [
+  {
+   "slot": "gericht1",
+   "name": "Cremiges Erbsen Minz Curry",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht2",
+   "name": "Green Power Pesto Veggie Lasagne",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht3",
+   "name": "Süßkartoffel Linsen Dal",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  }
+ ],
+ "w1_fr": [
+  {
+   "slot": "gericht1",
+   "name": "Sweet & Sour Chana Biryani mit fruchtigem Raita",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht2",
+   "name": "Cremiges Green Palak Curry",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht3",
+   "name": "Immune Power Ingwer Dal",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  }
+ ],
+ "w2_mo": [
+  {
+   "slot": "gericht1",
+   "name": "Schmorgemüse Quinoa Bowl mit Hummus Dip",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht2",
+   "name": "Shahi Paneer Veggie Curry",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht3",
+   "name": "Kurkuma Linsen Dal",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  }
+ ],
+ "w2_di": [
+  {
+   "slot": "gericht1",
+   "name": "Cremiges Erbsen Minz Curry",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht2",
+   "name": "Indian Ratatouille Lasagne",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht3",
+   "name": "Dal Makhni",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  }
+ ],
+ "w2_mi": [
+  {
+   "slot": "gericht1",
+   "name": "Kichererbsen Masala Veggie Biryani mit pink Raita",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht2",
+   "name": "Protein Power Chili mit Quinoa",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht3",
+   "name": "Baingan Bharta Style Curry",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  }
+ ],
+ "w2_do": [
+  {
+   "slot": "gericht1",
+   "name": "Kokos Satay Veggie Curry",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht2",
+   "name": "Veggie Bolognese Lasagne",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht3",
+   "name": "Karotten Linsen Dal",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  }
+ ],
+ "w2_fr": [
+  {
+   "slot": "gericht1",
+   "name": "Zitronen Veggie Biryani mit Salzzitronen Raita",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht2",
+   "name": "Cremiges Korma Veggie Curry",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht3",
+   "name": "Mama Masala Linsen Dal",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  }
+ ],
+ "w3_mo": [
+  {
+   "slot": "gericht1",
+   "name": "Za'atar Karfiol Quinoa Bowl mit Curry Hummus",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht2",
+   "name": "Tofu Mango Coconut Veggie Curry",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht3",
+   "name": "Toor Dal mit Sambar",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  }
+ ],
+ "w3_di": [
+  {
+   "slot": "gericht1",
+   "name": "Vegetarisches Butter Gemüse Curry",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht2",
+   "name": "Veggie Bolognese Lasagne",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht3",
+   "name": "Dal mit Punjabi Gewürz Tadka",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  }
+ ],
+ "w3_mi": [
+  {
+   "slot": "gericht1",
+   "name": "Kaffir Lime Kokos Biryani mit Raita",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht2",
+   "name": "Veggie (M)eatballs mit Parmesan",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht3",
+   "name": "Vindaloo Veggie Curry",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  }
+ ],
+ "w3_do": [
+  {
+   "slot": "gericht1",
+   "name": "Kashmiri Kokos Süßkartoffel Curry",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht2",
+   "name": "White Bean Pesto Lasagne",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht3",
+   "name": "South Indian Dal",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  }
+ ],
+ "w3_fr": [
+  {
+   "slot": "gericht1",
+   "name": "Bean Power Biryani mit Röstzwiebel",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht2",
+   "name": "Gelbes Thai Veggie Curry",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht3",
+   "name": "Green Palak Dal",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  }
+ ],
+ "w4_mo": [
+  {
+   "slot": "gericht1",
+   "name": "Sweet Potato Quinoa Bowl mit Limetten Dip",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht2",
+   "name": "Tofu Tikka Masala Curry",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht3",
+   "name": "Dal Tadka mit roten Linsen",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  }
+ ],
+ "w4_di": [
+  {
+   "slot": "gericht1",
+   "name": "Fruchtiges Chana Veggie Curry",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht2",
+   "name": "Tandoori Style Veggie Lasagne",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht3",
+   "name": "Toor Dal mit Sambar Kürbis",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  }
+ ],
+ "w4_mi": [
+  {
+   "slot": "gericht1",
+   "name": "Kerala Veggie Biryani mit Raita",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht2",
+   "name": "Protein Power Chili mit Quinoa",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht3",
+   "name": "Süßkartoffel Paprika Masala Curry",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  }
+ ],
+ "w4_do": [
+  {
+   "slot": "gericht1",
+   "name": "Cremiges Green Palak Curry mit Kichererbsen",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht2",
+   "name": "Veggie Bolognese Lasagne",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht3",
+   "name": "Mama Masala Linsen Dal",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  }
+ ],
+ "w4_fr": [
+  {
+   "slot": "gericht1",
+   "name": "Smoky Biryani mit Kidneybohnen & Raita",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht2",
+   "name": "Cremiges Goa Veggie Curry",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  },
+  {
+   "slot": "gericht3",
+   "name": "Dal Makhni",
+   "zutaten": "",
+   "allergene": {
+    "main": [],
+    "dressing": []
+   }
+  }
+ ]
+};
+
 // Alias: aktuell aktive Epoche — für Code-Stellen, die "das Menü" ohne Datumsbezug meinen
 // (immer "gerade jetzt"). Für datumsbezogene/historische Abfragen IMMER
 // getMenuDishNamesForDay(wdStr, dateStr) verwenden — das wählt automatisch die richtige Epoche.
@@ -1274,4 +1861,4 @@ const MENU_DATA_HERBST_WINTER_2026_27 = {
 // getMenuDishNamesForDay/getMenuEraForDate zu gehen) — die meinen damit praktisch immer "heute",
 // nicht zwingend die neueste Epoche. Verhindert genau den Fehler vom 03.09., wo vor dem Menü-Wechsel
 // (07.09.) trotzdem schon Herbst-Gerichte angezeigt wurden.
-const MENU_DATA = (new Date().toISOString().split('T')[0] >= '2026-09-07') ? MENU_DATA_HERBST_WINTER_2026_27 : MENU_DATA_SOMMER_2026;
+const MENU_DATA = (new Date().toISOString().split('T')[0] >= '2027-01-04') ? MENU_DATA_MENUE_27 : ((new Date().toISOString().split('T')[0] >= '2026-09-07') ? MENU_DATA_HERBST_WINTER_2026_27 : MENU_DATA_SOMMER_2026);

@@ -1,6 +1,6 @@
 # Karma Food App — Übergabe & Entwicklerleitfaden
 
-Stand: 24.11.2026 · App-Version 6.99.326 · Zweck: Wer an der App weiterarbeitet (Mensch oder Claude Code), findet hier alles Wichtige an einem Ort.
+Stand: 22.12.2026 · App-Version 6.99.576 · Zweck: Wer an der App weiterarbeitet (Mensch oder Claude Code), findet hier alles Wichtige an einem Ort.
 Diese Datei liegt als `CLAUDE.md` im Repo-Root und wird von Claude Code automatisch gelesen. Ab 24.11.2026 wird die App nur noch mit Claude Code weiterentwickelt (Tini); die frühere Arbeit im Claude.ai-Projekt "Karma App" ist abgelöst, die Projekt-Dokumente dort sind nur noch Archiv.
 
 ---
@@ -83,7 +83,8 @@ Team (Stand Nov 2026): Adi (Koch, Gründer), Simone (Chefin/Admin), Tini (Operat
 - **Übersetzung:** Inhalte sind in der DB **deutsch**. Bei englischer App-Sprache übersetzt `translateEl()` dynamisch. Bei Zutaten gilt: gespeichert wird Deutsch; angezeigt wird Englisch über `getEffectiveEn()` (Spalte `zutaten_master.name_en`) und sonst `txToEnglish()`. Neue/gemeldete Zutaten werden mit `txToGerman()` (Glossar `ZUTAT_EN_DE`, danach maschinelle Übersetzung) auf Deutsch gespeichert. Elemente mit `data-no-translate` werden nicht übersetzt.
 - **Toasts:** `showToast(msg, isError)`.
 - **Version:** `const APP_VERSION='6.99.xxx'` (ca. Zeile 1602). Bei **jeder** Änderung hochzählen (Cache-/Update-Erkennung der PWA, Support-Gespräche beziehen sich auf die Nummer).
-- **Menü:** `menu_data.js` (Epochen/Wochen/Tage) + Tabelle `menu_overrides` (kurzfristige Änderungen je Epoche/Woche/Tag mit `gueltig_ab`). Epochen-Wechsel (Sommer → Herbst/Winter 07.09.26) hat einmal alle Stores live zerlegt — siehe Regeln.
+- **Menü:** `menu_data.js` (Epochen/Wochen/Tage) + Tabelle `menu_overrides` (kurzfristige Änderungen je Epoche/Woche/Tag mit `gueltig_ab`).
+  **Epochen (`MENU_ERAS`):** `sommer2026` → `herbstwinter2026_27` (bis 03.01.2027) → **`menue27`** (ab Mo 04.01.2027, Daten `MENU_DATA_MENUE_27`). Der 4-Wochen-Rhythmus läuft bewusst weiter (Wochenstart 07.09.2026): 04.01. = Woche 2, 11.01. = W3, 18.01. = W4, 25.01. = W1. Zutaten-Schlüssel (`allergene_rezepturen.zkey`) von Menü 27 tragen das Präfix `m27_` (`zkeyPrefix`, `zutatenKey(woche,tag,slot,eraKey)`), damit neue Gerichte nie die Zutaten/Allergene des alten Gerichts am selben Platz erben. Layout-Frage "3 Gerichte + Reis" nur über `menuEraHat3Gerichte(era)`, nie über einen festen Epochen-Key. Wochenansichten ohne Datum wählen die Epoche über den nächsten Termin (`menuEraFuerWocheTag`). `menu_overrides` gelten pro Epochen-Key — für Menü 27 neue Overrides mit `epoche='menue27'` anlegen. `tools/menu_check.py` nimmt ab 04.01.2027 automatisch `menue27`. Epochen-Wechsel (Sommer → Herbst/Winter 07.09.26) hat einmal alle Stores live zerlegt — siehe Regeln.
 
 ---
 
@@ -189,6 +190,7 @@ Asana: Simone `1205949823315374`, Tini `1208203554133464`, Adi `1206121517642047
 
 ## 9. Changelog (Auszug, neueste zuerst)
 
+- **6.99.579** Menü 27 als eigene Epoche ab 04.01.2027 (klarer Schnitt, `MENU_DATA_MENUE_27`, Zutaten-Schlüssel `m27_`, Wochenvorschau epochen-bewusst, Menü-Kontrolle/`menu_check.py` auf aktuelle Epoche); Zutaten-Übernahme umbenannter Gerichte als SQL zur Freigabe (`supabase_menue27_zutaten.sql`)
 - **6.99.578** Menü-Kontrolle neu aufgebaut: Kopfzeile mit Status + Excel-Prüfung + Link zur Menü-Ampel, auf dem Handy Reiter (Abweichungen, Zutaten, Tausch, Verlauf), im Breitformat (ab 900 px) immer 2 Spalten; Abweichungen als kompakte Zeilen mit 44-px-Knöpfen (✓ / ✕), Zutatenlisten als Kurzliste mit Zähler. Zutaten-Check kennt jetzt die Menü-27-Schlüssel.
 - **6.99.577** Menü-Ampel in der Organisation (ersetzt im Mehr-Menü die Forecast-Kontrolle): prüft für die NÄCHSTE Woche App, Bestellsystem Stadtgemeinde (`stadtgemeinde_preise`) und Menü-Sheet (`menu_sheet_diffs`/`menu_check_runs`); Warnleiste `#ma-global` auf der Organisations-Startseite, solange nicht alles grün ist (`menuAmpelCompute`, `renderMenuAmpel`). Unbekannt oder zu alt = gelb, nie grün. `renderForecastAmpel` bleibt im Code, ist aber nicht mehr verlinkt.
 - **6.99.326** Schichtverlauf-Leiste (Check-up → Schicht → Abschluss) über dem Start-Button auf der Store-Startseite (`kfShiftStepperHtml`, in `renderHome`); reine Anzeige, bestehender grüner Look

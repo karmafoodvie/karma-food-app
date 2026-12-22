@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Menü-Gegencheck: Leading Sheet (Excel aus Drive, Tab "Alle Menüs") gegen das Menü der App.
 
-Aufruf:  python3 tools/menu_check.py <sheet.xlsm> [overrides.json] [--epoche herbstwinter2026_27]
+Aufruf:  python3 tools/menu_check.py <sheet.xlsm> [overrides.json] [--epoche menue27|herbstwinter2026_27]
 
 - liest public/menu_data.js (relativ zum Repo) und wendet die freigegebenen Overrides darüber an
   (overrides.json = Liste von {woche, tag, alt_name, neu_name}, aus Tabelle menu_overrides)
@@ -13,13 +13,15 @@ import json, re, subprocess, sys, difflib, pathlib
 import openpyxl
 
 args=[a for a in sys.argv[1:] if not a.startswith('--')]
-epoche='herbstwinter2026_27'
+import datetime
+# Standard: die Epoche, die HEUTE gilt (Menü 27 ab 04.01.2027), sonst Herbst/Winter
+epoche='menue27' if datetime.date.today()>=datetime.date(2027,1,4) else 'herbstwinter2026_27'
 if '--epoche' in sys.argv: epoche=sys.argv[sys.argv.index('--epoche')+1]
 if not args: sys.exit(__doc__)
 sheet_path=args[0]
 overrides=json.load(open(args[1])) if len(args)>1 else []
 repo=pathlib.Path(__file__).resolve().parent.parent
-VAR={'herbstwinter2026_27':'MENU_DATA_HERBST_WINTER_2026_27','sommer2026':'MENU_DATA_SOMMER_2026'}[epoche]
+VAR={'menue27':'MENU_DATA_MENUE_27','herbstwinter2026_27':'MENU_DATA_HERBST_WINTER_2026_27','sommer2026':'MENU_DATA_SOMMER_2026'}[epoche]
 
 DAYS={'montag':'mo','dienstag':'di','mittwoch':'mi','donnerstag':'do','freitag':'fr'}
 norm=lambda s: re.sub(r'\s+',' ',s.strip()).lower().replace('lasagna','lasagne')

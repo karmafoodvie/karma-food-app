@@ -2134,7 +2134,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.578';
+const APP_VERSION='6.99.579';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -3177,12 +3177,23 @@ const MENU_ERAS = [
     if(typeof MENU_DATA!=='undefined') return MENU_DATA;
     return {};
   } },
-  { key:'herbstwinter2026_27', label:'Herbst/Winter 2026/27', von:'2026-09-07', bis:null, wocheStart:new Date(2026,8,7), get data(){
+  { key:'herbstwinter2026_27', label:'Herbst/Winter 2026/27', von:'2026-09-07', bis:'2027-01-03', wocheStart:new Date(2026,8,7), get data(){
     if(typeof MENU_DATA_HERBST_WINTER_2026_27!=='undefined') return MENU_DATA_HERBST_WINTER_2026_27;
     if(typeof MENU_DATA!=='undefined') return MENU_DATA;
     return {};
   } },
+  // Menü 27 (22.12.26, Wunsch Tini): ab Mo 04.01.2027, klarer Schnitt zur Herbst/Winter-Epoche. Wochenstart bleibt
+  // der 07.09.2026, damit der 4-Wochen-Rhythmus unverändert weiterläuft (04.01. = Woche 2). zkeyPrefix trennt die
+  // Zutaten-Schlüssel (allergene_rezepturen.zkey) von der alten Epoche, damit am gleichen Platz keine Zutaten/Allergene
+  // eines anderen Gerichts stehen bleiben. Fehlt menu_data.js (alter Cache), läuft das alte Menü weiter statt eines leeren.
+  { key:'menue27', label:'Menü 27', von:'2027-01-04', bis:null, wocheStart:new Date(2026,8,7), zkeyPrefix:'m27_', get data(){
+    if(typeof MENU_DATA_MENUE_27!=='undefined') return MENU_DATA_MENUE_27;
+    if(typeof MENU_DATA_HERBST_WINTER_2026_27!=='undefined') return MENU_DATA_HERBST_WINTER_2026_27;
+    return {};
+  } },
 ];
+// Layout "3 Gerichte + Reis" (ohne Salat) gilt für alle Epochen ab Herbst/Winter 2026/27.
+function menuEraHat3Gerichte(era){ return !!era && era.key!=='sommer2026'; }
 function getMenuEraForDate(dateStr){
   const ds = dateStr || todayISO();
   for(let i=MENU_ERAS.length-1;i>=0;i--){
@@ -3260,10 +3271,24 @@ function menuTauschFuerWocheTag(woche, tag){
   }
   return null;
 }
+// Wochenansichten arbeiten mit Woche+Wochentag statt Datum. Welche Epoche gilt, entscheidet der NÄCHSTE Termin dieser
+// Woche+Tag-Kombination ab Montag der laufenden Woche — so zeigt die Vorschau auf kommende Wochen schon das neue Menü,
+// sobald dieser Termin in der neuen Epoche liegt (z.B. "Woche 2" ab Dezember = Menü 27, erster Termin Mo 04.01.2027),
+// während die laufende Woche beim alten Menü bleibt. Ohne Treffer: Epoche von heute.
+function menuEraFuerWocheTag(woche, tag){
+  const t=new Date(); t.setHours(12,0,0,0); t.setDate(t.getDate()-((t.getDay()+6)%7));
+  for(let i=0;i<35;i++){
+    const dt=new Date(t); dt.setDate(t.getDate()+i);
+    const x=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
+    if(WEEKDAY_MENU_KEY[dt.getDay()]===tag && getMenuWocheForDate(x)===woche) return getMenuEraForDate(x);
+  }
+  return getMenuEraForDate();
+}
 function menuEintraegeWocheTag(woche, tag, refDate){
   const t=menuTauschFuerWocheTag(woche, tag);
   if(t) return (t.era.data||{})[t.key]||[];
-  return (getMenuDataForDate(refDate)||{})[`w${woche}_${tag}`]||[];
+  const era=refDate ? getMenuEraForDate(refDate) : menuEraFuerWocheTag(woche, tag);
+  return ((era&&era.data)||{})[`w${woche}_${tag}`]||[];
 }
 const MENU_TAUSCH_HINWEIS='<span style="font-size:9.5px;font-weight:700;color:#B45309;background:#FEF3C7;padding:1px 6px;border-radius:10px;margin-left:6px;">einmalig: Menü von einem anderen Tag</span>';
 // Liefert Epoche, Woche, Wochentag und Daten-Schlüssel ("w4_mo"), aus dem das Menü eines Tages gelesen
@@ -3306,9 +3331,14 @@ const GETREIDE_KEYWORDS = ['BASMATI','REIS','COUSCOUS','EBLY','QUINOA'];
 
 // Stabiler Schlüssel für Zutaten-Overrides: Woche+Wochentag+Slot bleibt über die ganze
 // 4-Wochen-Rotation gleich, unabhängig vom (sich änderenden) Gerichtnamen.
-function zutatenKeyHeute(slot){ const ms=menuSlot(undefined, WEEKDAY_MENU_KEY[new Date().getDay()]); return zutatenKey(ms.woche, ms.tag, slot); }
-function zutatenKey(woche, tag, slot){
-  return (woche!=null && tag && slot) ? `${woche}_${tag}_${slot}` : null;
+function zutatenKeyHeute(slot){ const ms=menuSlot(undefined, WEEKDAY_MENU_KEY[new Date().getDay()]); return zutatenKey(ms.woche, ms.tag, slot, ms.era&&ms.era.key); }
+// eraKey optional: ohne Angabe gilt die Epoche von HEUTE (passt zu allen Wochenansichten, die ebenfalls die heutige Epoche
+// lesen). Epochen mit zkeyPrefix (Menü 27: "m27_") bekommen eigene Schlüssel — so erbt ein neues Gericht nie die
+// Zutaten/Allergene des alten Gerichts am gleichen Wochen/Tag/Slot-Platz.
+function zutatenKey(woche, tag, slot, eraKey){
+  if(!(woche!=null && tag && slot)) return null;
+  const era=eraKey ? MENU_ERAS.find(e=>e.key===eraKey) : getMenuEraForDate();
+  return `${(era&&era.zkeyPrefix)||''}${woche}_${tag}_${slot}`;
 }
 
 function guessZutatKat(name){
@@ -4194,8 +4224,8 @@ async function computeAllergensFromZutatenText(text){
   return [...codes];
 }
 
-async function zdSaveLocal(dishName, text, woche, tag, slot){
-  const key=zutatenKey(woche, tag, slot);
+async function zdSaveLocal(dishName, text, woche, tag, slot, eraKey){
+  const key=zutatenKey(woche, tag, slot, eraKey);
   try{
     let ex;
     if(key){
@@ -4231,7 +4261,7 @@ function switchZdTab(which){
 }
 window.switchZdTab=switchZdTab;
 
-function openZutatenEditor(dishName, currentText, woche, tag, slot){
+function openZutatenEditor(dishName, currentText, woche, tag, slot, eraKey){
   const prev=document.getElementById('zd-editor-modal');
   if(prev) prev.remove();
   const safeKey=dishName.replace(/[^a-z0-9]/gi,'_').slice(0,30);
@@ -4336,7 +4366,7 @@ function openZutatenEditor(dishName, currentText, woche, tag, slot){
     // "Global speichern" wurde am 31.07.26 entfernt (hat Zutaten fälschlich in andere Gerichte
     // gemischt, sobald sie nur eine gemeinsame Basis-Zutat wie Salz/Öl/Zwiebel hatten — siehe
     // Dal/BBQ-Wedges/Biryani-Korrektur). Jetzt nur noch lokal, pro Gericht, speichern.
-    await zdSaveLocal(dishName, newText, woche, tag, slot);
+    await zdSaveLocal(dishName, newText, woche, tag, slot, eraKey);
     renderKitchen();
   });
 }
@@ -5987,7 +6017,7 @@ async function renderHome(){
         const weekday=WEEKDAYS[dayIdx]?.k;
         const menuDishes=getMenuDishNamesForDay(weekday);
         const salatName=getSalatNameForDate(todayDate);
-        const quickIsHerbst=getMenuEraForDate(todayDate).key==='herbstwinter2026_27';
+        const quickIsHerbst=menuEraHat3Gerichte(getMenuEraForDate(todayDate));
         const daySlotsQ=quickIsHerbst ? [
           ...menuDishes.slice(0,3).map((name,i)=>({k: `gericht${i+1}`, name})),
           {k:'reis', name:REIS_DISH_NAME}
@@ -9348,7 +9378,7 @@ async function renderForecastOrderTab(el, tabHtml){
   // Hauptgerichte — je nach Epoche der ANGEZEIGTEN Woche (nicht rückwirkend!), gleiches Prinzip wie
   // in der Operations-Mengenplanung.
   const storeWeekEra=getMenuEraForDate(weekDates[1]);
-  const storeIsHerbstWeek=storeWeekEra.key==='herbstwinter2026_27';
+  const storeIsHerbstWeek=menuEraHat3Gerichte(storeWeekEra);
   html+=`<div class="section-lbl">🍽️ Gerichte</div>
   <div id="ft-tab-gerichte">
   <div class="card" id="forecast-table-wrap"><div style="overflow-x:auto;"><table class="pack-table" style="width:100%;border-collapse:collapse;">
@@ -10426,7 +10456,7 @@ async function renderEpochenCheck(){
   const rezepte=await api('allergene_rezepturen?zkey=not.is.null&select=id,gericht,zkey').catch(()=>[]);
   const wdMap={mo:1,di:2,mi:3,do:4,fr:5};
   const collisions=(rezepte||[]).filter(r=>{
-    const m=r.zkey?.match(/^(\d+)_(mo|di|mi|do|fr)_/);
+    const m=r.zkey?.match(/^(?:m27_)?(\d+)_(mo|di|mi|do|fr)_/);
     if(!m) return false;
     // Nächstes Vorkommen dieses Wochentags ab heute suchen, um den aktuellen Menüplan an dieser
     // Woche/Tag-Kombination zu prüfen (Wochennummer läuft ja kontinuierlich weiter).
@@ -10859,7 +10889,7 @@ function mkSheetMenu(wb){
   return out;
 }
 function mkAppMenu(){
-  const era=MENU_ERAS.find(e=>e.key==='herbstwinter2026_27'); const data=(era&&era.data)||{}; const out={};
+  const era=getMenuEraForDate(); const data=(era&&era.data)||{}; const out={};
   Object.keys(data).forEach(k=>{ const m=k.match(/^w(\d+)_(\w+)$/); if(!m) return; out[m[1]+'_'+m[2]]=(data[k]||[]).filter(e=>e.slot!=='salat'&&e.name).map(e=>String(e.name).trim()); });
   return out;
 }
@@ -10875,9 +10905,9 @@ function mkDiffKarma(sheet,app){
       let best=sOnly[0],br=-1; sOnly.forEach(y=>{const r=mkSim(mkNorm(x),mkNorm(y)); if(r>br){br=r;best=y;}});
       pairs.push([x,best]); aOnly=aOnly.filter(z=>z!==x); sOnly=sOnly.filter(z=>z!==best);
     });
-    pairs.forEach(([x,y])=>diffs.push({epoche:'herbstwinter2026_27',woche:+w,tag:d,app_name:x,sheet_name:y,hinweis:null}));
-    aOnly.forEach(x=>diffs.push({epoche:'herbstwinter2026_27',woche:+w,tag:d,app_name:x,sheet_name:null,hinweis:'Steht nur in der App, nicht im Sheet'}));
-    sOnly.forEach(y=>diffs.push({epoche:'herbstwinter2026_27',woche:+w,tag:d,app_name:null,sheet_name:y,hinweis:'Steht nur im Sheet, nicht in der App'}));
+    pairs.forEach(([x,y])=>diffs.push({epoche:getMenuEraForDate().key,woche:+w,tag:d,app_name:x,sheet_name:y,hinweis:null}));
+    aOnly.forEach(x=>diffs.push({epoche:getMenuEraForDate().key,woche:+w,tag:d,app_name:x,sheet_name:null,hinweis:'Steht nur in der App, nicht im Sheet'}));
+    sOnly.forEach(y=>diffs.push({epoche:getMenuEraForDate().key,woche:+w,tag:d,app_name:null,sheet_name:y,hinweis:'Steht nur im Sheet, nicht in der App'}));
   });
   return {diffs,geprueft:keys.length};
 }
@@ -11058,7 +11088,7 @@ async function menuKontrolleFreigeben(id){
       }
     }
     // 4) Zutatenliste an diesem Platz gehörte zum alten Gericht → bis zur Prüfung durch die Küche "unbestätigt"
-    if(slot) await api(`allergene_rezepturen?zkey=eq.${enc(zutatenKey(d.woche,d.tag,slot))}`,{method:'PATCH',body:JSON.stringify({crew_bestaetigt:false})}).catch(()=>{});
+    if(slot) await api(`allergene_rezepturen?zkey=eq.${enc(zutatenKey(d.woche,d.tag,slot,d.epoche))}`,{method:'PATCH',body:JSON.stringify({crew_bestaetigt:false})}).catch(()=>{});
     // 5) Abweichung abschließen
     await api(`menu_sheet_diffs?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({status:'freigegeben',entschieden_am:new Date().toISOString(),entschieden_von:currentStore?.name||'Organisation'})});
     showToast('✔ Freigegeben — Küche bitte die Zutatenliste prüfen');
@@ -13242,7 +13272,7 @@ async function renderOrgStoreForecast(){
   // (nicht rückwirkend für Sommer-Wochen!) andere Spalten: Sommer = Salat+Gericht1+Gericht2,
   // Herbst/Winter = Gericht1+Gericht2+Gericht3 (kein extra Salat-Feld).
   const weekEra=getMenuEraForDate(fromDate);
-  const isHerbstWeek=weekEra.key==='herbstwinter2026_27';
+  const isHerbstWeek=menuEraHat3Gerichte(weekEra);
 
   html+=`<div class="card" style="overflow:hidden;"><div style="overflow-x:auto;"><table class="pack-table" style="width:100%;">
     <thead><tr><th style="text-align:left;font-size:10.5px;">Tag</th>${isHerbstWeek?'':'<th style="font-size:10.5px;">Salat</th>'}<th style="font-size:10.5px;">Gericht 1</th><th style="font-size:10.5px;">Gericht 2</th>${isHerbstWeek?'<th style="font-size:10.5px;">Gericht 3</th>':''}<th style="font-size:10.5px;">Reis</th></tr></thead><tbody>`;
@@ -20321,7 +20351,7 @@ async function renderDisposal(dateStr){
   const salatName=getSalatNameForDate(today);
   // Ab Herbst/Winter (07.09.) kein extra Wochensalat mehr, sondern 3 echte Tagesgerichte — epochen-
   // abhängig für DIESEN Tag (nicht rückwirkend für Sommer-Tage), analog zur Mengenplanung.
-  const dayIsHerbst=getMenuEraForDate(today).key==='herbstwinter2026_27';
+  const dayIsHerbst=menuEraHat3Gerichte(getMenuEraForDate(today));
   const daySlots=dayIsHerbst ? [
     ...menuDishes.slice(0,3).map((name,i)=>({k: `gericht${i+1}`, l: `Gericht ${i+1}`, name})),
     {k:'reis', l:'Reis', name:REIS_DISH_NAME}
@@ -22265,7 +22295,7 @@ async function renderKitchen(){
         html+=`<div style="padding:10px 14px;font-size:12px;color:var(--muted);">–</div>`;
       } else {
         validDishes.forEach((dish,i)=>{
-          const zKey=zutatenKey(_kpW, _kpD, dish.slot);
+          const _kpEraKey=(_kpT?_kpT.era:menuEraFuerWocheTag(_kpW,_kpD)).key; const zKey=zutatenKey(_kpW, _kpD, dish.slot, _kpEraKey);
           const override = (zKey && overrideMap[zKey]) || overrideMap[dish.name] || overrideMap[normGerichtName(dish.name)];
           const zutatenRaw = (override?.zutaten||dish.zutaten||'').trim();
           const zutaten = zutatenRaw.replace(/\n/g,' ').trim();
@@ -22293,7 +22323,7 @@ async function renderKitchen(){
             </div>
             <div id="${detailId}" style="display:none;background:#FAFAFA;border-top:0.5px solid var(--border);">
               ${renderZutatenReadOnly(zutatenRaw)}
-              <button onclick="openZutatenEditor(this.dataset.dish, this.dataset.zutaten, ${_kpW}, '${_kpD}', '${dish.slot||''}')" data-dish="${dish.name}" data-zutaten="${zutatenRaw.replace(/"/g,'&quot;')}" style="margin-top:8px;width:100%;padding:7px;border:1px dashed rgba(29,94,58,0.3);border-radius:8px;font-size:11px;color:var(--green);background:var(--green-light);cursor:pointer;">✏️ Zutaten bearbeiten</button>
+              <button onclick="openZutatenEditor(this.dataset.dish, this.dataset.zutaten, ${_kpW}, '${_kpD}', '${dish.slot||''}', '${_kpEraKey}')" data-dish="${dish.name}" data-zutaten="${zutatenRaw.replace(/"/g,'&quot;')}" style="margin-top:8px;width:100%;padding:7px;border:1px dashed rgba(29,94,58,0.3);border-radius:8px;font-size:11px;color:var(--green);background:var(--green-light);cursor:pointer;">✏️ Zutaten bearbeiten</button>
             </div>
           </div>`;
         });
@@ -23102,13 +23132,13 @@ async function renderMorgenKoch(el, tabHtml, dayOffset=null){
   // genau dort, wo der Koch heute tatsächlich arbeitet.
   validDishObjs.forEach((dishObj,dIdx)=>{
     const dish=dishObj.name;
-    const zKey=zutatenKey(_cookWoche, _cookTag, dishObj.slot);
+    const zKey=zutatenKey(_cookWoche, _cookTag, dishObj.slot, _cookEra.key);
     const override = (zKey && overrideMap[zKey]) || overrideMap[dish] || overrideMap[normGerichtName(dish)];
     const zutatenRaw = (override?.zutaten||dishObj.zutaten||'').trim();
     const detailId = `morgen_zut_${dIdx}`;
     const fbId=`morgen_fb_${dIdx}`;
     html+=`<div id="${detailId}" class="card" style="display:none;position:relative;margin-top:-4px;margin-bottom:8px;padding:12px 14px;background:#fff;border:1px solid var(--border);border-radius:12px;">
-      <button onclick="openZutatenEditor(this.dataset.dish, this.dataset.zutaten, ${_cookWoche}, '${tomorrowWd}', '${dishObj.slot||''}')" data-dish="${dish}" data-zutaten="${zutatenRaw.replace(/"/g,'&quot;')}"
+      <button onclick="openZutatenEditor(this.dataset.dish, this.dataset.zutaten, ${_cookWoche}, '${tomorrowWd}', '${dishObj.slot||''}', '${_cookEra.key}')" data-dish="${dish}" data-zutaten="${zutatenRaw.replace(/"/g,'&quot;')}"
         title="Zutaten bearbeiten"
         style="position:absolute;top:10px;right:10px;width:30px;height:30px;border-radius:50%;border:none;background:var(--green-light);color:var(--green);font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;">✏️</button>
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;padding-right:36px;">
