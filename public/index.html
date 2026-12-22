@@ -2137,7 +2137,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.585';
+const APP_VERSION='6.99.586';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -11260,9 +11260,8 @@ async function menuAmpelCompute(force){
   const _st=(sgDays.find(x=>x.ok)||{stellen:[]}).stellen.find(x=>x.aktiv!==false&&(x.slug||x.token));
   const sgPub=_st?await sgCall('?k='+encodeURIComponent(_st.slug||_st.token)).catch(()=>null):null;
   const sg={ok:sgDays.some(x=>x.ok)};
-  const [diffs,runs,evs]=await Promise.all([
-    api('menu_sheet_diffs?status=eq.offen&select=epoche,woche,tag,app_name,sheet_name').then(r=>({ok:true,rows:r||[]})).catch(()=>({ok:false,rows:[]})),
-    api('menu_check_runs?select=geprueft_am,hinweis&order=geprueft_am.desc&limit=12').then(r=>({ok:true,rows:r||[]})).catch(()=>({ok:false,rows:[]})),
+  const [cv,evs]=await Promise.all([
+    api('menu_canva?select=epoche,woche,tag,slot,dish_name,updated_at').then(r=>({ok:true,rows:r||[]})).catch(()=>({ok:false,rows:[]})),
     api('calendar_events?event_type=in.(ferien,feiertag)&select=event_date,end_date').catch(()=>[])
   ]);
   const days=[1,2,3,4,5].map(n=>{
@@ -11287,21 +11286,22 @@ async function menuAmpelCompute(force){
         if(sp.names.length!==soll){ sgLight='red'; spNote='Als Special erkannt: '+(sp.names.join(' / ')||'keines')+' (erwartet: '+soll+') — Preis stimmt nicht'; }
       }
     }
-    // 3) Sheet gegen App (offene Abweichungen dieser Woche+Tag in der passenden Epoche)
-    const shDiffs=diffs.rows.filter(d=>d.epoche===ms.era.key && d.woche===ms.woche && d.tag===ms.tag);
+    // 3) Canva-Wochenmenü (Tabelle menu_canva) gegen App; ohne Eintrag für diesen Tag = gelb, nie grün
+    const cvRows=cv.rows.filter(c=>c.epoche===ms.era.key && c.woche===ms.woche && c.tag===ms.tag);
+    const cvSet=new Set(cvRows.map(c=>MA_NORM(c.dish_name)));
+    const cvMissing=app.filter(a=>!cvSet.has(MA_NORM(a)));
+    const cvExtra=cvRows.filter(c=>!appSet.has(MA_NORM(c.dish_name))).map(c=>c.dish_name);
+    const cvLight=!cv.ok||!cvRows.length?'amber':((cvMissing.length||cvExtra.length)?'red':'green');
+    const cvAge=cvRows.length?Math.round((Date.now()-Math.min(...cvRows.map(c=>new Date(c.updated_at).getTime())))/86400000):null;
     // Geschlossen (Ferien/Feiertag, z.B. Weihnachtsferien bis 06.01.): nichts zu prüfen
     const closed=(evs||[]).some(e=>e.event_date<=ds&&(e.end_date||e.event_date)>=ds)||!!(typeof ftLabel==='function'&&ftLabel(ds));
-    if(closed) return {n,ds,wd,app,closed:true,appLight:'grey',sgRows:[],sgMissing:[],sgExtra:[],sgLight:'grey',spNote:'',shDiffs:[],tausch:ms.getauscht};
-    return {n,ds,wd,app,appLight,sgRows,sgMissing,sgExtra,sgLight,spNote,shDiffs,tausch:ms.getauscht};
+    if(closed) return {n,ds,wd,app,closed:true,appLight:'grey',sgRows:[],sgMissing:[],sgExtra:[],sgLight:'grey',spNote:'',cvLight:'grey',cvRows:[],cvMissing:[],cvExtra:[],cvAge:null,tausch:ms.getauscht};
+    return {n,ds,wd,app,appLight,sgRows,sgMissing,sgExtra,sgLight,spNote,cvLight,cvRows,cvMissing,cvExtra,cvAge,tausch:ms.getauscht};
   });
-  const lastOk=(runs.rows||[]).find(r=>!/^FEHL/i.test(r.hinweis||''));
-  const ageH=lastOk?(Date.now()-new Date(lastOk.geprueft_am).getTime())/3600000:null;
-  const shStale=!runs.ok||!diffs.ok||ageH===null||ageH>80; // Fr→Mo-Lauf = max. ca. 72 h
   const worst=(arr)=>arr.reduce((a,b)=>MA_RANK[b]>MA_RANK[a]?b:a,'green');
-  days.forEach(d=>{ d.shLight=d.closed?'grey':(d.shDiffs.length?'red':(shStale?'amber':'green')); });
-  const res={from,to,days,lastOk:lastOk?lastOk.geprueft_am:null,ageH,shStale,sgOk:sg.ok,
-    app:worst(days.map(d=>d.appLight)), sg:worst(days.map(d=>d.sgLight)), sheet:worst(days.map(d=>d.shLight))};
-  res.overall=worst([res.app,res.sg,res.sheet]);
+  const res={from,to,days,sgOk:sg.ok,cvOk:cv.ok,
+    app:worst(days.map(d=>d.appLight)), sg:worst(days.map(d=>d.sgLight)), cv:worst(days.map(d=>d.cvLight))};
+  res.overall=worst([res.app,res.sg,res.cv]);
   _maCache={t:Date.now(),d:res};
   return res;
 }
@@ -11312,7 +11312,7 @@ async function menuAmpelGlobal(){
     const r=await menuAmpelCompute(false);
     if(r.overall==='green'){ el.innerHTML=''; return; }
     const n=(k)=>r.days.filter(d=>d[k]!=='green'&&d[k]!=='grey').length;
-    const parts=[]; if(r.app!=='green') parts.push('App '+n('appLight')+' Tag(e)'); if(r.sg!=='green') parts.push('Stadtgemeinde '+n('sgLight')+' Tag(e)'); if(r.sheet!=='green') parts.push('Sheet '+n('shLight')+' Tag(e)');
+    const parts=[]; if(r.app!=='green') parts.push('App '+n('appLight')+' Tag(e)'); if(r.sg!=='green') parts.push('Stadtgemeinde '+n('sgLight')+' Tag(e)'); if(r.cv!=='green') parts.push('Canva '+n('cvLight')+' Tag(e)');
     const col=r.overall==='red'?'#DC2626':'#D97706';
     el.innerHTML='<div onclick="goTo(\'menuAmpel\')" style="cursor:pointer;margin:6px 12px 0;padding:9px 12px;border-radius:10px;background:'+(r.overall==='red'?'#FEF2F2':'#FFFBEB')+';border:1.5px solid '+col+';color:'+col+';font-size:12.5px;font-weight:700;">'+MA_ICON[r.overall]+' Menü nächste Woche passt nicht überall zusammen · '+parts.join(' · ')+' → Menü-Ampel</div>';
   }catch(e){ el.innerHTML=''; }
@@ -11329,7 +11329,7 @@ async function renderMenuAmpel(force){
   const dot=(l,t)=>'<span title="'+MA_ESC(t||'')+'" aria-label="'+MA_ESC(t||'')+'" style="display:inline-block;width:14px;height:14px;border-radius:50%;background:'+MA_COL[l]+';vertical-align:middle;"></span>';
   const allClosed=r.days.every(d=>d.closed);
   const head=allClosed?'Geschlossen — nichts zu prüfen':{green:'Alles grün — nächste Woche passt',amber:'Bitte prüfen — nicht alles ist bestätigt',red:'Warnung — es gibt Abweichungen'}[r.overall];
-  const rows=[['App','Menü in der App','appLight'],['Bestell','Bestellsystem','sgLight'],['Sheet','Menü-Sheet','shLight']];
+  const rows=[['App','Menü in der App','appLight'],['Bestell','Bestellsystem','sgLight'],['Canva','Canva-Wochenmenü','cvLight']];
   let html=backToHomeHtml();
   html+=pageHeaderHtml('🚦','Menü-Ampel','Passt nächste Woche überall zusammen?','#7C3AED');
   html+='<div class="ma-cols"><div>';
@@ -11354,11 +11354,11 @@ async function renderMenuAmpel(force){
       else if(d.sgExtra.length||d.sgMissing.length) items.push(line(d.sgLight,'Bestellsystem '+maDay(d)+(d.tausch?' (Menü-Tausch)':''),'<span data-no-translate>'+d.sgExtra.map(MA_ESC).join(' / ')+'</span> ≠ App <span data-no-translate>'+d.sgMissing.map(MA_ESC).join(' / ')+'</span>'));
       else items.push(line(d.sgLight,'Bestellsystem '+maDay(d),MA_ESC(d.spNote)));
     }
-    d.shDiffs.forEach(x=>items.push(line('red','Sheet '+maDay(d),'<span data-no-translate>„'+MA_ESC(x.sheet_name||'–')+'" ≠ App „'+MA_ESC(x.app_name||'–')+'"</span>')));
+    if(d.cvLight==='amber') items.push(line('amber','Canva '+maDay(d),r.cvOk?'noch nicht im Abgleich hinterlegt (Tabelle menu_canva)':'nicht abfragbar'));
+    else if(d.cvLight==='red') items.push(line('red','Canva '+maDay(d),'<span data-no-translate>'+d.cvExtra.map(MA_ESC).join(' / ')+'</span> ≠ App <span data-no-translate>'+d.cvMissing.map(MA_ESC).join(' / ')+'</span>'));
+    else if(d.cvAge!==null&&d.cvAge>14) items.push(line('amber','Canva '+maDay(d),'Abgleich-Stand vor '+d.cvAge+' Tagen — bitte Canva prüfen und neu einlesen lassen'));
   });
-  if(r.shStale&&!allClosed) items.push(line('amber','Sheet',r.lastOk?'letzte Prüfung vor '+Math.round(r.ageH)+' h — zu alt':'noch keine erfolgreiche Prüfung'));
   html+='<div class="card" style="padding:2px 12px;">'+(items.length?items.join(''):'<div style="padding:12px;font-size:12.5px;color:#16A34A;text-align:center;">Keine Abweichungen.</div>')+'</div>';
-  if(r.lastOk&&!r.shStale) html+='<div style="font-size:11px;color:var(--muted);margin:6px 2px 0;">Letzte Sheet-Prüfung: '+new Date(r.lastOk).toLocaleString('de-AT',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'</div>';
   html+='</div></div>';
   el.innerHTML=html;
   translateEl(el);
