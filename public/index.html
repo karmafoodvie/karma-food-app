@@ -2138,7 +2138,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.602';
+const APP_VERSION='6.99.603';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -20034,6 +20034,7 @@ async function renderPack(){
     </div>`;
   }
 
+  const _topPos=html.length; // Marke: hier kommen Sonderbestellungen & Notizen hin (22.12.26)
   html+=`<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:8px;">
     <div style="font-size:11px;color:var(--muted);">${isBestellToday?'Zahl antippen = als eingepackt markieren':(transporterBestellDateOffset>0?'Vorschau — Einpacken erst morgen möglich':'')}</div>
     ${isBestellToday?`<button onclick="markAllPackedAndReset('${bestellDateStr}')" style="background:var(--green);color:#fff;border:none;border-radius:8px;padding:7px 12px;font-size:11.5px;font-weight:600;cursor:pointer;white-space:nowrap;flex-shrink:0;">✅ Alles eingepackt</button>`:''}
@@ -20082,6 +20083,7 @@ async function renderPack(){
   html+='</div>'; // Ende pk-cols
   try{ const _ah=await amzListeHtml(); if(_ah){ html+=_ah; hasAny=true; } }catch(e){ console.error('Amazon in Bestellliste',e); }
 
+  const _mainHtml=html; html=''; // Notizen/Geldwechsel/Sonderbestellungen separat bauen, am Ende GANZ NACH OBEN setzen
   const specs=(specRaw||[]).filter(s=>s.store_id!=='zentrale' && !CLOSED_STORES.includes(s.store_id));
   const geldwechselOffen=await api('geldwechsel?status=eq.offen&select=*&order=erstellt_am.asc').catch(()=>[]);
   // Offene Notizen/Aufgaben an den Transporter auch HIER zeigen (28.10.26): der Info-Reiter wird selten geöffnet,
@@ -20122,7 +20124,7 @@ async function renderPack(){
     html+='</div>';
   }
   if(specs.length){
-    html+=`<div class="section-lbl">📝 Sonderbestellungen</div><div class="card">`;
+    html+=`<div class="section-lbl" style="color:#C2410C;font-weight:800;font-size:12px;">⚠️ Sonderbestellungen — bitte zuerst lesen</div><div class="card" style="border:2px solid #F97316;background:#FFF7ED;">`;
     specs.forEach(s=>{
       const store=stores.find(x=>x.id===s.store_id);
       const col=STORE_COLORS[s.store_id]||'#888';
@@ -20149,6 +20151,7 @@ async function renderPack(){
     });
     html+='</div>';
   }
+  html=_mainHtml.slice(0,_topPos)+html+_mainHtml.slice(_topPos);
   if(!hasAny&&!specs.length) html+='<div class="card" style="padding:2rem;text-align:center;color:var(--muted);font-size:14px;">Noch keine Bestellungen heute</div>';
 
   // Alle Transporter-Artikel — auch ohne heutige Bestellung, damit Lieferbarkeit VORAB gemeldet werden

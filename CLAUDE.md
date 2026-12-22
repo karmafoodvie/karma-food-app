@@ -1,6 +1,6 @@
 # Karma Food App — Übergabe & Entwicklerleitfaden
 
-Stand: 22.12.2026 · App-Version 6.99.602 · Zweck: Wer an der App weiterarbeitet (Mensch oder Claude Code), findet hier alles Wichtige an einem Ort.
+Stand: 22.12.2026 · App-Version 6.99.603 · Zweck: Wer an der App weiterarbeitet (Mensch oder Claude Code), findet hier alles Wichtige an einem Ort.
 Diese Datei liegt als `CLAUDE.md` im Repo-Root und wird von Claude Code automatisch gelesen. Ab 24.11.2026 wird die App nur noch mit Claude Code weiterentwickelt (Tini); die frühere Arbeit im Claude.ai-Projekt "Karma App" ist abgelöst, die Projekt-Dokumente dort sind nur noch Archiv.
 
 ---
@@ -190,6 +190,7 @@ Asana: Simone `1205949823315374`, Tini `1208203554133464`, Adi `1206121517642047
 
 ## 9. Changelog (Auszug, neueste zuerst)
 
+- **6.99.603** Transporter-Bestellliste: Notizen von den Stores, Geldwechsel und Sonderbestellungen stehen ganz oben (vor den Artikeltabellen); Sonderbestellungen orange hervorgehoben (\"bitte zuerst lesen\"), weil die Zusatzinfo sonst übersehen wurde.
 - **6.99.602** Gericht-Historie (Filiale + Organisation): hat ein Gericht keine eigene Historie (neuer Name, anderer Wochentag, z.B. Chili am Do 07.01.), zeigt \"Dieses Gericht\" darunter frühere Termine derselben Kategorie an allen Wochentagen mit dem damaligen Gerichtsnamen (`kfHistCatAnyDay`). Die Beschriftung bleibt ehrlich (nicht als \"dieses Gericht\" ausgegeben).
 - **6.99.601** Sammel-Release Menü: (1) Anzeige "Bowl" statt "Salat" überall ab Herbst/Winter (MutationObserver `kfBowlFix`; interne Kategorie bleibt "Salat", Verlaufsdaten); in Menü bearbeiten Label "Bowl" (`MKE_KAT`). (2) Menü bearbeiten: laufende Woche neongelb ("läuft jetzt"), heutiger Tag mit Rahmen und "HEUTE"; Ausnahme-Termine (z.B. Do 07.01., keine Lasagne) am betroffenen Gericht angezeigt (gestrichelter Rahmen + Hinweis); Tage mit geschlossenem nächsten Termin (Ferien/Feiertag) grau mit Chip "GESCHLOSSEN". (3) Menü-Kontrolle: Reiter "Ausnahmen & Feiertage", Text erklärt Einzelgericht-Ersatz vom Vortag; Ganztages-Tausch als "selten".
 - **6.99.596** Menü-Kontrolle: Text \"Sheet und App stimmen überein\" ersetzt durch \"Keine offenen Abweichungen\" (das Sheet gibt es nicht mehr, Vorlage ist das Canva); Button "Menü-Sheet (Excel in Drive)" in der Organisation entfernt.
