@@ -2138,7 +2138,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.601';
+const APP_VERSION='6.99.602';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -9079,7 +9079,7 @@ async function openStoreDishHistory(dish, dateStr){
     if(dp||q!=null) histWeekday.push({date:td, qty:q, sizes, leftover:dp?dp.leftover:null, soldOutTime:dp?dp.soldOutTime:null, weather:weatherHistMap[td]||null});
   }
   const weekdayLabel=new Date(dateStr+'T00:00:00').toLocaleDateString('de-AT',{weekday:'long'});
-  window._storeDishHistData={hist, histWeekday, weekdayLabel, cat, histRel:kfRelHist(dateStr, catIndex, dispByDateCat, 12)};
+  window._storeDishHistData={hist, histWeekday, weekdayLabel, cat, histRel:kfRelHist(dateStr, catIndex, dispByDateCat, 12), histCat:hist.length?[]:kfHistCatAnyDay(cat, dateStr, catIndex, dispByDateCat, weatherHistMap)};
   renderStoreDishHistoryBox(dish, 'dish');
 }
 window.openStoreDishHistory=openStoreDishHistory;
@@ -9101,7 +9101,7 @@ function renderStoreDishHistoryBox(dish, tab){
     </div>
     <div style="font-size:10px;color:var(--muted);margin-bottom:8px;">FRÜHERE TERMINE</div>`;
   if(tab==='weekday') h+=`<div style="font-size:10.5px;color:var(--muted);margin-bottom:8px;">Menge = Summe aller Gerichte der Kategorie „${d.cat}" an dem Tag, unabhängig davon welches Gericht genau lief.</div>`;
-  h+=tab==='rel'?renderOrgRelationList(d.histRel, `Noch keine früheren ${d.weekdayLabel}e erfasst.`):renderOrgDetailList(tab==='dish'?d.hist:d.histWeekday, `Noch keine früheren ${d.weekdayLabel}e erfasst.`);
+  h+=tab==='rel'?renderOrgRelationList(d.histRel, `Noch keine früheren ${d.weekdayLabel}e erfasst.`):renderOrgDetailList(tab==='dish'?d.hist:d.histWeekday, `Noch keine früheren ${d.weekdayLabel}e erfasst.`)+(tab==='dish'?kfHistCatHtml(d):'');
   h+=`<button onclick="closeStoreDishHistory()" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;background:none;font-size:13px;margin-top:12px;">Schließen</button>
   </div>`;
   modal.innerHTML=h;
@@ -13615,7 +13615,7 @@ async function renderOrgStoreForecast(){
       }
       const detailId=`ordet-${dateStr}-${ci}`;
       const weekdayLabel=new Date(dateStr+'T00:00:00').toLocaleDateString('de-AT',{weekday:'long'});
-      window._orgDetailData[detailId]={dish, hist:histShow, histWeekday, weekdayLabel, cat, histRel:kfRelHist(dateStr, catIndex, dispByDateCat, 12)};
+      window._orgDetailData[detailId]={dish, hist:histShow, histWeekday, weekdayLabel, cat, histRel:kfRelHist(dateStr, catIndex, dispByDateCat, 12), histCat:histShow.length?[]:kfHistCatAnyDay(cat, dateStr, catIndex, dispByDateCat, weatherHistMap)};
       let dispLine='';
       if(disp?.soldOutTime) dispLine=`<div style="font-size:9px;color:#DC2626;">🔥 ${disp.soldOutTime}</div>`;
       else if(disp) dispLine=`<div style="font-size:9px;color:${disp.leftover>4?'#C2410C':'#16A34A'};">🗑 ${formatQty(disp.leftover)}</div>`;
@@ -13869,6 +13869,24 @@ function renderOrgRelationList(rows, emptyLabel){
   });
   return h+'</div><div style="font-size:10.5px;color:var(--muted);margin-top:8px;">Relation = Reis : Summe der Hauptgerichte (ohne Salat/Lasagne), jeweils in Behältern. Beispiel 3 : 4 (0,75×) = 3 Reis zu 4 Gerichten.</div>';
 }
+// 22.12.26 (Wunsch Tini): Gericht ohne eigene Historie (neuer Name, anderer Wochentag, z.B. Chili am Do 07.01.):
+// frühere Termine derselben KATEGORIE an allen Wochentagen, klar mit dem damaligen Gerichtsnamen beschriftet
+// (nicht als "dieses Gericht" ausgegeben, siehe Fund 03.09.).
+function kfHistCatAnyDay(cat, dateStr, catIndex, dispByDateCat, weatherMap){
+  const out=[];
+  Object.keys(catIndex||{}).forEach(k=>{
+    const i=k.indexOf('|'); const td=k.slice(0,i), c=k.slice(i+1);
+    if(c!==cat||td>=dateStr) return;
+    const list=catIndex[k]||[]; const dp=dispByDateCat[td+'|'+cat];
+    const q=list.reduce((sum,x)=>sum+(Number(x.qty)||0),0);
+    out.push({date:td, qty:q, sizes:null, leftover:dp?dp.leftover:null, soldOutTime:dp?dp.soldOutTime:null, weather:(weatherMap&&weatherMap[td])||null, name:list.map(x=>x.dish).join(' + ')});
+  });
+  return out.sort((a,b)=>a.date<b.date?1:-1).slice(0,8);
+}
+function kfHistCatHtml(d){
+  if(!d||!d.histCat||!d.histCat.length||(d.hist&&d.hist.length)) return '';
+  return '<div style="font-size:10.5px;color:var(--muted);margin:10px 0 6px;">Noch keine Termine mit genau diesem Gericht. Früher lief in der Kategorie „'+d.cat+'" (alle Wochentage):</div>'+renderOrgDetailList(d.histCat,'');
+}
 function renderOrgDetailList(rows, emptyLabel){
   if(!rows.length) return `<div style="font-size:12px;color:var(--muted);">${emptyLabel}</div>`;
   // Spalten: Datum | Menge | Wetter | Ergebnis — alles linksbündig und je Spalte auf einer Linie, nur die letzte Spalte rechtsbündig
@@ -13885,7 +13903,7 @@ function renderOrgDetailList(rows, emptyLabel){
       wBadge=`<span style="color:var(--muted);font-size:11px;white-space:nowrap;">${icon} ${t}°C</span>`;
     }
     const menge=o.sizes&&o.sizes.length?o.sizes.map(s=>`${s.l.split('·')[0]} ${formatQty(s.qty)}`).join(' · '):(o.qty!=null?formatQty(o.qty)+' Bhlt':'–');
-    h+=`<div style="${cell}white-space:nowrap;">${dl}</div><div style="${cell}">${menge}</div><div style="${cell}">${wBadge}</div><div style="${cell}padding-right:0;justify-content:flex-end;text-align:right;">${res}</div>`;
+    h+=`<div style="${cell}white-space:nowrap;${o.name?'flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;':''}">${dl}${o.name?`<span style="font-size:10px;color:var(--muted);white-space:normal;max-width:120px;line-height:1.2;" data-no-translate>${o.name}</span>`:''}</div><div style="${cell}">${menge}</div><div style="${cell}">${wBadge}</div><div style="${cell}padding-right:0;justify-content:flex-end;text-align:right;">${res}</div>`;
   });
   return h+'</div>';
 }
@@ -13907,7 +13925,7 @@ function renderOrgDetailBox(id){
   if(tab==='rel'){
     h+=renderOrgRelationList(d.histRel, `Noch keine früheren ${d.weekdayLabel}e erfasst.`);
   } else if(tab==='dish'){
-    h+=renderOrgDetailList(d.hist, 'Noch keine früheren Termine mit diesem Gericht.');
+    h+=renderOrgDetailList(d.hist, 'Noch keine früheren Termine mit diesem Gericht.')+kfHistCatHtml(d);
   } else {
     h+=`<div style="font-size:10.5px;color:var(--muted);margin-bottom:8px;">Menge = Summe aller Gerichte der Kategorie „${d.cat}" an dem Tag, unabhängig davon welches Gericht genau lief.</div>`;
     h+=renderOrgDetailList(d.histWeekday, `Noch keine früheren ${d.weekdayLabel}e erfasst.`);
