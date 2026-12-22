@@ -2137,7 +2137,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.586';
+const APP_VERSION='6.99.587';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -10804,22 +10804,13 @@ async function renderMenuKontrolle(){
       if(kind) probleme.push({ds,name:e.name,kind,text});
     });
   }
-  const done=(diffs||[]).filter(d=>d.status!=='offen'&&d.status!=='abgelehnt').sort((a,b)=>(b.entschieden_am||'').localeCompare(a.entschieden_am||'')).slice(0,6);
-  const tauschN=(window._menuTauschRows||[]).filter(r=>r.event_date>=todayStr).length;
+    const tauschN=(window._menuTauschRows||[]).filter(r=>r.event_date>=todayStr).length;
 
-  // ── Kopfzeile: Status + Aktionen
-  const stTxt=last?((stale?'⚠️':'✅')+' Sheet-Prüfung <b>'+fmt(last.geprueft_am)+'</b>'):'⚠️ Noch keine erfolgreiche Sheet-Prüfung';
-  html+='<div class="mk-bar" style="'+((stale||failed)?'background:#FEF2F2;border:1px solid #FECACA;color:#991B1B;':'background:#F0FDF4;border:1px solid #BBF7D0;color:#166534;')+'">'
-    +'<div style="flex:1;min-width:170px;font-size:12px;">'+stTxt
-    +(failed?'<div style="font-size:11px;margin-top:2px;">Automatische Prüfung zuletzt fehlgeschlagen („keine Abweichungen“ heißt nicht „alles stimmt“) — bitte Excel manuell prüfen.</div>':'')
-    +'<div id="mk-status" style="font-size:11px;margin-top:2px;"></div></div>'
-    +'<input type="file" id="mk-file" accept=".xlsm,.xlsx,.xls" style="display:none;" onchange="mkCheckFile(this)">'
-    +'<button type="button" id="mk-btn" onclick="document.getElementById(\'mk-file\').click()" title="Excel (.xlsm) aus Drive wählen — die Datei verlässt dein Gerät nicht" style="min-height:44px;padding:0 14px;border:none;border-radius:10px;background:#C2410C;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">📂 Excel prüfen</button>'
-    +(ma?'<button type="button" onclick="goTo(\'menuAmpel\')" title="Menü-Ampel nächste Woche" style="min-height:44px;padding:0 12px;border:1.5px solid '+MA_COL[ma.overall]+';border-radius:10px;background:#fff;color:'+MA_COL[ma.overall]+';font-size:13px;font-weight:700;cursor:pointer;">'+MA_ICON[ma.overall]+' Nächste Woche</button>':'')
-    +'</div>';
+  // ── Kopf: Menü-Ampel (nächste Woche) — die Excel-Prüfung ist abgelöst
+  html+=ma?maCardHtml(ma):'';
 
   // ── Reiter (nur Handy)
-  const tabs=[['abw','Abweichungen',open.length],['edit','Bearbeiten',0],['zut','Zutaten',probleme.length],['tausch','Tausch',tauschN],['verlauf','Verlauf',0]];
+  const tabs=[['abw','Abweichungen',open.length],['edit','Bearbeiten',0],['zut','Zutaten',probleme.length],['tausch','Tausch',tauschN]];
   let cur=window._mkTab; if(!tabs.some(t=>t[0]===cur)) cur=open.length?'abw':(probleme.length?'zut':'abw');
   html+='<div class="mk-tabs">'+tabs.map(t=>'<button type="button" class="mk-tab'+(t[0]===cur?' on':'')+'" data-k="'+t[0]+'" onclick="mkTab(\''+t[0]+'\')">'+t[1]+(t[2]?' <span class="mk-n">'+t[2]+'</span>':'')+'</button>').join('')+'</div>';
   const sec=(k,title,inner)=>'<div class="mk-sec'+(k===cur?' on':'')+'" data-k="'+k+'"><div class="mk-h">'+title+'</div>'+inner+'</div>';
@@ -10843,19 +10834,11 @@ async function renderMenuKontrolle(){
   // ── Menü-Tausch + Feiertage
   const tausch='<div class="card mk-card">'+mtCompactHtml(todayStr)+'</div><div class="card mk-card" style="margin-top:8px;">'+mkFeiertageHtml()+'</div>';
 
-  // ── Verlauf
-  const verl=done.length?('<div class="card mk-card">'+done.map(d=>{
-    const lbl=d.status==='freigegeben'?'✓ freigegeben':d.status==='abgelehnt'?'✕ abgelehnt':'erledigt';
-    const what=d.epoche==='schrankerl'?('🥡 Menü '+d.woche+' '+(SK_SLOT_LBL[d.tag]||d.tag)+' ('+(SK_FELD_LBL[d.hinweis]||d.hinweis||'')+')'):((MK_TAGE[d.tag]||d.tag)+' W'+d.woche);
-    return '<div class="mk-row" style="min-height:0;padding:7px 0;"><div style="min-width:0;flex:1;"><div class="mk-mut"><b style="color:'+(d.status==='freigegeben'?'#16A34A':'var(--muted)')+';">'+lbl+'</b> · '+what+' · '+escAttr(d.entschieden_von||'')+' '+(d.entschieden_am?new Date(d.entschieden_am).toLocaleDateString('de-AT',{day:'2-digit',month:'2-digit'}):'')+'</div><div class="mk-txt" data-no-translate>'+escAttr(d.app_name||'–')+' → '+escAttr(d.sheet_name||'–')+'</div></div></div>';
-  }).join('')+'</div>'):'<div class="card mk-card mk-mut">Noch nichts entschieden.</div>';
-
   html+='<div class="mk-cols"><div>'
     +sec('abw','🟠 Offene Abweichungen ('+open.length+')',abw)
     +sec('tausch','🔁 Menü-Tausch &amp; Feiertage',tausch)
     +'</div><div>'
     +sec('zut','🧂 Zutatenlisten · nächste 14 Tage ('+probleme.length+')',zut)
-    +sec('verlauf','🕘 Zuletzt entschieden',verl)
     +'</div></div>'
     +sec('edit','✎ Menü bearbeiten (statt Excel)','<div id="mke-body">'+mkEditBody()+'</div>');
   el.innerHTML=html;
@@ -11319,27 +11302,30 @@ async function menuAmpelGlobal(){
 }
 window.menuAmpelGlobal=menuAmpelGlobal;
 function maDay(d){ return d.wd.toUpperCase()+' '+d.ds.slice(8,10)+'.'+d.ds.slice(5,7)+'.'; }
+function maCardHtml(r){
+  const fmt=x=>x.slice(8,10)+'.'+x.slice(5,7)+'.';
+  const dot=(l,t)=>'<span title="'+MA_ESC(t||'')+'" aria-label="'+MA_ESC(t||'')+'" style="display:inline-block;width:14px;height:14px;border-radius:50%;background:'+MA_COL[l]+';vertical-align:middle;"></span>';
+  const allClosed=r.days.every(d=>d.closed);
+  const head=allClosed?'Geschlossen — nichts zu prüfen':{green:'Alles grün — nächste Woche passt',amber:'Bitte prüfen — nicht alles ist bestätigt',red:'Warnung — es gibt Abweichungen'}[r.overall];
+  const rows=[['App','Menü in der App','appLight'],['Bestell','Bestellsystem','sgLight'],['Canva','Canva-Wochenmenü','cvLight']];
+  return '<div class="card" style="padding:10px 12px;margin-bottom:8px;"><div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;color:'+MA_COL[r.overall]+';">'+dot(r.overall,head)+'<span>'+head+'</span></div>'
+    +'<div style="font-size:11px;color:var(--muted);margin:2px 0 8px 22px;">Woche '+fmt(r.days[0].ds)+' – '+fmt(r.days[4].ds)+' · Menü '+MA_ESC(menuSlot(r.days[0].ds,'mo').era.label)+'</div>'
+    +'<div style="display:grid;grid-template-columns:minmax(0,1fr) repeat(5,34px);align-items:center;row-gap:8px;">'
+    +'<div></div>'+r.days.map(d=>'<div style="text-align:center;font-size:10.5px;font-weight:700;color:var(--muted);">'+d.wd.toUpperCase()+'<br><span style="font-weight:500;">'+d.ds.slice(8,10)+'.</span></div>').join('')
+    +rows.map(x=>'<div style="font-size:12.5px;font-weight:600;">'+x[1]+'</div>'+r.days.map(d=>'<div style="text-align:center;">'+dot(d[x[2]],maDay(d)+': '+({grey:'geschlossen',green:'passt',amber:'bitte prüfen',red:'Abweichung'})[d[x[2]]])+'</div>').join('')).join('')
+    +'</div></div>';
+}
 async function renderMenuAmpel(force){
   const el=document.getElementById('v-menuAmpel');
   el.innerHTML='<div style="padding:1rem;text-align:center;color:var(--muted);">Wird geprüft…</div>';
   let r;
   try{ r=await menuAmpelCompute(force===true); }
   catch(e){ el.innerHTML=backToHomeHtml()+'<div class="card" style="padding:14px;color:#DC2626;">Prüfung fehlgeschlagen: '+MA_ESC(e.message||e)+'</div>'; return; }
-  const fmt=x=>x.slice(8,10)+'.'+x.slice(5,7)+'.';
-  const dot=(l,t)=>'<span title="'+MA_ESC(t||'')+'" aria-label="'+MA_ESC(t||'')+'" style="display:inline-block;width:14px;height:14px;border-radius:50%;background:'+MA_COL[l]+';vertical-align:middle;"></span>';
   const allClosed=r.days.every(d=>d.closed);
-  const head=allClosed?'Geschlossen — nichts zu prüfen':{green:'Alles grün — nächste Woche passt',amber:'Bitte prüfen — nicht alles ist bestätigt',red:'Warnung — es gibt Abweichungen'}[r.overall];
-  const rows=[['App','Menü in der App','appLight'],['Bestell','Bestellsystem','sgLight'],['Canva','Canva-Wochenmenü','cvLight']];
   let html=backToHomeHtml();
   html+=pageHeaderHtml('🚦','Menü-Ampel','Passt nächste Woche überall zusammen?','#7C3AED');
   html+='<div class="ma-cols"><div>';
-  // Kompakte Ampel: Zeile je Quelle, ein Punkt je Tag
-  html+='<div class="card" style="padding:10px 12px;margin-bottom:8px;"><div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;color:'+MA_COL[r.overall]+';">'+dot(r.overall,head)+'<span>'+head+'</span></div>'
-    +'<div style="font-size:11px;color:var(--muted);margin:2px 0 8px 22px;">Woche '+fmt(r.days[0].ds)+' – '+fmt(r.days[4].ds)+' · Menü '+MA_ESC(menuSlot(r.days[0].ds,'mo').era.label)+'</div>'
-    +'<div style="display:grid;grid-template-columns:minmax(0,1fr) repeat(5,34px);align-items:center;row-gap:8px;">'
-    +'<div></div>'+r.days.map(d=>'<div style="text-align:center;font-size:10.5px;font-weight:700;color:var(--muted);">'+d.wd.toUpperCase()+'<br><span style="font-weight:500;">'+d.ds.slice(8,10)+'.</span></div>').join('')
-    +rows.map(x=>'<div style="font-size:12.5px;font-weight:600;">'+x[1]+'</div>'+r.days.map(d=>'<div style="text-align:center;">'+dot(d[x[2]],maDay(d)+': '+({grey:'geschlossen',green:'passt',amber:'bitte prüfen',red:'Abweichung'})[d[x[2]]])+'</div>').join('')).join('')
-    +'</div></div>';
+  html+=maCardHtml(r);
   html+='<div style="display:flex;gap:8px;margin-bottom:8px;"><button type="button" onclick="renderMenuAmpel(true)" style="flex:1;min-height:44px;border:none;border-radius:10px;background:#7C3AED;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">Neu prüfen</button><button type="button" onclick="goTo(\'menuKontrolle\')" style="flex:1;min-height:44px;border:1.5px solid #7C3AED;border-radius:10px;background:#fff;color:#7C3AED;font-size:13px;font-weight:700;cursor:pointer;">Menü-Kontrolle →</button></div>';
   html+='</div><div>';
   // Nur was nicht grün ist, als kurze Zeilen mit Punkt

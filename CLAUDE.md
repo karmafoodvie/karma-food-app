@@ -1,6 +1,6 @@
 # Karma Food App — Übergabe & Entwicklerleitfaden
 
-Stand: 22.12.2026 · App-Version 6.99.586 · Zweck: Wer an der App weiterarbeitet (Mensch oder Claude Code), findet hier alles Wichtige an einem Ort.
+Stand: 22.12.2026 · App-Version 6.99.587 · Zweck: Wer an der App weiterarbeitet (Mensch oder Claude Code), findet hier alles Wichtige an einem Ort.
 Diese Datei liegt als `CLAUDE.md` im Repo-Root und wird von Claude Code automatisch gelesen. Ab 24.11.2026 wird die App nur noch mit Claude Code weiterentwickelt (Tini); die frühere Arbeit im Claude.ai-Projekt "Karma App" ist abgelöst, die Projekt-Dokumente dort sind nur noch Archiv.
 
 ---
@@ -190,6 +190,7 @@ Asana: Simone `1205949823315374`, Tini `1208203554133464`, Adi `1206121517642047
 
 ## 9. Changelog (Auszug, neueste zuerst)
 
+- **6.99.587** Menü-Kontrolle: Excel-Prüfleiste und "Zuletzt entschieden" entfernt; stattdessen oben die Menü-Ampel (Punkte je Tag) — die Ampel ist damit direkt unter "Menü" in der Organisation sichtbar.
 - **6.99.586** Menü-Ampel vergleicht jetzt mit dem Canva-Wochenmenü (Tabelle `menu_canva`, 60 Gerichte Menü 27, Stand 22.12.2026) statt mit der Excel-Prüfung; fehlt ein Eintrag = gelb. Wenn sich das Canva ändert, muss `menu_canva` nachgezogen werden (Claude: Canva lesen und Tabelle aktualisieren).
 - **6.99.585** Menü bearbeiten in der Menü-Kontrolle (Reiter "Bearbeiten", Ablösung der Excel-Liste): Gericht je Woche/Tag/Slot ändern; schreibt einen Override (`menu_overrides`, Originalname → neuer Name, gilt ab dem nächsten Termin) und zieht Bestellsystem, Forecast, Entsorgung, Feedback nach; vorher Simulation (Termine, Zutatenliste, Canva-Abgleich via Tabelle `menu_canva`, falls vorhanden). `applyMenuOverrides` merkt sich den Originalnamen in `e._orig`.
 - **6.99.584** Menü 27, Mo 11.01.: Name an Canva angepasst ("Tofu Mango Coconut Curry").
