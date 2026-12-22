@@ -2134,7 +2134,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.579';
+const APP_VERSION='6.99.580';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -3218,8 +3218,13 @@ function getMenuDataForDate(dateStr){
 // gepusht werden muss. Idempotent: passt der alte Name nicht mehr (weil menu_data.js inzwischen selbst
 // aktualisiert wurde), passiert einfach nichts.
 async function applyMenuOverrides(){
-  const rows=await api('menu_overrides?select=epoche,woche,tag,alt_name,neu_name').catch(()=>[]);
+  const rows=await api('menu_overrides?select=epoche,woche,tag,alt_name,neu_name,gueltig_ab').catch(()=>[]);
+  // 22.12.26: gueltig_ab wurde bisher ignoriert — eine Änderung "ab 25.01." galt schon für den gleichen Wochentag
+  // der Woche davor (z.B. Mo 28.12. zeigte das Jänner-Gericht). Jetzt gilt sie ab 7 Tage vor gueltig_ab (Vorschau der
+  // Folgewoche bleibt möglich), nie für frühere Durchläufe der 4-Wochen-Rotation.
+  const _maxAb=dateMinusDays(todayISO(),-7);
   (rows||[]).forEach(o=>{
+    if(o.gueltig_ab && o.gueltig_ab>_maxAb) return;
     const era=MENU_ERAS.find(e=>e.key===o.epoche); if(!era) return;
     const list=(era.data||{})[`w${o.woche}_${o.tag}`]; if(!list) return;
     list.forEach(e=>{ if(e.name===o.alt_name) e.name=o.neu_name; });

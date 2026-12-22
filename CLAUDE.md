@@ -190,6 +190,7 @@ Asana: Simone `1205949823315374`, Tini `1208203554133464`, Adi `1206121517642047
 
 ## 9. Changelog (Auszug, neueste zuerst)
 
+- **6.99.580** `applyMenuOverrides` beachtet `gueltig_ab` (ab 7 Tage vorher): Änderungen für Jänner wirkten vorher schon auf denselben Wochentag der Vorwochen (z.B. Mo 28.12. und Do 31.12.). Die Spalte wurde bisher ignoriert.
 - **6.99.579** Menü 27 als eigene Epoche ab 04.01.2027 (klarer Schnitt, `MENU_DATA_MENUE_27`, Zutaten-Schlüssel `m27_`, Wochenvorschau epochen-bewusst, Menü-Kontrolle/`menu_check.py` auf aktuelle Epoche); Zutaten-Übernahme umbenannter Gerichte als SQL zur Freigabe (`supabase_menue27_zutaten.sql`)
 - **6.99.578** Menü-Kontrolle neu aufgebaut: Kopfzeile mit Status + Excel-Prüfung + Link zur Menü-Ampel, auf dem Handy Reiter (Abweichungen, Zutaten, Tausch, Verlauf), im Breitformat (ab 900 px) immer 2 Spalten; Abweichungen als kompakte Zeilen mit 44-px-Knöpfen (✓ / ✕), Zutatenlisten als Kurzliste mit Zähler. Zutaten-Check kennt jetzt die Menü-27-Schlüssel.
 - **6.99.577** Menü-Ampel in der Organisation (ersetzt im Mehr-Menü die Forecast-Kontrolle): prüft für die NÄCHSTE Woche App, Bestellsystem Stadtgemeinde (`stadtgemeinde_preise`) und Menü-Sheet (`menu_sheet_diffs`/`menu_check_runs`); Warnleiste `#ma-global` auf der Organisations-Startseite, solange nicht alles grün ist (`menuAmpelCompute`, `renderMenuAmpel`). Unbekannt oder zu alt = gelb, nie grün. `renderForecastAmpel` bleibt im Code, ist aber nicht mehr verlinkt.
