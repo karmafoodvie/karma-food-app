@@ -11,7 +11,7 @@ select m.neu, r.zutaten, r.allergene_codes, false, now(), 'menue27-uebernahme'
 from (values
   ('Karotten Quinoa Bowl mit Zitronen Hummus Dip','Karotten Quinoa Bowl mit Zitronen Hummus'),
   ('Shahi Paneer Veggie Curry','Shahi Paneer Curry'),
-  ('Tofu Mango Coconut Veggie Curry','Coconut Mango Tofu Curry'),
+  ('Tofu Mango Coconut Curry','Coconut Mango Tofu Curry'),
   ('Gelbes Thai Veggie Curry','Gelbes Thai Curry'),
   ('Veggie (M)eatballs mit Parmesan','Veggie (M)eatballs und Parmesan'),
   ('White Bean Pesto Lasagne','White Bean Pesto Veggie Lasagne'),

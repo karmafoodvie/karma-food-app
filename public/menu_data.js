@@ -1573,7 +1573,7 @@ const MENU_DATA_MENUE_27 = {
   },
   {
    "slot": "gericht2",
-   "name": "Tofu Mango Coconut Veggie Curry",
+   "name": "Tofu Mango Coconut Curry",
    "zutaten": "",
    "allergene": {
     "main": [],
