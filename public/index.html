@@ -2137,7 +2137,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.587';
+const APP_VERSION='6.99.588';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -3194,7 +3194,19 @@ const MENU_ERAS = [
     if(typeof MENU_DATA_HERBST_WINTER_2026_27!=='undefined') return MENU_DATA_HERBST_WINTER_2026_27;
     return {};
   } },
+  // Einmalige Ausnahme Do 07.01.2027 (Lasagne nicht vorbereitbar): Donnerstagsmenü der Woche 2, aber statt der Lasagne
+  // (Gericht 2) das Special vom Mittwoch (Protein Power Chili mit Quinoa). Steht als letzte Epoche und gilt nur an diesem Tag;
+  // eigener Zutaten-Schlüssel (x0107_), damit nichts mit den normalen Listen kollidiert. Ersetzt den Ganztages-Menü-Tausch.
+  { key:'tausch0107', label:'Menü 27 · Ausnahme 07.01.', von:'2027-01-07', bis:'2027-01-07', wocheStart:new Date(2026,8,7), zkeyPrefix:'x0107_', ausnahme:true, get data(){
+    if(!MENU_TAUSCH0107_CACHE){
+      const b=(typeof MENU_DATA_MENUE_27!=='undefined')?MENU_DATA_MENUE_27:null;
+      const cp=e=>JSON.parse(JSON.stringify(e));
+      MENU_TAUSCH0107_CACHE=(b&&b.w2_do&&b.w2_mi)?{ w2_do:[ cp(b.w2_do.find(e=>e.slot==='gericht1')), cp(b.w2_mi.find(e=>e.slot==='gericht2')), cp(b.w2_do.find(e=>e.slot==='gericht3')) ].map((e,i)=>Object.assign(e,{slot:'gericht'+(i+1)})) }:{};
+    }
+    return MENU_TAUSCH0107_CACHE;
+  } },
 ];
+let MENU_TAUSCH0107_CACHE=null;
 // Layout "3 Gerichte + Reis" (ohne Salat) gilt für alle Epochen ab Herbst/Winter 2026/27.
 function menuEraHat3Gerichte(era){ return !!era && era.key!=='sommer2026'; }
 function getMenuEraForDate(dateStr){
@@ -10746,7 +10758,7 @@ function mtCompactHtml(todayStr){
   const rows=(window._menuTauschRows||[]).filter(r=>r.event_date>=todayStr);
   const wd=ds=>['So','Mo','Di','Mi','Do','Fr','Sa'][new Date(ds+'T00:00:00').getDay()];
   const fd=ds=>{ const p=ds.split('-'); return wd(ds)+' '+p[2]+'.'+p[1]+'.'; };
-  let h='<div class="mk-mut" style="margin:0 0 6px;">Einmalige Ausnahme: an einem Tag läuft das Menü eines anderen Tages (z.B. Feiertag). Rotation und Sheet bleiben unverändert.</div>';
+  let h='<div class="mk-row" style="min-height:0;"><div class="mk-txt"><b>Do 07.01.</b> läuft das Donnerstagsmenü, nur die Lasagne ist durch <b>Protein Power Chili mit Quinoa</b> (Special, vom Mittwoch) ersetzt. <span class="mk-mut">Fest in der App eingebaut.</span></div></div><div class="mk-mut" style="margin:6px 0 6px;">Einmalige Ausnahme: an einem Tag läuft das Menü eines anderen Tages (z.B. Feiertag). Rotation und Sheet bleiben unverändert.</div>';
   h+=rows.length?rows.map(r=>'<div class="mk-row"><div class="mk-txt" style="flex:1;min-width:0;"><b>'+fd(r.event_date)+'</b> läuft das Menü von <b>'+fd(r.end_date)+'</b></div><div class="mk-btns">'+mkIcoBtn('mtDelete('+r.id+')','Ausnahme entfernen','✕')+'</div></div>').join(''):'<div class="mk-mut" style="padding:4px 0 8px;">Keine Ausnahme geplant.</div>';
   h+='<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px;"><span class="mk-mut">Am</span><input type="date" id="mt-tag" style="padding:9px;border:1px solid var(--border);border-radius:8px;font-size:13px;min-height:44px;"><span class="mk-mut">läuft Menü von</span><input type="date" id="mt-quelle" style="padding:9px;border:1px solid var(--border);border-radius:8px;font-size:13px;min-height:44px;"><button type="button" onclick="mtAdd()" style="border:none;background:var(--green);color:#fff;border-radius:10px;padding:0 16px;min-height:44px;font-size:13px;font-weight:700;cursor:pointer;">Eintragen</button></div>';
   return h;
@@ -11100,13 +11112,14 @@ let _mkeW=null, _mkeOv={};
 async function mkEditLoadOv(){
   try{ const rows=await api('menu_overrides?select=epoche,woche,tag,alt_name,neu_name,gueltig_ab'); _mkeOv={}; (rows||[]).forEach(o=>{ _mkeOv[o.epoche+'|'+o.woche+'|'+o.tag+'|'+o.alt_name]=o; }); }catch(e){ _mkeOv={}; }
 }
+function mkEditEra(w,tag){ const e=menuEraFuerWocheTag(w,tag); return e.ausnahme?MENU_ERAS.find(x=>x.key==='menue27'):e; }
 function mkEditBody(){
   const w=_mkeW; const maxAb=dateMinusDays(todayISO(),-7);
   const chips=[1,2,3,4].map(n=>'<button type="button" class="mk-tab'+(n===w?' on':'')+'" style="flex:1;min-width:0;" onclick="mkEditWeek('+n+')">Woche '+n+'</button>').join('');
-  const era0=menuEraFuerWocheTag(w,'mo');
+  const era0=mkEditEra(w,'mo');
   let h='<div class="mk-mut" style="margin:0 0 6px;">Menü <b>'+MA_ESC(era0.label)+'</b> · Tippen zum Ändern. Das Canva-Wochenmenü bleibt die Vorlage.</div><div style="display:flex;gap:6px;margin-bottom:8px;">'+chips+'</div><div class="mke-grid">';
   MKE_TAGE.forEach(tag=>{
-    const era=menuEraFuerWocheTag(w,tag);
+    const era=mkEditEra(w,tag);
     const list=((era.data||{})['w'+w+'_'+tag]||[]).filter(e=>/^gericht\d$/.test(e.slot));
     const dates=mkOccurrenceDates(w,tag,todayISO(),60);
     h+='<div class="card mk-card"><div class="mk-mut" style="padding-top:8px;"><b>'+MK_TAGE[tag]+'</b>'+(dates[0]?' · nächster Termin '+mkDateLabel(dates[0]):'')+'</div>';
@@ -11125,7 +11138,7 @@ function mkEditBody(){
 async function mkEditWeek(n){ _mkeW=n; const el=document.getElementById('mke-body'); if(el){ el.innerHTML=mkEditBody(); translateEl(el); } }
 function mkEditClose(){ const o=document.getElementById('mke-modal'); if(o) o.remove(); }
 function mkEditOpen(w,tag,slot){
-  const era=menuEraFuerWocheTag(w,tag);
+  const era=mkEditEra(w,tag);
   const e=((era.data||{})['w'+w+'_'+tag]||[]).find(x=>x.slot===slot); if(!e) return;
   const orig=e._orig||e.name, pend=_mkeOv[era.key+'|'+w+'|'+tag+'|'+orig];
   const dates=mkOccurrenceDates(w,tag,todayISO(),120);
@@ -11274,7 +11287,7 @@ async function menuAmpelCompute(force){
     const cvSet=new Set(cvRows.map(c=>MA_NORM(c.dish_name)));
     const cvMissing=app.filter(a=>!cvSet.has(MA_NORM(a)));
     const cvExtra=cvRows.filter(c=>!appSet.has(MA_NORM(c.dish_name))).map(c=>c.dish_name);
-    const cvLight=!cv.ok||!cvRows.length?'amber':((cvMissing.length||cvExtra.length)?'red':'green');
+    const cvLight=ms.era.ausnahme?'grey':(!cv.ok||!cvRows.length?'amber':((cvMissing.length||cvExtra.length)?'red':'green'));
     const cvAge=cvRows.length?Math.round((Date.now()-Math.min(...cvRows.map(c=>new Date(c.updated_at).getTime())))/86400000):null;
     // Geschlossen (Ferien/Feiertag, z.B. Weihnachtsferien bis 06.01.): nichts zu prüfen
     const closed=(evs||[]).some(e=>e.event_date<=ds&&(e.end_date||e.event_date)>=ds)||!!(typeof ftLabel==='function'&&ftLabel(ds));
