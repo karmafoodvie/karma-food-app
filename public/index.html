@@ -2138,7 +2138,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.595';
+const APP_VERSION='6.99.598';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -11122,14 +11122,17 @@ const MKE_KAT={Bowl:['#E6F4C8','#5B8A00','🥙'],Curry:['#FDE2D3','#C2410C','�
 function mkeKat(name,slot){ let k=''; try{ k=mapDishNameToCategory(name,slot)||''; }catch(e){} const c=MKE_KAT[k]; return c?{k,bg:c[0],fg:c[1],em:c[2]}:{k:k||'Gericht',bg:'#EEF0EC',fg:'#555',em:'🍽️'}; }
 function mkEditBody(){
   const w=_mkeW; const maxAb=dateMinusDays(todayISO(),-7);
-  const chips=[1,2,3,4].map(n=>'<button type="button" class="mk-tab'+(n===w?' on':'')+'" style="flex:1;min-width:0;" onclick="mkEditWeek('+n+')">Woche '+n+'</button>').join('');
+  const wNow=getMenuWocheForDate(todayISO()), tagNow=WEEKDAY_MENU_KEY[new Date().getDay()];
+  const chips=[1,2,3,4].map(n=>{ const lauft=n===wNow;
+    return '<button type="button" class="mk-tab'+(n===w?' on':'')+'" style="flex:1;min-width:0;'+(lauft&&n!==w?'background:#D4FF3F;border-color:#1a1a18;color:#1a1a18;':'')+(lauft&&n===w?'box-shadow:0 0 0 3px #D4FF3F;':'')+'" onclick="mkEditWeek('+n+')">Woche '+n+(lauft?'<span style="display:block;font-size:9.5px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;line-height:1.1;">● läuft jetzt</span>':'')+'</button>'; }).join('');
   const era0=mkEditEra(w,'mo');
   let h='<div class="mk-mut" style="margin:0 0 6px;">Menü <b>'+MA_ESC(era0.label)+'</b> · Tippen zum Ändern. Das Canva-Wochenmenü bleibt die Vorlage.</div><div style="display:flex;gap:6px;margin-bottom:8px;">'+chips+'</div><div class="mke-grid">';
   MKE_TAGE.forEach(tag=>{
     const era=mkEditEra(w,tag);
     const list=((era.data||{})['w'+w+'_'+tag]||[]).filter(e=>/^gericht\d$/.test(e.slot));
     const dates=mkOccurrenceDates(w,tag,todayISO(),60);
-    h+='<div class="card mk-card" style="padding-bottom:6px;"><div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:10px 2px 4px;"><span style="font-family:Boldonse,sans-serif;font-size:13px;letter-spacing:.3px;">'+MK_TAGE[tag]+'</span><span class="mk-mut">'+(dates[0]?'nächster Termin '+mkDateLabel(dates[0]):'')+'</span></div>';
+    const heute=(w===wNow&&tag===tagNow);
+    h+='<div class="card mk-card" style="padding-bottom:6px;'+(heute?'box-shadow:0 0 0 2px #D4FF3F;border-color:#1a1a18;':'')+'"><div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:10px 2px 4px;"><span style="font-family:Boldonse,sans-serif;font-size:13px;letter-spacing:.3px;">'+MK_TAGE[tag]+'</span><span class="mk-mut">'+(heute?'<b style="background:#D4FF3F;color:#1a1a18;padding:1px 7px;border-radius:8px;font-size:10.5px;">HEUTE</b> ':'')+(dates[0]?'nächster Termin '+mkDateLabel(dates[0]):'')+'</span></div>';
     list.forEach((e,i)=>{
       const orig=e._orig||e.name, pend=_mkeOv[era.key+'|'+w+'|'+tag+'|'+orig];
       const geplant=pend&&pend.neu_name!==e.name&&pend.gueltig_ab>maxAb;
