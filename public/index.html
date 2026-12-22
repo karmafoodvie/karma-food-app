@@ -503,6 +503,7 @@ body:not(.kf-handy) #v-disposal.show>.section-lbl,body:not(.kf-handy) #v-waehren
 #v-menuKontrolle .mk-chips span{font-size:11.5px;font-weight:700;padding:4px 9px;border-radius:12px;background:#FFFBEB;border:1px solid #FDE68A;color:#92400E}
 #v-menuKontrolle .mk-sum{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:12.5px;font-weight:700;color:var(--sub)}
 #v-menuKontrolle .mk-det{padding:0}
+@media (min-width:900px){body:not(.kf-handy) #v-menuKontrolle .ma-top{max-width:calc(50% - 9px)}}
 #v-menuKontrolle .mke-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:0 18px}
 @media (min-width:900px){body:not(.kf-handy) #v-menuKontrolle .mke-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @media (min-width:900px){body:not(.kf-handy) #v-menuKontrolle .mk-tabs{display:none}body:not(.kf-handy) #v-menuKontrolle .mk-sec{display:block}body:not(.kf-handy) #v-menuKontrolle .mk-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 18px;align-items:start}body:not(.kf-handy) #v-menuKontrolle .mk-cols>div{min-width:0}body:not(.kf-handy) #v-menuKontrolle .mk-sec:first-child .mk-h{margin-top:0}}
@@ -2137,7 +2138,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.588';
+const APP_VERSION='6.99.589';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -10773,7 +10774,7 @@ async function renderMenuKontrolle(){
   el.innerHTML='<div style="padding:1rem;text-align:center;color:var(--muted);">Wird geladen…</div>';
   const todayStr=todayISO();
   let html=backToHomeHtml();
-  html+=pageHeaderHtml('📋','Menü-Kontrolle','Sheet gegen die App prüfen & freigeben','#C2410C');
+  html+=pageHeaderHtml('📋','Menü-Kontrolle','Menü prüfen, ändern & mit dem Canva abgleichen','#C2410C');
 
   const [diffs, runs, rezepte, ma]=await Promise.all([
     api('menu_sheet_diffs?select=*').catch(()=>[]),
@@ -10819,7 +10820,7 @@ async function renderMenuKontrolle(){
     const tauschN=(window._menuTauschRows||[]).filter(r=>r.event_date>=todayStr).length;
 
   // ── Kopf: Menü-Ampel (nächste Woche) — die Excel-Prüfung ist abgelöst
-  html+=ma?maCardHtml(ma):'';
+  html+=ma?'<div class="ma-top">'+maCardHtml(ma)+'</div>':'';
 
   // ── Reiter (nur Handy)
   const tabs=[['abw','Abweichungen',open.length],['edit','Bearbeiten',0],['zut','Zutaten',probleme.length],['tausch','Tausch',tauschN]];
@@ -11248,7 +11249,12 @@ function maSpecials(entries,rows){
 }
 async function menuAmpelCompute(force){
   if(!force && _maCache && Date.now()-_maCache.t<30*60000) return _maCache.d;
-  const nw=getWeekdayDates(1), from=nw[1], to=nw[5];
+  // Geschlossene Wochen (Ferien/Feiertage) überspringen: geprüft wird die nächste Woche mit mindestens einem offenen Tag
+  const evs=await api('calendar_events?event_type=in.(ferien,feiertag)&select=event_date,end_date').catch(()=>[]);
+  const isClosed=ds=>(evs||[]).some(e=>e.event_date<=ds&&(e.end_date||e.event_date)>=ds)||!!(typeof ftLabel==='function'&&ftLabel(ds));
+  let nw=getWeekdayDates(1);
+  for(let off=2;off<=6&&[1,2,3,4,5].every(n=>isClosed(nw[n]));off++) nw=getWeekdayDates(off);
+  const from=nw[1], to=nw[5];
   // Die Tabellen stadtgemeinde_* sind per RLS für die App gesperrt (nur die Edge Function darf lesen) — deshalb
   // fragen wir wie die Bestellseite selbst: je Tag die synchronisierte Menü-Kopie, plus die öffentliche Tagesansicht
   // (zeigt, welche Gerichte als Special erkannt werden, also 11,50 statt 10,50 kosten).
@@ -11256,9 +11262,8 @@ async function menuAmpelCompute(force){
   const _st=(sgDays.find(x=>x.ok)||{stellen:[]}).stellen.find(x=>x.aktiv!==false&&(x.slug||x.token));
   const sgPub=_st?await sgCall('?k='+encodeURIComponent(_st.slug||_st.token)).catch(()=>null):null;
   const sg={ok:sgDays.some(x=>x.ok)};
-  const [cv,evs]=await Promise.all([
-    api('menu_canva?select=epoche,woche,tag,slot,dish_name,updated_at').then(r=>({ok:true,rows:r||[]})).catch(()=>({ok:false,rows:[]})),
-    api('calendar_events?event_type=in.(ferien,feiertag)&select=event_date,end_date').catch(()=>[])
+  const [cv]=await Promise.all([
+    api('menu_canva?select=epoche,woche,tag,slot,dish_name,updated_at').then(r=>({ok:true,rows:r||[]})).catch(()=>({ok:false,rows:[]}))
   ]);
   const days=[1,2,3,4,5].map(n=>{
     const ds=nw[n], wd=WEEKDAY_STR[n], ms=menuSlot(ds,wd);
@@ -11290,7 +11295,7 @@ async function menuAmpelCompute(force){
     const cvLight=ms.era.ausnahme?'grey':(!cv.ok||!cvRows.length?'amber':((cvMissing.length||cvExtra.length)?'red':'green'));
     const cvAge=cvRows.length?Math.round((Date.now()-Math.min(...cvRows.map(c=>new Date(c.updated_at).getTime())))/86400000):null;
     // Geschlossen (Ferien/Feiertag, z.B. Weihnachtsferien bis 06.01.): nichts zu prüfen
-    const closed=(evs||[]).some(e=>e.event_date<=ds&&(e.end_date||e.event_date)>=ds)||!!(typeof ftLabel==='function'&&ftLabel(ds));
+    const closed=isClosed(ds);
     if(closed) return {n,ds,wd,app,closed:true,appLight:'grey',sgRows:[],sgMissing:[],sgExtra:[],sgLight:'grey',spNote:'',cvLight:'grey',cvRows:[],cvMissing:[],cvExtra:[],cvAge:null,tausch:ms.getauscht};
     return {n,ds,wd,app,appLight,sgRows,sgMissing,sgExtra,sgLight,spNote,cvLight,cvRows,cvMissing,cvExtra,cvAge,tausch:ms.getauscht};
   });
