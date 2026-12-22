@@ -2138,7 +2138,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.599';
+const APP_VERSION='6.99.600';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -11113,8 +11113,15 @@ window.menuKontrolleFreigeben=menuKontrolleFreigeben;
 // ziehen Bestellsystem (menue_sync), Forecast, Entsorgung, Feedback und Zutatenlisten wie bei einer Freigabe nach.
 // Davor gibt es eine Simulation: was ändert sich, ist die Zutatenliste da, passt es zum Canva — erst "Übernehmen" schreibt.
 const MKE_TAGE=['mo','di','mi','do','fr'];
-let _mkeW=null, _mkeOv={};
+let _mkeW=null, _mkeOv={}, _mkeCl=[];
+// Geschlossene Tage (Ferien/Feiertag) -> Karte grau; Grund fürs Etikett
+function mkeClosed(ds){
+  const ev=(_mkeCl||[]).find(e=>e.event_date<=ds&&(e.end_date||e.event_date)>=ds);
+  if(ev) return ev.event_type==='ferien'?'Betriebsferien':'Feiertag';
+  const f=(typeof ftLabel==='function')?ftLabel(ds):null; return f?('Feiertag: '+f):null;
+}
 async function mkEditLoadOv(){
+  try{ _mkeCl=(await api('calendar_events?event_type=in.(ferien,feiertag)&select=event_date,end_date,event_type'))||[]; }catch(e){ _mkeCl=[]; }
   try{ const rows=await api('menu_overrides?select=epoche,woche,tag,alt_name,neu_name,gueltig_ab'); _mkeOv={}; (rows||[]).forEach(o=>{ _mkeOv[o.epoche+'|'+o.woche+'|'+o.tag+'|'+o.alt_name]=o; }); }catch(e){ _mkeOv={}; }
 }
 function mkEditEra(w,tag){ const e=menuEraFuerWocheTag(w,tag); return e.ausnahme?MENU_ERAS.find(x=>x.key==='menue27'):e; }
@@ -11135,7 +11142,8 @@ function mkEditBody(){
       const ex=((x.data||{})['w'+w+'_'+tag]||[]).filter(e=>/^gericht\d$/.test(e.slot)); ausnDs=x.von;
       list.forEach(e=>{ const n2=ex.find(y=>y.slot===e.slot); if(n2&&MA_NORM(n2.name)!==MA_NORM(e.name)) ausn[e.slot]=n2.name; });
     });
-    h+='<div class="card mk-card" style="padding-bottom:6px;"><div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:10px 2px 4px;"><span style="font-family:Boldonse,sans-serif;font-size:13px;letter-spacing:.3px;">'+MK_TAGE[tag]+'</span><span class="mk-mut">'+(dates[0]?'nächster Termin '+mkDateLabel(dates[0]):'')+'</span></div>';
+    const zuGrund=dates[0]?mkeClosed(dates[0]):null; const nextOpen=dates.find(d=>!mkeClosed(d));
+    h+='<div class="card mk-card" style="padding-bottom:6px;'+(zuGrund?'filter:grayscale(1);opacity:.62;background:#ECECEA;':'')+'"><div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:10px 2px 4px;"><span style="font-family:Boldonse,sans-serif;font-size:13px;letter-spacing:.3px;">'+MK_TAGE[tag]+'</span><span class="mk-mut">'+(zuGrund?'<b style="background:#555;color:#fff;padding:1px 7px;border-radius:8px;font-size:10.5px;">GESCHLOSSEN</b> '+MA_ESC(zuGrund)+' '+mkDateLabel(dates[0])+(nextOpen?' · wieder offen '+mkDateLabel(nextOpen):''):(dates[0]?'nächster Termin '+mkDateLabel(dates[0]):''))+'</span></div>';
     list.forEach((e,i)=>{
       const orig=e._orig||e.name, pend=_mkeOv[era.key+'|'+w+'|'+tag+'|'+orig];
       const geplant=pend&&pend.neu_name!==e.name&&pend.gueltig_ab>maxAb;

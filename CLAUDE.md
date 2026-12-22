@@ -1,6 +1,6 @@
 # Karma Food App — Übergabe & Entwicklerleitfaden
 
-Stand: 22.12.2026 · App-Version 6.99.599 · Zweck: Wer an der App weiterarbeitet (Mensch oder Claude Code), findet hier alles Wichtige an einem Ort.
+Stand: 22.12.2026 · App-Version 6.99.600 · Zweck: Wer an der App weiterarbeitet (Mensch oder Claude Code), findet hier alles Wichtige an einem Ort.
 Diese Datei liegt als `CLAUDE.md` im Repo-Root und wird von Claude Code automatisch gelesen. Ab 24.11.2026 wird die App nur noch mit Claude Code weiterentwickelt (Tini); die frühere Arbeit im Claude.ai-Projekt "Karma App" ist abgelöst, die Projekt-Dokumente dort sind nur noch Archiv.
 
 ---
@@ -190,6 +190,7 @@ Asana: Simone `1205949823315374`, Tini `1208203554133464`, Adi `1206121517642047
 
 ## 9. Changelog (Auszug, neueste zuerst)
 
+- **6.99.600** Menü bearbeiten: Tage mit geschlossenem nächsten Termin (Ferien/Feiertag) grau, Chip "GESCHLOSSEN" mit Grund und nächstem offenen Termin.
 - **6.99.599** Menü bearbeiten: Ausnahme-Termine (z.B. Do 07.01., keine Lasagne) werden am betroffenen Gericht angezeigt (gestrichelter Rahmen + Hinweis mit dem Ersatzgericht).
 - **6.99.595** Menü-Ampel: Ausnahme-Tage (z.B. Do 07.01.) werden als gewollt markiert (Chip "Ausn.", Hinweiszeile); Canva wird dort gegen das Normalmenü der Rotation geprüft statt grau übersprungen.
 - **6.99.593** Menü bearbeiten: Gerichte nach Kategorie farbig (Bowl grün, Curry orange, Dal gelb, Biryani lila, Lasagne rot, Special orange) mit Symbol und Kategorie-Label, Tagesüberschrift in Boldonse.
