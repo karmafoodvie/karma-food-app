@@ -2138,7 +2138,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.595';
+const APP_VERSION='6.99.597';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -2364,6 +2364,31 @@ async function setLang(l) {
       if(pending.size && !timer) timer=setTimeout(flush,150);
     }).observe(document.body,{childList:true,subtree:true});
   }catch(e){ console.error('Auto-Übersetzung:',e); }
+})();
+
+// Bowl statt Salat (22.12.26, Wunsch Tini): Ab Herbst/Winter gibt es keinen Salat, nur Bowls. Intern bleibt die Kategorie
+// 'Salat' (Forecast-/Entsorgungs-Verlauf hängt daran, nicht umbenennen!), nur die ANZEIGE wird ersetzt: Textknoten, die
+// genau "Salat", "SALAT", "Bowl/Salat" oder "Salat/Bowl" lauten, zeigen "Bowl". Im Sommer-Menü bleibt alles wie es war.
+(function(){
+  const RX=/^(Bowl\/Salat|Salat\/Bowl|Salat|SALAT)$/;
+  function winter(){ try{ return menuEraHat3Gerichte(getMenuEraForDate()); }catch(e){ return false; } }
+  function fix(root){
+    if(!root||!winter()) return;
+    const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT); let n;
+    while((n=w.nextNode())){
+      const t=n.nodeValue, tt=t.trim(); if(tt.length<5||tt.length>10||!RX.test(tt)) continue;
+      if(n.parentElement&&n.parentElement.closest('script,style,textarea,[data-no-translate]')) continue;
+      n.nodeValue=t.replace(tt,tt==='SALAT'?'BOWL':'Bowl');
+    }
+  }
+  window.kfBowlFix=fix;
+  try{
+    let timer=null; const pend=new Set();
+    new MutationObserver(muts=>{
+      for(const m of muts) m.addedNodes.forEach(nd=>{ const el=nd.nodeType===1?nd:(nd.nodeType===3?nd.parentElement:null); if(el) pend.add(el); });
+      if(pend.size&&!timer) timer=setTimeout(()=>{ timer=null; const els=[...pend]; pend.clear(); els.forEach(e=>{ if(e.isConnected) fix(e); }); },60);
+    }).observe(document.body,{childList:true,subtree:true});
+  }catch(e){ console.error('Bowl-Anzeige:',e); }
 })();
 
 // ---- API ----
