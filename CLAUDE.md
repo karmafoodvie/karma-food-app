@@ -194,6 +194,8 @@ Asana: Simone `1205949823315374`, Tini `1208203554133464`, Adi `1206121517642047
 - **6.99.596** Menü bearbeiten: interne Kategorie "Salat" (= Bowls) wird als grünes "Bowl" angezeigt.
 - **6.99.597** Anzeige "Bowl" statt "Salat" in allen Ansichten ab Herbst/Winter (Textknoten genau "Salat"/"Bowl/Salat" -> "Bowl", MutationObserver `kfBowlFix`). Interne Kategorie bleibt "Salat" (Verlaufsdaten).
 - **6.99.598** Menü bearbeiten: laufende Woche farbig (Neongelb, "läuft jetzt"), heutiger Tag mit Rahmen und "HEUTE".
+- **6.99.600** Menü bearbeiten: Tage mit geschlossenem nächsten Termin (Ferien/Feiertag) grau, Chip "GESCHLOSSEN" mit Grund und nächstem offenen Termin.
+- **6.99.599** Menü bearbeiten: Ausnahme-Termine (z.B. Do 07.01., keine Lasagne) werden am betroffenen Gericht angezeigt (gestrichelter Rahmen + Hinweis mit dem Ersatzgericht).
 - **6.99.595** Menü-Ampel: Ausnahme-Tage (z.B. Do 07.01.) werden als gewollt markiert (Chip "Ausn.", Hinweiszeile); Canva wird dort gegen das Normalmenü der Rotation geprüft statt grau übersprungen.
 - **6.99.593** Menü bearbeiten: Gerichte nach Kategorie farbig (Bowl grün, Curry orange, Dal gelb, Biryani lila, Lasagne rot, Special orange) mit Symbol und Kategorie-Label, Tagesüberschrift in Boldonse.
 - **6.99.592** Menü-Ampel prüft zusätzlich das Shopify-Wochenmenü (Website `karmafood.at/pages/wochenmenu-karma-food-wien`) gegen die App: neue Edge Function `shop-wochenmenue` liest und parst die öffentliche Seite (Browser darf sie wegen CORS nicht lesen). Zeigt die Seite noch die alte Woche = gelb. Wrapped: Sprachwechsel wirkt sofort, Öffnen wird als `page_views.view_name='wrapped'` gezählt.
