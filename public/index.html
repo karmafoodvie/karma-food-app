@@ -506,7 +506,7 @@ body:not(.kf-handy) #v-disposal.show>.section-lbl,body:not(.kf-handy) #v-waehren
 @media (min-width:900px){body:not(.kf-handy) #v-menuKontrolle .ma-top{max-width:calc(50% - 9px)}}
 #v-menuKontrolle .mke-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:0 18px}
 @media (min-width:900px){body:not(.kf-handy) #v-menuKontrolle .mke-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
-@media (min-width:900px){body:not(.kf-handy) #v-menuKontrolle .mk-tabs{display:none}body:not(.kf-handy) #v-menuKontrolle .mk-sec{display:block}body:not(.kf-handy) #v-menuKontrolle .mk-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 18px;align-items:start}body:not(.kf-handy) #v-menuKontrolle .mk-cols>div{min-width:0}body:not(.kf-handy) #v-menuKontrolle .mk-sec:first-child .mk-h{margin-top:0}}
+@media (min-width:900px){body:not(.kf-handy) #v-menuKontrolle .mk-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 18px;align-items:start}body:not(.kf-handy) #v-menuKontrolle .mk-cols>div{min-width:0}body:not(.kf-handy) #v-menuKontrolle .mk-sec:first-child .mk-h{margin-top:0}}
 body.kf-wide .ka-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"left orders" "left menu";grid-template-rows:auto 1fr;gap:12px;align-items:stretch}
 body.kf-wide .ka-left{padding-bottom:0}
 body.kf-wide .ka-tabs{display:none}
@@ -2138,7 +2138,7 @@ function renderKontrolleView(){
 function renderKontrolleOverlay(){ goTo('kontrolle'); }
 function setHomeMode(m){ homeMode=m; renderHome(); }
 // Hygiene-Schulung: pro Person statt pro Filiale, Selbst-Eintragung durch Mitarbeitende
-const APP_VERSION='6.99.589';
+const APP_VERSION='6.99.590';
 
 const HYGIENE_INHALTE = ['Temperatur der Waren','Temperaturkontrolle der Kühlflächen/Geräte','Lagerung und Ausgabe der Speisen','Wareneingangskontrolle','Reinigung der Oberflächen','Reinigung der Kaffeemaschine und Eiswürfelmaschine','Personalhygiene (Händewaschen, Arbeitskleidung)','Verhalten bei Krankheit','Gefahren und Kreuzkontamination','Eigenkontrolle / HACCP und Dokumentation','Allergene','Schädlinge und Abfall'];
 const HYGIENE_TRAINER = ['Adi','Simone','Tini'];
@@ -10823,8 +10823,8 @@ async function renderMenuKontrolle(){
   html+=ma?'<div class="ma-top">'+maCardHtml(ma)+'</div>':'';
 
   // ── Reiter (nur Handy)
-  const tabs=[['abw','Abweichungen',open.length],['edit','Bearbeiten',0],['zut','Zutaten',probleme.length],['tausch','Tausch',tauschN]];
-  let cur=window._mkTab; if(!tabs.some(t=>t[0]===cur)) cur=open.length?'abw':(probleme.length?'zut':'abw');
+  const tabs=[['pruef','Prüfen',open.length+probleme.length],['edit','Menü bearbeiten',0],['tausch','Tausch & Feiertage',tauschN]];
+  let cur=window._mkTab; if(!tabs.some(t=>t[0]===cur)) cur='pruef';
   html+='<div class="mk-tabs">'+tabs.map(t=>'<button type="button" class="mk-tab'+(t[0]===cur?' on':'')+'" data-k="'+t[0]+'" onclick="mkTab(\''+t[0]+'\')">'+t[1]+(t[2]?' <span class="mk-n">'+t[2]+'</span>':'')+'</button>').join('')+'</div>';
   const sec=(k,title,inner)=>'<div class="mk-sec'+(k===cur?' on':'')+'" data-k="'+k+'"><div class="mk-h">'+title+'</div>'+inner+'</div>';
 
@@ -10847,12 +10847,12 @@ async function renderMenuKontrolle(){
   // ── Menü-Tausch + Feiertage
   const tausch='<div class="card mk-card">'+mtCompactHtml(todayStr)+'</div><div class="card mk-card" style="margin-top:8px;">'+mkFeiertageHtml()+'</div>';
 
-  html+='<div class="mk-cols"><div>'
-    +sec('abw','🟠 Offene Abweichungen ('+open.length+')',abw)
-    +sec('tausch','🔁 Menü-Tausch &amp; Feiertage',tausch)
+  html+='<div class="mk-sec'+(cur==='pruef'?' on':'')+'" data-k="pruef"><div class="mk-cols"><div>'
+    +'<div class="mk-h">🟠 Offene Abweichungen ('+open.length+')</div>'+abw
     +'</div><div>'
-    +sec('zut','🧂 Zutatenlisten · nächste 14 Tage ('+probleme.length+')',zut)
-    +'</div></div>'
+    +'<div class="mk-h">🧂 Zutatenlisten · nächste 14 Tage ('+probleme.length+')</div>'+zut
+    +'</div></div></div>'
+    +sec('tausch','🔁 Menü-Tausch &amp; Feiertage',tausch)
     +sec('edit','✎ Menü bearbeiten (statt Excel)','<div id="mke-body">'+mkEditBody()+'</div>');
   el.innerHTML=html;
   translateEl(el);
@@ -11347,6 +11347,7 @@ async function renderMenuAmpel(force){
   html+='<div style="display:flex;gap:8px;margin-bottom:8px;"><button type="button" onclick="renderMenuAmpel(true)" style="flex:1;min-height:44px;border:none;border-radius:10px;background:#7C3AED;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">Neu prüfen</button><button type="button" onclick="goTo(\'menuKontrolle\')" style="flex:1;min-height:44px;border:1.5px solid #7C3AED;border-radius:10px;background:#fff;color:#7C3AED;font-size:13px;font-weight:700;cursor:pointer;">Menü-Kontrolle →</button></div>';
   html+='</div><div>';
   // Nur was nicht grün ist, als kurze Zeilen mit Punkt
+  const dot=(l,t)=>'<span title="'+MA_ESC(t||'')+'" aria-label="'+MA_ESC(t||'')+'" style="display:inline-block;width:14px;height:14px;border-radius:50%;background:'+MA_COL[l]+';vertical-align:middle;"></span>';
   const line=(l,tag,txt)=>'<div style="display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-bottom:0.5px solid var(--border);font-size:12px;line-height:1.35;"><span style="padding-top:2px;">'+dot(l,'')+'</span><div style="min-width:0;overflow-wrap:anywhere;"><b>'+tag+'</b> '+txt+'</div></div>';
   const items=[];
   r.days.forEach(d=>{
