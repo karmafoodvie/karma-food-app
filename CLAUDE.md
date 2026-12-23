@@ -1,6 +1,6 @@
 # Karma Food App — Übergabe & Entwicklerleitfaden
 
-Stand: 22.12.2026 · App-Version 6.99.601 · Zweck: Wer an der App weiterarbeitet (Mensch oder Claude Code), findet hier alles Wichtige an einem Ort.
+Stand: 22.12.2026 · App-Version 6.99.609 · Zweck: Wer an der App weiterarbeitet (Mensch oder Claude Code), findet hier alles Wichtige an einem Ort.
 Diese Datei liegt als `CLAUDE.md` im Repo-Root und wird von Claude Code automatisch gelesen. Ab 24.11.2026 wird die App nur noch mit Claude Code weiterentwickelt (Tini); die frühere Arbeit im Claude.ai-Projekt "Karma App" ist abgelöst, die Projekt-Dokumente dort sind nur noch Archiv.
 
 ---
@@ -190,6 +190,14 @@ Asana: Simone `1205949823315374`, Tini `1208203554133464`, Adi `1206121517642047
 
 ## 9. Changelog (Auszug, neueste zuerst)
 
+- **6.99.609** Inventur KC (Ines): Erklärung \"So geht's\" als sichtbare Karte (was zählen, wie eintragen, wöchentlich vor Dienstag 15 Uhr wegen Wochenreport) statt einer kleinen grauen Zeile.
+- **6.99.608** Amazon-Lieferungen: neue Spalte `amazon_lieferungen.asin` (Amazon-Produktnummer aus dem Mail-Link `/dp/<ASIN>`); Link \"🔗 Auf Amazon ansehen\" (`amzLink`) im Pop-up der Organisation, in der Transporter-Liste und in der Küchen-Karte, weil Mail nur den abgeschnittenen Titel und kein Foto enthält.
+- **6.99.607** Amazon-Pop-up (Organisation): Feld \"Stück insgesamt im Paket\" — eine Bestellposition kann viele Stück enthalten (z.B. 1 Paket Bonrollen = 50 Stk), vorher war die Verteilung auf die bestellte Anzahl (1) begrenzt. Beim Zuteilen wird `menge` auf die verteilte Stückzahl gesetzt.
+- **6.99.606** Inventur KC / Küchenlager: Gruppe \"Webshop Produkte Verpackungen\" erkennt neue Artikel automatisch am Namen (\"Sticker …\" oder \"… (ohne Sticker)\") statt über feste IDs (`klIstWebshopVerp`). Neue Sticker-Artikel 195–203 (Papa/Mama/Goa/Dal/BBQ Masala, Golden Salt, Chai Sirup, Karma Food Kochbuch, Currys Kochbuch) mit Shopify-Foto angelegt.
+- **6.99.605** Shop Produkte (Ines, Reiter \"KC\"): zweiter Reiter \"🏷️ Inventur KC\" neben den Shop Produkten — Sticker (Rollen) und Gläser/Flaschen ohne Sticker (Artikel 185–191, Küchenlager) direkt eintragbar; `kuechenlagerBodyHtml(nurWebshop)`. Gleiche Zahlen wie im Küchenlager, Dienstags-Report unverändert.
+- **6.99.604** Nicht lieferbare Artikel sehen für die Filialen nicht mehr gesperrt aus (kein Ausgrauen): normales Mengenfeld mit orangem Rand und Hinweis \"Aktuell nicht lieferbar · du kannst trotzdem bestellen, wird vorgemerkt\". Bestellen war technisch schon immer möglich, wirkte aber deaktiviert (Alex, 22.12.).
+- **6.99.603** Transporter-Bestellliste: Notizen von den Stores, Geldwechsel und Sonderbestellungen stehen ganz oben (vor den Artikeltabellen); Sonderbestellungen orange hervorgehoben (\"bitte zuerst lesen\"), weil die Zusatzinfo sonst übersehen wurde.
+- **6.99.602** Gericht-Historie (Filiale + Organisation): hat ein Gericht keine eigene Historie (neuer Name, anderer Wochentag, z.B. Chili am Do 07.01.), zeigt \"Dieses Gericht\" darunter frühere Termine derselben Kategorie an allen Wochentagen mit dem damaligen Gerichtsnamen (`kfHistCatAnyDay`). Die Beschriftung bleibt ehrlich (nicht als \"dieses Gericht\" ausgegeben).
 - **6.99.601** Sammel-Release Menü: (1) Anzeige "Bowl" statt "Salat" überall ab Herbst/Winter (MutationObserver `kfBowlFix`; interne Kategorie bleibt "Salat", Verlaufsdaten); in Menü bearbeiten Label "Bowl" (`MKE_KAT`). (2) Menü bearbeiten: laufende Woche neongelb ("läuft jetzt"), heutiger Tag mit Rahmen und "HEUTE"; Ausnahme-Termine (z.B. Do 07.01., keine Lasagne) am betroffenen Gericht angezeigt (gestrichelter Rahmen + Hinweis); Tage mit geschlossenem nächsten Termin (Ferien/Feiertag) grau mit Chip "GESCHLOSSEN". (3) Menü-Kontrolle: Reiter "Ausnahmen & Feiertage", Text erklärt Einzelgericht-Ersatz vom Vortag; Ganztages-Tausch als "selten".
 - **6.99.596** Menü-Kontrolle: Text \"Sheet und App stimmen überein\" ersetzt durch \"Keine offenen Abweichungen\" (das Sheet gibt es nicht mehr, Vorlage ist das Canva); Button "Menü-Sheet (Excel in Drive)" in der Organisation entfernt.
 - **6.99.595** Menü-Ampel: Ausnahme-Tage (z.B. Do 07.01.) werden als gewollt markiert (Chip "Ausn.", Hinweiszeile); Canva wird dort gegen das Normalmenü der Rotation geprüft statt grau übersprungen.
